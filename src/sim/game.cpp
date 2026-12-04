@@ -495,6 +495,7 @@ void Game::tick() {
   removeEnemies();
   enemyAttacks();
   prickPlayers();
+  burnPlayers();
   spawner_.tick(entities_, world_, rng_, positions, clock_.fractionOfDay(),
                 g_settings.difficulty);
   releaseAnimalProducts();
@@ -584,6 +585,7 @@ glm::vec3 Game::respawnPoint() {
 void Game::respawn(Client &client, PlayerState &ps) {
   ps.vitals.reset();
   ps.fall.reset();
+  ps.burning_ms = ps.burn_tick_ms = 0;
   ps.dead_ms = 0;
   if (ps.bed && !bedStillAt(*ps.bed)) {
     ps.bed.reset();
@@ -626,12 +628,28 @@ void Game::killEntity(EntityId id) {
   entities_.remove(id);
 }
 
+bool Game::touchesLava(glm::vec3 feet, float half_width, float height) const {
+  const glm::ivec3 lo(glm::floor(feet - glm::vec3(half_width, 0.0f, half_width)));
+  const glm::ivec3 hi(glm::floor(feet + glm::vec3(half_width, height, half_width)));
+  for (int y = std::max(lo.y, 0); y <= std::min(hi.y, kChunkHeight - 1); ++y)
+    for (int z = lo.z; z <= hi.z; ++z)
+      for (int x = lo.x; x <= hi.x; ++x)
+        if (isLava(world_.getBlockAt(glm::vec3(x, y, z) + 0.5f))) return true;
+  return false;
+}
+
 void Game::burnEntities() {
   std::vector<EntityId> dead;
   for (auto &[id, e] : entities_.all()) {
+    // A creature in lava catches fire, and burns four times as fast while
+    // it's in it. Not a tamed pet: it got there following its owner. Nor
+    // what can't be hurt (a dropped item, a boat, lit TNT).
+    const bool in_lava = entityType(e.kind).max_health > 0 && !e.pet &&
+                         touchesLava(e.body.position, e.body.half_width, e.body.height);
+    if (in_lava) e.burning_ms = std::max(e.burning_ms, kBurnMs);
     if (e.burning_ms <= 0) continue;
     e.burning_ms -= kTickMs;
-    e.burn_tick_ms += kTickMs;
+    e.burn_tick_ms += in_lava ? 4 * kTickMs : kTickMs;
     if (e.burn_tick_ms < 1000) continue;
     e.burn_tick_ms -= 1000;
     e.health -= 1;
@@ -880,7 +898,7 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
 
   BlockType target = world_.getBlockAt(glm::vec3(cmd.pos) + 0.5f);
   if (target == BlockType::AIR) return reject(client, "break: nothing there");
-  if (target == BlockType::BEDROCK || target == BlockType::WATER ||
+  if (target == BlockType::BEDROCK || isLiquid(target) ||
       target == BlockType::TREASURE_CHEST)
     return reject(client, "break: unbreakable block");
 
@@ -1793,7 +1811,7 @@ bool Game::waterFlowsInto(glm::ivec3 pos) const {
     return world_.getBlockAt(glm::vec3(p) + 0.5f);
   };
   if (at(pos) != BlockType::AIR) return false;
-  if (isLiquid(at(pos + kUp))) return true;
+  if (isWater(at(pos + kUp))) return true;
   // Sideways only where it has something to sit on: water levels out, but
   // doesn't spread out across the air beside a waterfall. From water, or from
   // the half a slab or a stair in water leaves (as the mesh draws it), so a
@@ -1837,7 +1855,7 @@ void Game::tickWater() {
   water_queued_.clear();
   // Falling water first, then the lowest cells, the longest waiting first.
   auto falling = [&](glm::ivec3 p) {
-    return isLiquid(world_.getBlockAt(glm::vec3(p + kUp) + 0.5f));
+    return isWater(world_.getBlockAt(glm::vec3(p + kUp) + 0.5f));
   };
   std::stable_sort(open.begin(), open.end(), [&](glm::ivec3 a, glm::ivec3 b) {
     const bool fa = falling(a), fb = falling(b);
@@ -2408,7 +2426,7 @@ void Game::apply(Client &client, const EatItem &) {
 
 namespace {
 
-bool inWaterAt(const World &world, glm::vec3 p) { return isLiquid(world.getBlockAt(p)); }
+bool inWaterAt(const World &world, glm::vec3 p) { return isWater(world.getBlockAt(p)); }
 
 } // namespace
 
@@ -2558,6 +2576,39 @@ void Game::prickPlayers() {
   }
 }
 
+void Game::burnPlayers() {
+  for (auto &[id, ps] : players) {
+    if (!rules().damage || ps.vitals.dead() || ps.fly) {
+      ps.burning_ms = ps.burn_tick_ms = 0;
+      continue;
+    }
+    if (touchesLava(ps.position, kPlayerHalfWidth, ps.height())) {
+      ps.burning_ms = kLavaBurnMs; // from when they get out
+      ps.burn_tick_ms += kTickMs;
+      if (ps.burn_tick_ms >= kLavaIntervalMs) {
+        ps.burn_tick_ms -= kLavaIntervalMs;
+        ps.vitals.damage(kLavaDamage);
+        ps.hurt_by = "tried to swim in lava";
+      }
+      continue;
+    }
+    if (ps.burning_ms <= 0) continue;
+    // Out, but still alight; water puts it out.
+    if (isWater(world_.getBlockAt(ps.position + glm::vec3(0.0f, 0.1f, 0.0f)))) {
+      ps.burning_ms = ps.burn_tick_ms = 0;
+      continue;
+    }
+    ps.burning_ms -= kTickMs;
+    ps.burn_tick_ms += kTickMs;
+    if (ps.burn_tick_ms >= 1000) {
+      ps.burn_tick_ms -= 1000;
+      ps.vitals.damage(kLavaBurnDamage);
+      ps.hurt_by = "burned to a crisp";
+    }
+    if (ps.burning_ms <= 0) ps.burn_tick_ms = 0;
+  }
+}
+
 // An enemy touching a living player hurts them and knocks them away, then
 // waits out its own cooldown.
 void Game::enemyAttacks() {
@@ -2620,7 +2671,7 @@ void Game::tickTnt() {
   for (EntityId id : burnt) {
     const Entity &e = *entities_.find(id);
     const glm::vec3 centre = e.body.position + glm::vec3(0.0f, e.body.height / 2, 0.0f);
-    blasts_.push_back({centre, isLiquid(world_.getBlockAt(centre))});
+    blasts_.push_back({centre, isWater(world_.getBlockAt(centre))});
     entities_.remove(id);
   }
   for (int n = 0; n < kMaxBlastsPerTick && !blasts_.empty(); ++n) {
@@ -2785,10 +2836,10 @@ bool boxesOverlap(std::pair<glm::vec3, glm::vec3> a, std::pair<glm::vec3, glm::v
 
 void Game::placeBoat(Client &client, PlayerState &ps, glm::ivec3 pos) {
   auto at = [&](glm::ivec3 p) { return world_.getBlockAt(glm::vec3(p) + 0.5f); };
-  if (!isLiquid(at(pos))) return reject(client, "boat: boats go on water");
+  if (!isWater(at(pos))) return reject(client, "boat: boats go on water");
   // Aimed at the water from below its top: it goes on the top.
   glm::ivec3 top = pos;
-  while (top.y + 1 < kChunkHeight && isLiquid(at(top + glm::ivec3(0, 1, 0)))) ++top.y;
+  while (top.y + 1 < kChunkHeight && isWater(at(top + glm::ivec3(0, 1, 0)))) ++top.y;
   const glm::vec3 spot{top.x + 0.5f, floatHeight(top.y + 1.0f), top.z + 0.5f};
 
   const EntityTypeDef &def = entityType(EntityKind::Boat);

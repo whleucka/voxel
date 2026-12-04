@@ -30,11 +30,14 @@ struct PhysicsBody {
   bool on_ground = false;
   bool underwater = false;       // eyes in liquid
   bool at_water_surface = false; // feet in liquid, eyes above it
+  bool in_lava = false;          // feet or eyes in lava
+  bool eyes_in_lava = false;     // underwater, but the liquid is lava
 
   glm::vec3 eyePosition() const { return position + glm::vec3(0.0f, eye_height, 0.0f); }
   bool inWater() const { return underwater || at_water_surface; }
 
-  // Refresh underwater / at_water_surface from the blocks at eyes and feet.
+  // Refresh underwater / at_water_surface / in_lava from the blocks at eyes
+  // and feet. Lava is swum in like water, only slower.
   void updateWater(const World *world);
   // One physics step: gravity and buoyancy, per-axis movement with collision
   // and auto-step, then horizontal friction. Call updateWater() first.

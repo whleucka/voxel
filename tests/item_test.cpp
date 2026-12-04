@@ -134,7 +134,7 @@ TEST_CASE("ores drop their material") {
 
 TEST_CASE("every other block drops itself, and every drop is a valid item") {
   const std::set<BlockType> special = {
-      BlockType::AIR,         BlockType::WATER,       BlockType::BEDROCK,
+      BlockType::AIR,         BlockType::WATER,       BlockType::BEDROCK,     BlockType::LAVA,
       BlockType::GRASS,       BlockType::SNOW_DIRT,   BlockType::STONE,
       BlockType::COAL_ORE,    BlockType::DIAMOND_ORE, BlockType::EMERALD_ORE,
       BlockType::RUBY_ORE,    BlockType::IRON_ORE,    BlockType::GOLD_ORE,

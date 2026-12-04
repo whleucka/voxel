@@ -62,10 +62,12 @@ bool WanderBrain::safeAhead(const Entity &self, const World &world) const {
     return world.getBlockAt(glm::vec3(x + 0.5f, y + 0.5f, z + 0.5f));
   };
 
-  if (!opts.can_swim && isLiquid(block(feet))) return false;
+  // Nothing walks into lava, swimmer or not.
+  if (isLava(block(feet)) || (!opts.can_swim && isLiquid(block(feet)))) return false;
   // Scan down for the ground it would land on.
   for (int down = 1; down <= kMaxSafeDrop + 1; ++down) {
     BlockType b = block(feet - down);
+    if (isLava(b)) return false;
     if (isLiquid(b)) return opts.can_swim;
     if (b != BlockType::AIR) return true;
   }
@@ -76,7 +78,7 @@ bool WanderBrain::safeAhead(const Entity &self, const World &world) const {
 
 bool SwimBrain::inWater(const Entity &self, const World &world) {
   glm::vec3 mid = self.body.position + glm::vec3(0.0f, self.body.height * 0.5f, 0.0f);
-  return isLiquid(world.getBlockAt(mid));
+  return isWater(world.getBlockAt(mid));
 }
 
 bool SwimBrain::waterAhead(const Entity &self, const World &world, glm::vec3 dir, float dist) {
@@ -88,7 +90,7 @@ bool SwimBrain::waterAhead(const Entity &self, const World &world, glm::vec3 dir
   for (float y : {0.01f, b.height - 0.01f})
     for (float x : {-w, w})
       for (float z : {-w, w})
-        if (!isLiquid(world.getBlockAt(base + glm::vec3(x, y, z)))) return false;
+        if (!isWater(world.getBlockAt(base + glm::vec3(x, y, z)))) return false;
   return true;
 }
 

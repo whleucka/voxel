@@ -21,14 +21,14 @@ bool canSpawn(const World &world, glm::ivec3 cell, float) {
 } // namespace
 
 int skyAboveWater(const World &world, glm::ivec3 cell) {
-  while (cell.y < kChunkHeight - 1 && isLiquid(blockAt(world, cell))) ++cell.y;
+  while (cell.y < kChunkHeight - 1 && isWater(blockAt(world, cell))) ++cell.y;
   return world.getSkyLightAt(cell);
 }
 
 bool fishCanSpawn(EntityKind kind, const World &world, glm::ivec3 cell) {
-  if (!isFish(kind) || !isLiquid(blockAt(world, cell))) return false;
-  if (!isLiquid(blockAt(world, cell + glm::ivec3(0, 1, 0))) &&
-      !isLiquid(blockAt(world, cell - glm::ivec3(0, 1, 0))))
+  if (!isFish(kind) || !isWater(blockAt(world, cell))) return false;
+  if (!isWater(blockAt(world, cell + glm::ivec3(0, 1, 0))) &&
+      !isWater(blockAt(world, cell - glm::ivec3(0, 1, 0))))
     return false; // too shallow
 
   const FishDef &fish = *entityType(kind).fish;

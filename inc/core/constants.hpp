@@ -47,6 +47,9 @@ constexpr float kGravityForce = -28.0f;        // gravity acceleration
 constexpr float kWaterGravityMultiplier = 0.15f; // reduced gravity in water
 constexpr float kTerminalVelocity = -60.0f;    // max fall speed
 constexpr float kWaterDrag = 0.8f;             // speed kept in water per 1/friction_rate s
+constexpr float kLavaDrag = 0.6f;              // lava is thicker
+constexpr float kLavaSpeedFactor = 0.45f;      // of the speed in water (or on land)
+constexpr float kPlayerLavaJumpStrength = 1.6f; // swim-up velocity in lava
 
 // Interaction
 constexpr float kPlayerReach = 5.0f;           // block interaction reach distance

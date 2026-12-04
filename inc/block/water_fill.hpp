@@ -21,17 +21,17 @@ template <class At> bool halfShapeWet(const At &at, int x, int y, int z) {
   if (!isHalfShape(b)) return false;
   auto waterBeside = [&] {
     for (const glm::ivec3 &s : kSides)
-      if (isLiquid(at(x + s.x, y, z + s.z))) return true;
+      if (isWater(at(x + s.x, y, z + s.z))) return true;
     return false;
   };
   if (isTopSlab(b)) return at(x, y - 1, z) != BlockType::AIR && waterBeside();
   const BlockType above = at(x, y + 1, z);
-  if (isLiquid(above)) return true;
+  if (isWater(above)) return true;
   if (isTopSlab(above) && halfShapeWet(at, x, y + 1, z)) return true;
   return waterBeside();
 }
 
 // Water in a cell: a liquid, or the half a slab or a stair in water leaves.
 template <class At> bool holdsWater(const At &at, int x, int y, int z) {
-  return isLiquid(at(x, y, z)) || halfShapeWet(at, x, y, z);
+  return isWater(at(x, y, z)) || halfShapeWet(at, x, y, z);
 }

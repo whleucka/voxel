@@ -56,7 +56,10 @@ public:
     fly_mode = fly_mode && allowed;
   }
   bool isFlyAllowed() const { return fly_allowed; }
-  bool isUnderwater() const { return body.underwater; }  // eyes in water
+  bool isUnderwater() const { return body.underwater; }  // eyes in water (or lava)
+  bool eyesInLava() const { return body.eyes_in_lava; }
+  // Eyes in water itself: the view is seen through it (blue fog).
+  bool viewUnderwater() const { return body.underwater && !body.eyes_in_lava; }
   bool isInWater() const { return body.underwater || body.at_water_surface; }
   bool isOnGround() const { return body.on_ground; }
   bool isClimbing() const { return body.climbing; } // on a ladder

@@ -645,6 +645,13 @@ void Hud::drawSleep(float fade, int sleepers, int living) {
              1.0f, text.c_str());
 }
 
+void Hud::drawInLava() {
+  ImDrawList *bg = ImGui::GetBackgroundDrawList();
+  ImVec2 d = ImGui::GetIO().DisplaySize;
+  const ImU32 hot = rgba(255, 110, 20, 0.80f), deep = rgba(150, 30, 6, 0.92f);
+  bg->AddRectFilledMultiColor(ImVec2(0, 0), d, hot, hot, deep, deep);
+}
+
 void Hud::drawDeathScreen() {
   ImDrawList *fg = ImGui::GetForegroundDrawList();
   ImVec2 d = ImGui::GetIO().DisplaySize;
