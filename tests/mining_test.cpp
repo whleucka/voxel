@@ -75,7 +75,8 @@ TEST_CASE("every breakable block breaks in a sensible time") {
       continue;
     }
     CHECK(ms >= 300);
-    CHECK(ms <= 12000);
+    // Obsidian is meant to be a slog (5 s with a diamond pickaxe).
+    CHECK(ms <= (b == BlockType::OBSIDIAN ? 60000 : 12000));
     CHECK(breakMs(b, ItemId::DIAMOND_PICKAXE) <= ms);
   }
 }

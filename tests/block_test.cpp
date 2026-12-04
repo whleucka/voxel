@@ -60,6 +60,7 @@ TEST_CASE("no two blocks share a tile, apart from snow, dirt bottoms, furnace to
            std::all_of(types.begin(), types.end(), isLadder) ||
            std::all_of(types.begin(), types.end(), isCake) ||
            std::all_of(types.begin(), types.end(), isBerryBush) ||
+           std::all_of(types.begin(), types.end(), isLava) ||
            std::all_of(types.begin(), types.end(), clearTop) ||
            std::all_of(types.begin(), types.end(), [&](BlockType b) {
              const BlockType material = *types.begin(); // the lowest id

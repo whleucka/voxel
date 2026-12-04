@@ -27,7 +27,33 @@ inline bool isFullyTransparent(BlockType type) {
 }
 
 inline bool isWater(BlockType type) { return type == BlockType::WATER; }
-inline bool isLava(BlockType type) { return type == BlockType::LAVA; }
+// Lava: a source (LAVA) or flowing (see Game::tickLava).
+inline bool isLava(BlockType type) {
+  return type >= BlockType::LAVA && type <= BlockType::LAVA_FLOW_3;
+}
+inline bool isFlowingLava(BlockType type) { return isLava(type) && type != BlockType::LAVA; }
+// How far flowing lava has come sideways from what feeds it: 0 for a source
+// or lava falling, 1..3 along a flow (kLavaReach, the furthest it goes).
+constexpr int kLavaReach = 3;
+inline int lavaDistance(BlockType type) {
+  return type >= BlockType::LAVA_FLOW_1 ? static_cast<int>(type) - static_cast<int>(BlockType::LAVA_FLOW_1) + 1
+                                        : 0;
+}
+inline BlockType lavaFlow(int distance) {
+  return static_cast<BlockType>(static_cast<int>(BlockType::LAVA_FLOW_1) + distance - 1);
+}
+// How high lava's surface stands in its cell, with no lava over it: a
+// little under the top for a source, lower the further a flow has come.
+// Under more lava it fills the cell.
+inline float lavaHeight(BlockType type) {
+  switch (type) {
+    case BlockType::LAVA_FALL:   return 1.0f;
+    case BlockType::LAVA_FLOW_1: return 11.0f / 16.0f;
+    case BlockType::LAVA_FLOW_2: return 8.0f / 16.0f;
+    case BlockType::LAVA_FLOW_3: return 5.0f / 16.0f;
+    default:                     return 14.0f / 16.0f;
+  }
+}
 
 // Water or lava: walked (waded) through, not stood on, and swum in. What only
 // water does (fish, boats, ripples, watering cans) asks isWater.
@@ -131,7 +157,7 @@ inline CellBoxes fenceBoxes(BlockType fence, const BlockType (&around)[4]) {
 inline bool hasOwnShape(BlockType type) {
   return isDoor(type) || isBed(type) || isCrop(type) || isPlant(type) || isTorch(type) ||
          isCake(type) || type == BlockType::CACTUS || isHalfShape(type) || isFence(type) ||
-         isGate(type) || isLadder(type);
+         isGate(type) || isLadder(type) || isLava(type);
 }
 
 // Cutout blocks discard the faint texels of their tile instead of drawing them,
@@ -180,10 +206,11 @@ inline bool isCutout(BlockType type) {
 // Determine if a face should be rendered between current block and neighbor
 inline bool shouldRenderFace(BlockType current, BlockType neighbor) {
   if (neighbor == BlockType::AIR) return true;
-  // A door is a thin panel, and a bed, a cake, a cactus, a slab and a stair
-  // don't fill their cell: whatever is round them shows.
+  // A door is a thin panel, and a bed, a cake, a cactus, a slab, a stair and
+  // lava (its surface stands below the top) don't fill their cell: whatever
+  // is round them shows.
   if (isDoor(neighbor) || isBed(neighbor) || isCake(neighbor) || neighbor == BlockType::CACTUS ||
-      isHalfShape(neighbor) || isFence(neighbor) || isGate(neighbor))
+      isHalfShape(neighbor) || isFence(neighbor) || isGate(neighbor) || isLava(neighbor))
     return true;
   // Panes of glass side by side read as one window, so the face between them
   // is hidden.  Leaves keep their inner faces (below).
@@ -297,7 +324,8 @@ inline uint8_t blockLightEmission(BlockType type) {
     case BlockType::GLOWSTONE:    return 15;
     case BlockType::GLOW_CRYSTAL: return 10; // softer than the lamp
     case BlockType::FURNACE_LIT:  return 13;
-    case BlockType::LAVA:         return 15;
+    case BlockType::LAVA: case BlockType::LAVA_FALL: case BlockType::LAVA_FLOW_1:
+    case BlockType::LAVA_FLOW_2: case BlockType::LAVA_FLOW_3: return 15;
     default:                   return isTorch(type) ? 13 : 0;
   }
 }
@@ -329,6 +357,11 @@ inline std::string_view blockName(BlockType type) {
     case BlockType::CHERRY_LEAF:  return "Cherry Blossom";
     case BlockType::WATER:        return "Water";
     case BlockType::LAVA:         return "Lava";
+    case BlockType::LAVA_FALL:
+    case BlockType::LAVA_FLOW_1:
+    case BlockType::LAVA_FLOW_2:
+    case BlockType::LAVA_FLOW_3:  return "Flowing Lava";
+    case BlockType::OBSIDIAN:     return "Obsidian";
     case BlockType::COAL_ORE:     return "Coal Ore";
     case BlockType::GOLD_ORE:     return "Gold Ore";
     case BlockType::DIAMOND_ORE:  return "Diamond Ore";
@@ -441,6 +474,7 @@ inline const glm::ivec2 kTntBottomTile = tileAfterCrops(29);
 // Lava's one tile, on every face. block.vert spots it by this tile (uLavaTile)
 // to draw it glowing and flowing.
 inline const glm::ivec2 kLavaTile = tileAfterCrops(30);
+inline const glm::ivec2 kObsidianTile = tileAfterCrops(31);
 
 // Shown flat in a slot (the plant's own picture), not as a little cube.
 inline bool hasFlatIcon(BlockType type) { return isPlant(type) || isTorch(type) || isLadder(type); }
@@ -545,7 +579,10 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
   d[BlockType::SNOW_BRICKS] = {kSnowBricksTile, kSnowBricksTile, kSnowBricksTile};
   // A fuse on top, a plain bottom, and the label round the sides.
   d[BlockType::TNT] = {kTntTopTile, kTntBottomTile, kTntSideTile};
-  d[BlockType::LAVA] = {kLavaTile, kLavaTile, kLavaTile};
+  for (BlockType b : {BlockType::LAVA, BlockType::LAVA_FALL, BlockType::LAVA_FLOW_1,
+                      BlockType::LAVA_FLOW_2, BlockType::LAVA_FLOW_3})
+    d[b] = {kLavaTile, kLavaTile, kLavaTile};
+  d[BlockType::OBSIDIAN] = {kObsidianTile, kObsidianTile, kObsidianTile};
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

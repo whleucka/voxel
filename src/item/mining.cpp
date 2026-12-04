@@ -10,6 +10,7 @@ Toughness toughness(BlockType b) {
   switch (b) {
     case AIR:
     case WATER:
+    case LAVA: case LAVA_FALL: case LAVA_FLOW_1: case LAVA_FLOW_2: case LAVA_FLOW_3:
     case BEDROCK:
     case TREASURE_CHEST: // only a key opens it
       return {false};
@@ -52,6 +53,8 @@ Toughness toughness(BlockType b) {
       return {true, 10000, ToolKind::Pickaxe, ToolKind::None, Tier::Copper};
     case RUBY_ORE: case EMERALD_ORE: case DIAMOND_ORE:
       return {true, 12000, ToolKind::Pickaxe, ToolKind::None, Tier::Iron};
+    case OBSIDIAN: // the hardest thing there is to dig
+      return {true, 60000, ToolKind::Pickaxe, ToolKind::None, Tier::Iron};
 
     default:
       if (isDoor(b) || isBed(b) || isFence(b) || isGate(b))

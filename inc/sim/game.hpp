@@ -177,6 +177,8 @@ public:
 
   // Whether water is still spreading into what was emptied beside it.
   bool waterFlowing() const { return !water_queue_.empty(); }
+  // Whether lava is still flowing, drying up or hardening somewhere.
+  bool lavaFlowing() const { return !lava_queue_.empty(); }
 
   // A Crafting Table close enough to an eye at `eye` to use: the rule the
   // Game checks crafts with, shared with the client's crafting panel.
@@ -417,6 +419,20 @@ private:
   void tickWater();
   std::vector<glm::ivec3> water_queue_;          // cells to look at, oldest first
   std::set<glm::ivec3, BlockLess> water_queued_; // the same, to queue each once
+
+  // Lava. A source stays put; from it lava falls, and spreads sideways from
+  // where it lands (or from a source on the ground) at most kLavaReach
+  // blocks, lower each block (LAVA_FALL, LAVA_FLOW_1..3). Flowing lava is
+  // only there while something feeds it, so a plugged source's flow dries up.
+  // Lava touching water hardens: a source to obsidian, flowing lava to
+  // cobblestone. Slower than water: a step every kLavaFlowMs. Anything that
+  // changes a cell wakes the lava round it.
+  void wakeLavaAround(glm::ivec3 pos);
+  // What the cell should become now, if anything.
+  std::optional<BlockType> lavaChange(glm::ivec3 pos) const;
+  void tickLava();
+  std::vector<glm::ivec3> lava_queue_;
+  std::set<glm::ivec3, BlockLess> lava_queued_;
   // What breaking `b` gives, by the roll for one that's chancy (tall grass).
   std::optional<ItemId> dropOf(BlockType b);
   // A block placed on farmland packs it back into dirt.

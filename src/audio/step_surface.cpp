@@ -20,6 +20,10 @@ std::optional<StepSet> listedStepSurface(BlockType b) {
   case BlockType::AIR:
   case BlockType::WATER:
   case BlockType::LAVA:
+  case BlockType::LAVA_FALL:
+  case BlockType::LAVA_FLOW_1:
+  case BlockType::LAVA_FLOW_2:
+  case BlockType::LAVA_FLOW_3:
     return StepSet::Silent;
   case BlockType::GRASS:
   case BlockType::OAK_LEAF:
@@ -32,6 +36,7 @@ std::optional<StepSet> listedStepSurface(BlockType b) {
   case BlockType::SAND:
     return StepSet::Dirt;
   case BlockType::BEDROCK:
+  case BlockType::OBSIDIAN:
   case BlockType::COBBLESTONE:
   case BlockType::STONE:
   case BlockType::SANDSTONE:

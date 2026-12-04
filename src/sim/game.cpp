@@ -502,6 +502,7 @@ void Game::tick() {
   burnEntities();
   tickFurnaces();
   tickWater();
+  tickLava();
   if (tick_count % (1000 / kTickMs) == 0) growFarms(1000);
   mergeDroppedItems();
   pickUpDroppedItems();
@@ -1070,6 +1071,7 @@ void Game::apply(Client &client, const PlaceBlock &cmd) {
   broadcast(BlockChanged{pos, placed});
   broadcast(SoundCue{Cue::BlockPlace, glm::vec3(pos) + 0.5f, placed});
   packSoilUnder(pos);
+  wakeLavaAround(pos); // it may plug a flow, or be lava
   // A slab or a stair in water holds water in the half it leaves, which flows
   // on into any air beside it.
   if (isHalfShape(placed)) wakeWaterAround(pos);
@@ -1088,6 +1090,8 @@ void Game::setDoor(glm::ivec3 bottom, BlockType bottom_half) {
   const BlockType top_half = doorBlock(true, doorFacing(bottom_half), doorOpen(bottom_half));
   world_.setBlockAt(bottom, bottom_half);
   world_.setBlockAt(top, top_half);
+  wakeLavaAround(bottom);
+  wakeLavaAround(top);
   broadcast(BlockChanged{bottom, bottom_half});
   broadcast(BlockChanged{top, top_half});
 }
@@ -1202,6 +1206,8 @@ void Game::placeBed(Client &client, PlayerState &ps, glm::ivec3 pos) {
   const BlockType head_half = bedBlock(colour, true, facing);
   world_.setBlockAt(pos, foot_half);
   world_.setBlockAt(head, head_half);
+  wakeLavaAround(pos);
+  wakeLavaAround(head);
   broadcast(BlockChanged{pos, foot_half});
   broadcast(BlockChanged{head, head_half});
   broadcast(SoundCue{Cue::BlockPlace, glm::vec3(pos) + 0.5f, foot_half});
@@ -1834,6 +1840,7 @@ void Game::wakeWaterAround(glm::ivec3 pos) {
 
 void Game::clearBlock(glm::ivec3 pos) {
   world_.setBlockAt(pos, BlockType::AIR);
+  wakeLavaAround(pos);
   // Under water, or at its edge: the water takes the cell straight back.
   const BlockType now = waterFlowsInto(pos) ? BlockType::WATER : BlockType::AIR;
   if (now == BlockType::WATER) {
@@ -1870,7 +1877,93 @@ void Game::tickWater() {
   // The rest wait their turn, ahead of what this step's water wakes.
   for (size_t i = n; i < open.size(); ++i)
     if (water_queued_.insert(open[i]).second) water_queue_.push_back(open[i]);
-  for (size_t i = 0; i < n; ++i) wakeWaterAround(open[i]);
+  for (size_t i = 0; i < n; ++i) {
+    wakeWaterAround(open[i]);
+    wakeLavaAround(open[i]); // lava beside it hardens
+  }
+}
+
+// ─── Lava ──────────────────────────────────────────────────────────────
+
+namespace {
+constexpr int kLavaFlowMs = 750;   // a step of flowing lava
+constexpr int kLavaStepCells = 16; // the most cells one step changes
+} // namespace
+
+void Game::wakeLavaAround(glm::ivec3 pos) {
+  auto wake = [&](glm::ivec3 p) {
+    if (p.y < 0 || p.y >= kChunkHeight) return;
+    if (lava_queued_.insert(p).second) lava_queue_.push_back(p);
+  };
+  wake(pos);
+  wake(pos + kUp);
+  wake(pos - kUp);
+  for (glm::ivec3 side : kWaterSides) {
+    wake(pos + side);
+    // What the lava above stood on changed, so what it feeds may change.
+    wake(pos + kUp + side);
+  }
+}
+
+std::optional<BlockType> Game::lavaChange(glm::ivec3 pos) const {
+  if (!chunkLoaded(world_, pos)) return std::nullopt;
+  auto at = [&](glm::ivec3 p) {
+    if (p.y < 0 || p.y >= kChunkHeight) return BlockType::AIR;
+    return world_.getBlockAt(glm::vec3(p) + 0.5f);
+  };
+  const BlockType here = at(pos);
+  // Lava touching water hardens.
+  if (isLava(here)) {
+    bool wet = isWater(at(pos + kUp)) || isWater(at(pos - kUp));
+    for (glm::ivec3 side : kWaterSides) wet = wet || isWater(at(pos + side));
+    if (wet) return here == BlockType::LAVA ? BlockType::OBSIDIAN : BlockType::COBBLESTONE;
+  }
+  // Lava burns its way through plants on the ground, and nothing else.
+  const bool open = here == BlockType::AIR || isPlant(here);
+  if (here == BlockType::LAVA || !(open || isFlowingLava(here))) return std::nullopt;
+
+  // What feeds the cell: lava above, else the nearest lava beside it that
+  // sits on something: ground, or a pool's still lava. Lava at the edge of a
+  // drop falls instead, over air or over the lava already falling from it.
+  std::optional<BlockType> fed;
+  if (isLava(at(pos + kUp))) {
+    fed = BlockType::LAVA_FALL;
+  } else {
+    int nearest = kLavaReach + 1;
+    for (glm::ivec3 side : kWaterSides) {
+      const BlockType b = at(pos + side);
+      if (!isLava(b)) continue;
+      const BlockType under = at(pos + side - kUp);
+      if (under == BlockType::AIR || isPlant(under) || isFlowingLava(under)) continue;
+      nearest = std::min(nearest, lavaDistance(b) + 1);
+    }
+    if (nearest <= kLavaReach) fed = lavaFlow(nearest);
+  }
+  if (isFlowingLava(here)) {
+    if (!fed) return BlockType::AIR; // nothing feeds it: it dries up
+    return *fed == here ? std::nullopt : fed;
+  }
+  return fed;
+}
+
+void Game::tickLava() {
+  if (lava_queue_.empty() || tick_count % (kLavaFlowMs / kTickMs) != 0) return;
+  // Judged as the world stood at the start of the step, like water.
+  std::vector<std::pair<glm::ivec3, BlockType>> changes;
+  for (glm::ivec3 p : lava_queue_)
+    if (auto to = lavaChange(p)) changes.push_back({p, *to});
+  lava_queue_.clear();
+  lava_queued_.clear();
+  const size_t n = std::min(changes.size(), static_cast<size_t>(kLavaStepCells));
+  for (size_t i = 0; i < n; ++i) {
+    const auto &[p, to] = changes[i];
+    world_.setBlockAt(p, to);
+    broadcast(BlockChanged{p, to});
+  }
+  // The rest wait their turn, ahead of what this step wakes.
+  for (size_t i = n; i < changes.size(); ++i)
+    if (lava_queued_.insert(changes[i].first).second) lava_queue_.push_back(changes[i].first);
+  for (size_t i = 0; i < n; ++i) wakeLavaAround(changes[i].first);
 }
 
 void Game::popUnsupported(glm::ivec3 gone) {

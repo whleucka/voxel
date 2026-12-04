@@ -150,9 +150,11 @@ vec2 lavaWarp(vec2 p, float t) {
 }
 
 vec3 lavaColor(vec2 face) {
-    // A tile spans two blocks each way: bigger, calmer pools of crust, and
-    // the repeat is harder to spot.
-    vec2 uv = vBaseUV * 0.5 + uTime * vec2(0.018, 0.011) + lavaWarp(face, uTime);
+    // Laid out by where the face is in the world, not by the quad (each cell
+    // of lava is its own box), so the pattern runs on across blocks and down
+    // a flow's steps. A tile spans two blocks each way: bigger, calmer pools
+    // of crust, and the repeat is harder to spot.
+    vec2 uv = face * 0.5 + uTime * vec2(0.018, 0.011) + lavaWarp(face, uTime);
     vec3 c = atlasSample(uv).rgb;
     // The hottest parts (the yellow) pulse; the dark crust stays dark.
     float heat = clamp(dot(c, vec3(0.30, 0.55, 0.15)) * 1.6 - 0.25, 0.0, 1.0);
