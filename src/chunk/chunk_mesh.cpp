@@ -433,38 +433,63 @@ struct BoxLight {
   }
 };
 
+// One face of a box, without AO, lit as `lit` has it for that side. Corners
+// go in the order addQuad uses for each face, so the winding matches.
+void addBoxFace(MeshBuffers &buffers, Face f, glm::ivec2 tile,
+                const std::array<glm::vec3, 4> &corners, uint8_t cutout, int16_t chunkWorldX,
+                int16_t chunkWorldZ, const BoxLight &lit) {
+  const uint8_t cutoutBits = static_cast<uint8_t>((cutout & 0x3) << 6);
+  int step = 0;
+  switch (f) {
+    case Face::Left:   step = 0; break;
+    case Face::Right:  step = 1; break;
+    case Face::Bottom: step = 2; break;
+    case Face::Top:    step = 3; break;
+    case Face::Back:   step = 4; break;
+    case Face::Front:  step = 5; break;
+  }
+  const uint8_t light =
+      static_cast<uint8_t>(cutoutBits | ((lit.sky[step] & 0xF) << 2) | 3);
+  unsigned int start = static_cast<unsigned int>(buffers.vertices.size());
+  const uint8_t faceId =
+      static_cast<uint8_t>(static_cast<uint8_t>(f) | ((lit.block[step] & 0xF) << 3));
+  const uint8_t uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  for (int i = 0; i < 4; ++i)
+    buffers.vertices.push_back({packPos(corners[i].x), packPos(corners[i].y),
+                                packPos(corners[i].z), faceId,
+                                static_cast<uint8_t>(tile.x), static_cast<uint8_t>(tile.y),
+                                uv[i][0], uv[i][1], light, chunkWorldX, chunkWorldZ});
+  const bool sideways = f == Face::Left || f == Face::Right;
+  const unsigned int order[2][6] = {{0, 3, 2, 2, 1, 0}, {0, 1, 2, 2, 3, 0}};
+  for (unsigned int k : order[sideways]) buffers.indices.push_back(start + k);
+}
+
+// The corners of a box's face, in addBoxFace's order.
+std::array<glm::vec3, 4> boxFace(Face f, glm::vec3 lo, glm::vec3 hi) {
+  switch (f) {
+    case Face::Top:
+      return {{{lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}};
+    case Face::Bottom:
+      return {{{lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, lo.y, lo.z}, {lo.x, lo.y, lo.z}}};
+    case Face::Front:
+      return {{{lo.x, hi.y, hi.z}, {hi.x, hi.y, hi.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}}};
+    case Face::Back:
+      return {{{hi.x, hi.y, lo.z}, {lo.x, hi.y, lo.z}, {lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}}};
+    case Face::Right:
+      return {{{hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, lo.y, lo.z}}};
+    case Face::Left:
+    default:
+      return {{{lo.x, hi.y, hi.z}, {lo.x, hi.y, lo.z}, {lo.x, lo.y, lo.z}, {lo.x, lo.y, hi.z}}};
+  }
+}
+
 // A box inside a cell (doors, beds): all six faces, lit by the cell itself
 // (light gets into the cell, since these don't fill it) unless `lit` says
-// otherwise, and without AO. Corners go in the order addQuad uses for each
-// face, so the winding matches.
+// otherwise, and without AO.
 void addBox(MeshBuffers &buffers, glm::vec3 lo, glm::vec3 hi, const BoxTiles &tiles,
             uint8_t cutout, int16_t chunkWorldX, int16_t chunkWorldZ, const BoxLight &lit) {
-  const uint8_t cutoutBits = static_cast<uint8_t>((cutout & 0x3) << 6);
-
   auto face = [&](Face f, glm::ivec2 tile, const std::array<glm::vec3, 4> &corners) {
-    int step = 0;
-    switch (f) {
-      case Face::Left:   step = 0; break;
-      case Face::Right:  step = 1; break;
-      case Face::Bottom: step = 2; break;
-      case Face::Top:    step = 3; break;
-      case Face::Back:   step = 4; break;
-      case Face::Front:  step = 5; break;
-    }
-    const uint8_t light =
-        static_cast<uint8_t>(cutoutBits | ((lit.sky[step] & 0xF) << 2) | 3);
-    unsigned int start = static_cast<unsigned int>(buffers.vertices.size());
-    const uint8_t faceId =
-        static_cast<uint8_t>(static_cast<uint8_t>(f) | ((lit.block[step] & 0xF) << 3));
-    const uint8_t uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-    for (int i = 0; i < 4; ++i)
-      buffers.vertices.push_back({packPos(corners[i].x), packPos(corners[i].y),
-                                  packPos(corners[i].z), faceId,
-                                  static_cast<uint8_t>(tile.x), static_cast<uint8_t>(tile.y),
-                                  uv[i][0], uv[i][1], light, chunkWorldX, chunkWorldZ});
-    const bool sideways = f == Face::Left || f == Face::Right;
-    const unsigned int order[2][6] = {{0, 3, 2, 2, 1, 0}, {0, 1, 2, 2, 3, 0}};
-    for (unsigned int k : order[sideways]) buffers.indices.push_back(start + k);
+    addBoxFace(buffers, f, tile, corners, cutout, chunkWorldX, chunkWorldZ, lit);
   };
 
   face(Face::Top, tiles.top,
@@ -485,6 +510,49 @@ void addBox(MeshBuffers &buffers, glm::vec3 lo, glm::vec3 hi, const BoxTiles &ti
             uint8_t cutout, int16_t chunkWorldX, int16_t chunkWorldZ, uint8_t skyLight,
             uint8_t blockLight) {
   addBox(buffers, lo, hi, tiles, cutout, chunkWorldX, chunkWorldZ, BoxLight(skyLight, blockLight));
+}
+
+// Lava: a box as high as its surface stands (lavaHeight; the whole cell
+// under more lava). It shows a face toward anything that doesn't fill its
+// cell, and toward lava only above that lava's own surface, so a flow
+// stepping down shows its edges. Not shaded: block.frag draws it by itself.
+void addLava(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockType type,
+             int16_t chunkWorldX, int16_t chunkWorldZ) {
+  auto height = [&](int nx, int ny, int nz) {
+    const BlockType b = area.block(nx, ny, nz);
+    if (!isLava(b)) return 0.0f;
+    return isLava(area.block(nx, ny + 1, nz)) ? 1.0f : lavaHeight(b);
+  };
+  const float h = height(x, y, z);
+  const glm::vec3 cell(x, y, z);
+  const glm::ivec2 tile = block_data.at(type).top;
+  const BoxLight lit(15, 15); // ignored: lava lights itself
+  auto open = [&](int nx, int ny, int nz) { // nothing there to hide a face
+    const BlockType b = area.block(nx, ny, nz, BlockType::STONE);
+    return !isLava(b) && shouldRenderFace(BlockType::STONE, b);
+  };
+  if (!isLava(area.block(x, y + 1, z)))
+    addBoxFace(buffers, Face::Top, tile, boxFace(Face::Top, cell, cell + glm::vec3(1, h, 1)),
+               kCutoutNone, chunkWorldX, chunkWorldZ, lit);
+  if (open(x, y - 1, z))
+    addBoxFace(buffers, Face::Bottom, tile,
+               boxFace(Face::Bottom, cell, cell + glm::vec3(1, h, 1)), kCutoutNone, chunkWorldX,
+               chunkWorldZ, lit);
+  const struct { Face face; glm::ivec3 step; } sides[] = {
+      {Face::Front, {0, 0, 1}}, {Face::Back, {0, 0, -1}},
+      {Face::Right, {1, 0, 0}}, {Face::Left, {-1, 0, 0}}};
+  for (const auto &[face, step] : sides) {
+    const glm::ivec3 n = glm::ivec3(x, y, z) + step;
+    // From the neighbour's surface up, beside lava; from the bottom, beside
+    // what's open.
+    const float from = isLava(area.block(n.x, n.y, n.z)) ? height(n.x, n.y, n.z)
+                       : open(n.x, n.y, n.z)            ? 0.0f
+                                                         : h;
+    if (from >= h) continue;
+    addBoxFace(buffers, face, tile,
+               boxFace(face, cell + glm::vec3(0, from, 0), cell + glm::vec3(1, h, 1)),
+               kCutoutNone, chunkWorldX, chunkWorldZ, lit);
+  }
 }
 
 // Light for a box of a door, slab or stair (`box`, in cell space): a face on a
@@ -1144,7 +1212,9 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           return std::pair<uint8_t, uint8_t>{area.skyLight(x + s.x, y + s.y, z + s.z),
                                              area.blockLight(x + s.x, y + s.y, z + s.z)};
         };
-        if (isDoor(type))
+        if (isLava(type))
+          addLava(buffers, area, x, y, z, type, chunkWorldX, chunkWorldZ);
+        else if (isDoor(type))
           addDoor(buffers, x, y, z, type, chunkWorldX, chunkWorldZ,
                   area.skyLight(x, y, z), area.blockLight(x, y, z), beyond);
         else if (isBed(type))

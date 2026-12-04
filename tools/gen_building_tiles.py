@@ -868,6 +868,28 @@ def lava(rng):
     return img
 
 
+def obsidian(rng):
+    """Volcanic glass: near black, with purple sheen in glassy chips."""
+    img = new_tile()
+    px = pixels(img)
+    base = (22, 16, 34)
+    for y in range(TILE):
+        for x in range(TILE):
+            px[x, y] = shade(base, rng.randint(-5, 5)) + (255,)
+    draw = ImageDraw.Draw(img)
+    # Glassy chips: small slanted shards, a lit edge on each.
+    for _ in range(9):
+        cx, cy = rng.randint(0, TILE - 1), rng.randint(0, TILE - 1)
+        w, h = rng.randint(3, 7), rng.randint(2, 4)
+        tone = rng.choice([(48, 30, 74), (62, 38, 96), (36, 26, 58)])
+        pts = [(cx, cy), (cx + w, cy + 1), (cx + w - 1, cy + h), (cx - 1, cy + h - 1)]
+        draw.polygon(pts, fill=tone + (255,))
+        draw.line([(cx, cy), (cx + w, cy + 1)], fill=(120, 90, 170, 255))
+    for _ in range(14):  # bright specks
+        px[rng.randint(0, TILE - 1), rng.randint(0, TILE - 1)] = (150, 120, 200, 255)
+    return img
+
+
 # (file name, drawing) in row-2 order, matching block_data.hpp.
 TILES = [
     ("oak_planks",    lambda r: planks((150, 116, 74), r)),
@@ -955,6 +977,7 @@ TILES = [
     ("tnt_top",             tnt_top),
     ("tnt_bottom",          tnt_bottom),
     ("lava",                lava),
+    ("obsidian",            obsidian),
 ]
 
 

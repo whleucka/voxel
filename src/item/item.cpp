@@ -106,9 +106,10 @@ bool isPlaceableBlock(uint16_t v) {
   // bush, shells are picked up as a Sea Shell, a torch is turned to its wall
   // when placed, as a stair is to the way you look, and a cake is only ever
   // placed whole. Likewise a ladder (to its wall), the gate (across your
-  // way, shut) and a top slab (a slab put on the upper half).
+  // way, shut) and a top slab (a slab put on the upper half). Flowing lava
+  // only ever flows from a source.
   BlockType b = static_cast<BlockType>(v);
-  return b != BlockType::WATER && b != BlockType::FURNACE_LIT &&
+  return b != BlockType::WATER && !isFlowingLava(b) && b != BlockType::FURNACE_LIT &&
          b != BlockType::TREASURE_CHEST && !isDoor(b) && !isBed(b) && !isFarmland(b) &&
          !isCrop(b) && b != BlockType::BERRY_BUSH_BARE && b != BlockType::SHELLS &&
          (!isTorch(b) || b == BlockType::TORCH) && (!isCake(b) || b == BlockType::CAKE_4) &&
@@ -172,6 +173,10 @@ std::optional<ItemId> dropFor(BlockType b) {
     case BlockType::AIR:
     case BlockType::WATER:
     case BlockType::LAVA:
+    case BlockType::LAVA_FALL:
+    case BlockType::LAVA_FLOW_1:
+    case BlockType::LAVA_FLOW_2:
+    case BlockType::LAVA_FLOW_3:
     case BlockType::BEDROCK:
     case BlockType::TREASURE_CHEST: return std::nullopt;
     case BlockType::GRASS:

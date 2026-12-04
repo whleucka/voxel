@@ -5,6 +5,7 @@
 #include "chunk/chunk.hpp"
 #include "chunk/chunk_mesh.hpp"
 #include "item/item.hpp"
+#include "item/mining.hpp"
 #include "physics/physics_body.hpp"
 #include "sim/game.hpp"
 #include "sim/local_connection.hpp"
@@ -70,6 +71,28 @@ struct Pit {
     for (int i = 0; i < n; ++i) game.tick();
   }
   BlockType at(glm::ivec3 p) const { return game.world().getBlockAt(glm::vec3(p) + 0.5f); }
+  // Puts a block as a creative player would (so the lava round it wakes).
+  void place(glm::ivec3 p, BlockType b) {
+    game.setMode(GameMode::Creative);
+    stand({p.x + 0.5f, kBase + 1.0f, p.z - 1.5f}); // in reach
+    ps().inventory.set(ps().selected_slot, {itemForBlock(b), 1});
+    auto evs = run(PlaceBlock{p, {0, -1, 0}});
+    auto rejected = find<CommandRejected>(evs);
+    REQUIRE_MESSAGE(!rejected, (rejected ? rejected->reason : ""));
+  }
+  // Until the lava has stopped moving (or a minute has gone).
+  void settle() {
+    for (int i = 0; i < 60 * 1000 / Game::kTickMs && game.lavaFlowing(); ++i) game.tick();
+    CHECK_FALSE(game.lavaFlowing());
+  }
+  // Every lava cell in the yard over the floor.
+  int lavaOnFloor() const {
+    int n = 0;
+    for (int y = kBase + 1; y <= kBase + 8; ++y)
+      for (int z = 0; z < 16; ++z)
+        for (int x = 0; x < 16; ++x) n += isLava(at({x, y, z}));
+    return n;
+  }
 };
 
 constexpr int kTicksPerHit = Game::kLavaIntervalMs / Game::kTickMs;
@@ -96,13 +119,16 @@ TEST_CASE("lava lights up round it as brightly as a lamp, and the sky doesn't ge
   CHECK(blockName(BlockType::LAVA) == "Lava");
 }
 
-TEST_CASE("lava has a tile of its own, on every face") {
-  const BlockTexture &t = block_data.at(BlockType::LAVA);
-  CHECK(t.top == kLavaTile);
-  CHECK(t.side == kLavaTile);
-  CHECK(t.bottom == kLavaTile);
+TEST_CASE("lava, still or flowing, has a tile of its own, on every face") {
+  for (BlockType b : {BlockType::LAVA, BlockType::LAVA_FALL, BlockType::LAVA_FLOW_1,
+                      BlockType::LAVA_FLOW_2, BlockType::LAVA_FLOW_3}) {
+    const BlockTexture &t = block_data.at(b);
+    CHECK(t.top == kLavaTile);
+    CHECK(t.side == kLavaTile);
+    CHECK(t.bottom == kLavaTile);
+  }
   for (const auto &[type, tex] : block_data) {
-    if (type == BlockType::LAVA) continue;
+    if (isLava(type)) continue;
     CAPTURE(blockName(type));
     CHECK(tex.top != kLavaTile);
     CHECK(tex.side != kLavaTile);
@@ -281,11 +307,178 @@ TEST_CASE_FIXTURE(Pit, "a block put in lava takes its place") {
   CHECK(at({8, kBase, 8}) == BlockType::COBBLESTONE);
 }
 
-TEST_CASE_FIXTURE(Pit, "a block broken under lava leaves air: lava doesn't run like water") {
+
+// ─── Flowing ───────────────────────────────────────────────────────────
+
+TEST_CASE("flowing lava's levels") {
+  CHECK(isFlowingLava(BlockType::LAVA_FLOW_2));
+  CHECK_FALSE(isFlowingLava(BlockType::LAVA));
+  CHECK(lavaDistance(BlockType::LAVA) == 0);
+  CHECK(lavaDistance(BlockType::LAVA_FALL) == 0);
+  CHECK(lavaDistance(BlockType::LAVA_FLOW_3) == 3);
+  CHECK(lavaFlow(1) == BlockType::LAVA_FLOW_1);
+  CHECK(lavaFlow(kLavaReach) == BlockType::LAVA_FLOW_3);
+  CHECK(lavaHeight(BlockType::LAVA_FLOW_1) < lavaHeight(BlockType::LAVA));
+  CHECK(lavaHeight(BlockType::LAVA_FLOW_3) < lavaHeight(BlockType::LAVA_FLOW_2));
+  // Only a source is ever held.
+  const auto &palette = paletteItems();
+  for (BlockType b : {BlockType::LAVA_FALL, BlockType::LAVA_FLOW_1, BlockType::LAVA_FLOW_3})
+    CHECK(std::find(palette.begin(), palette.end(), itemForBlock(b)) == palette.end());
+}
+
+TEST_CASE_FIXTURE(Pit, "lava on the ground spreads three blocks, lower each block") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  place({3, kBase + 1, 12}, BlockType::LAVA);
+  settle();
+  CHECK(at({3, kBase + 1, 12}) == BlockType::LAVA);
+  CHECK(at({4, kBase + 1, 12}) == BlockType::LAVA_FLOW_1);
+  CHECK(at({5, kBase + 1, 12}) == BlockType::LAVA_FLOW_2);
+  CHECK(at({6, kBase + 1, 12}) == BlockType::LAVA_FLOW_3);
+  CHECK(at({7, kBase + 1, 12}) == BlockType::AIR);
+  CHECK(at({4, kBase + 1, 13}) == BlockType::LAVA_FLOW_2); // round the corner
+  CHECK(at({3, kBase + 2, 12}) == BlockType::AIR);         // never up
+}
+
+TEST_CASE_FIXTURE(Pit, "lava moves slower than water: a block every few steps") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  place({3, kBase + 1, 12}, BlockType::LAVA);
+  for (int i = 0; i < 500 / Game::kTickMs; ++i) game.tick();
+  CHECK(at({5, kBase + 1, 12}) == BlockType::AIR); // not two blocks in half a second
+}
+
+TEST_CASE_FIXTURE(Pit, "lava falls off a ledge and spreads again where it lands") {
+  stand({12.5f, kBase + 1.0f, 12.5f});
+  fill(game.world(), {3, kBase + 1, 3}, {3, kBase + 3, 3}, BlockType::STONE); // a pillar
+  place({3, kBase + 4, 3}, BlockType::LAVA);
+  settle();
+  CHECK(at({4, kBase + 4, 3}) == BlockType::LAVA_FLOW_1); // off the edge...
+  CHECK(at({5, kBase + 4, 3}) == BlockType::AIR);         // ...it falls, not on out
+  CHECK(at({4, kBase + 2, 3}) == BlockType::LAVA_FALL);
+  CHECK(at({4, kBase + 1, 3}) == BlockType::LAVA_FALL);   // where it lands
+  CHECK(at({5, kBase + 1, 3}) == BlockType::LAVA_FLOW_1);
+  CHECK(at({7, kBase + 1, 3}) == BlockType::LAVA_FLOW_3);
+  CHECK(at({8, kBase + 1, 3}) == BlockType::AIR);
+}
+
+TEST_CASE_FIXTURE(Pit, "plug the source and its flow dries up") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  place({3, kBase + 1, 12}, BlockType::LAVA);
+  settle();
+  REQUIRE(lavaOnFloor() > 1);
+  place({3, kBase + 1, 12}, BlockType::COBBLESTONE);
+  settle();
+  CHECK(lavaOnFloor() == 0);
+  CHECK(at({3, kBase + 1, 12}) == BlockType::COBBLESTONE);
+}
+
+TEST_CASE_FIXTURE(Pit, "break the floor under a flow and the lava pours through") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  place({3, kBase + 1, 12}, BlockType::LAVA);
+  settle();
+  run(BreakBlock{{5, kBase, 12}});
+  settle();
+  CHECK(at({5, kBase, 12}) == BlockType::LAVA_FALL);
+  // It falls rather than going on along the floor past the hole.
+  CHECK(at({6, kBase + 1, 12}) == BlockType::AIR);
+}
+
+TEST_CASE_FIXTURE(Pit, "lava burns through tall grass in its way") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  fill(game.world(), {4, kBase + 1, 12}, {4, kBase + 1, 12}, BlockType::TALL_GRASS);
+  place({3, kBase + 1, 12}, BlockType::LAVA);
+  settle();
+  CHECK(at({4, kBase + 1, 12}) == BlockType::LAVA_FLOW_1);
+}
+
+TEST_CASE_FIXTURE(Pit, "flowing lava that meets water hardens to cobblestone") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  fill(game.world(), {6, kBase + 1, 12}, {6, kBase + 1, 12}, BlockType::WATER);
+  place({3, kBase + 1, 12}, BlockType::LAVA);
+  settle();
+  CHECK(at({5, kBase + 1, 12}) == BlockType::COBBLESTONE);
+  CHECK(at({4, kBase + 1, 12}) == BlockType::LAVA_FLOW_1);
+  CHECK(at({6, kBase + 1, 12}) == BlockType::WATER);
+}
+
+TEST_CASE_FIXTURE(Pit, "a lava source that meets water hardens to obsidian") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  fill(game.world(), {6, kBase + 1, 12}, {6, kBase + 1, 12}, BlockType::WATER);
+  place({5, kBase + 1, 12}, BlockType::LAVA);
+  settle();
+  CHECK(at({5, kBase + 1, 12}) == BlockType::OBSIDIAN);
+  CHECK(lavaOnFloor() == 0); // and what it had begun to feed dried up
+}
+
+TEST_CASE_FIXTURE(Pit, "water running onto lava hardens it") {
+  // Water in the floor, one block of stone from the lava pit's edge.
+  fill(game.world(), {12, kBase, 9}, {12, kBase, 9}, BlockType::WATER);
   game.setMode(GameMode::Creative);
-  stand({8.5f, kBase + 1.0f, 6.5f});
-  const glm::ivec3 under{9, kBase - 2, 9};
-  run(BreakBlock{under});
-  ticks(20);
-  CHECK(at(under) == BlockType::AIR);
+  stand({12.5f, kBase + 1.0f, 6.5f});
+  run(BreakBlock{{11, kBase, 9}}); // the water runs into the gap...
+  CHECK(at({11, kBase, 9}) == BlockType::WATER);
+  for (int i = 0; i < 400 && (game.waterFlowing() || game.lavaFlowing()); ++i) game.tick();
+  // ...and the pit's lava it touches hardens.
+  CHECK(at({10, kBase, 9}) == BlockType::OBSIDIAN);
+  CHECK(at({9, kBase, 9}) == BlockType::LAVA); // only where it touched
+}
+
+// ─── Obsidian ──────────────────────────────────────────────────────────
+
+TEST_CASE("obsidian is dug with an iron pickaxe or better, slowly, and drops itself") {
+  CHECK(blockName(BlockType::OBSIDIAN) == "Obsidian");
+  CHECK(dropFor(BlockType::OBSIDIAN) == itemForBlock(BlockType::OBSIDIAN));
+  CHECK(dropsWith(BlockType::OBSIDIAN, ItemId::IRON_PICKAXE));
+  CHECK(dropsWith(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE));
+  CHECK_FALSE(dropsWith(BlockType::OBSIDIAN, ItemId::STONE_PICKAXE));
+  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE) >= 5000);
+  CHECK(block_data.at(BlockType::OBSIDIAN).side == kObsidianTile);
+  CHECK(blocksMovement(BlockType::OBSIDIAN));
+}
+
+// ─── Drawing a flow ────────────────────────────────────────────────────
+
+TEST_CASE("a flow's surface stands lower the further it has come; under lava it fills the cell") {
+  ScopedRenderDistance rd{0};
+  World world;
+  world.loadChunkSync(0, 0);
+  fill(world, {0, kBase - 2, 0}, {15, kBase + 4, 15}, BlockType::AIR);
+  fill(world, {2, kBase - 1, 2}, {12, kBase - 1, 12}, BlockType::STONE);
+  fill(world, {4, kBase, 4}, {4, kBase, 4}, BlockType::LAVA_FLOW_3);
+  fill(world, {8, kBase, 8}, {8, kBase + 1, 8}, BlockType::LAVA); // two deep
+  fill(world, {9, kBase, 8}, {9, kBase, 8}, BlockType::STONE);    // beside it
+  auto chunk = world.getChunk(0, 0);
+  REQUIRE(chunk);
+  ChunkMesh mesh;
+  TextureManager unused;
+  mesh.generateCPU(&world, *chunk, unused);
+  const auto &v = mesh.vertexData();
+  auto topAt = [&](int x, int z) -> std::vector<int> {
+    std::vector<int> ys;
+    for (size_t i = 0; i + 3 < v.size(); i += 4) {
+      if (glm::ivec2(v[i].tileX, v[i].tileY) != kLavaTile || (v[i].faceId & 7) != Face::Top)
+        continue;
+      if (v[i].posX / int(kPosScale) == x && v[i].posZ / int(kPosScale) == z)
+        ys.push_back(v[i].posY);
+    }
+    return ys;
+  };
+  const int s = int(kPosScale);
+  CHECK(topAt(4, 4) == std::vector<int>{kBase * s + 5});
+  // The deep pool: only its top cell's top, a little below the brim.
+  CHECK(topAt(8, 8) == std::vector<int>{(kBase + 1) * s + 14});
+  // The stone beside the pool shows its face toward it, above its surface.
+  bool stone_face = false;
+  for (size_t i = 0; i + 3 < v.size(); i += 4) {
+    if ((v[i].faceId & 7) != Face::Left || v[i].posX != 9 * s ||
+        glm::ivec2(v[i].tileX, v[i].tileY) == kLavaTile)
+      continue;
+    int lo_y = 1 << 30, lo_z = 1 << 30, hi_z = -(1 << 30);
+    for (size_t k = i; k < i + 4; ++k) {
+      lo_y = std::min<int>(lo_y, v[k].posY);
+      lo_z = std::min<int>(lo_z, v[k].posZ);
+      hi_z = std::max<int>(hi_z, v[k].posZ);
+    }
+    if (lo_y == kBase * s && lo_z <= 8 * s && hi_z >= 9 * s) stone_face = true;
+  }
+  CHECK(stone_face);
 }

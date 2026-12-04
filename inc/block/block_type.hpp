@@ -122,8 +122,12 @@ enum class BlockType : uint8_t {
   STONE_BRICK_TOP_SLAB, BRICK_TOP_SLAB, SANDSTONE_BRICK_TOP_SLAB, SNOW_BRICK_TOP_SLAB,
   TNT, // lit with a torch: it becomes a LitTnt entity, then explodes
   LAVA, // glows, burns what goes in it, can't be broken
+  // Flowing lava (see Game::tickLava): fed from above, then 1..3 blocks from
+  // what feeds it, lower each step. Dries up when nothing feeds it.
+  LAVA_FALL, LAVA_FLOW_1, LAVA_FLOW_2, LAVA_FLOW_3,
+  OBSIDIAN, // lava that met water
 };
 
 // The highest BlockType value. Update it when appending a type; a test in
 // tests/item_test.cpp fails if a named type exists past it.
-constexpr BlockType kLastBlockType = BlockType::LAVA;
+constexpr BlockType kLastBlockType = BlockType::OBSIDIAN;

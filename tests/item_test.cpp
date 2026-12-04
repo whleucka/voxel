@@ -30,7 +30,7 @@ TEST_CASE("kLastBlockType is the last named block type") {
 TEST_CASE("every placeable block has an item that places it") {
   for (uint16_t v = 1; v <= kLastBlock; ++v) {
     BlockType b = static_cast<BlockType>(v);
-    if (b == BlockType::WATER || b == BlockType::FURNACE_LIT ||
+    if (b == BlockType::WATER || isFlowingLava(b) || b == BlockType::FURNACE_LIT ||
         b == BlockType::TREASURE_CHEST || isDoor(b) || isBed(b) || isFarmland(b) || isCrop(b) ||
         b == BlockType::BERRY_BUSH_BARE || b == BlockType::SHELLS ||
         (isTorch(b) && b != BlockType::TORCH) || (isCake(b) && b != BlockType::CAKE_4) ||
@@ -135,6 +135,7 @@ TEST_CASE("ores drop their material") {
 TEST_CASE("every other block drops itself, and every drop is a valid item") {
   const std::set<BlockType> special = {
       BlockType::AIR,         BlockType::WATER,       BlockType::BEDROCK,     BlockType::LAVA,
+      BlockType::LAVA_FALL,   BlockType::LAVA_FLOW_1, BlockType::LAVA_FLOW_2, BlockType::LAVA_FLOW_3,
       BlockType::GRASS,       BlockType::SNOW_DIRT,   BlockType::STONE,
       BlockType::COAL_ORE,    BlockType::DIAMOND_ORE, BlockType::EMERALD_ORE,
       BlockType::RUBY_ORE,    BlockType::IRON_ORE,    BlockType::GOLD_ORE,

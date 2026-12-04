@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "block/block_data.hpp"
 #include "audio/step_surface.hpp"
 #include "block/bed.hpp"
 #include "block/stairs.hpp"
@@ -432,7 +433,7 @@ TEST_CASE("every block has a mining set") {
     const BlockType b = static_cast<BlockType>(v);
     CAPTURE(v);
     const MineSet m = mineSet(b);
-    if (b == BlockType::AIR || b == BlockType::WATER || b == BlockType::LAVA)
+    if (b == BlockType::AIR || b == BlockType::WATER || isLava(b))
       CHECK(m == MineSet::Silent);
     else CHECK(m != MineSet::Silent);
   }
