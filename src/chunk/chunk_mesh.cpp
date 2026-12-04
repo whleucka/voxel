@@ -147,6 +147,7 @@ using AO4 = std::array<uint8_t, 4>;
 AO4 computeFaceAO(const Area& area, int x, int y, int z, Face face) {
   // Water isn't shaded by what's round it: a slab beside a water wall would
   // darken its corners, smeared across the quad's two triangles as dark wedges.
+  // Nor is lava, which glows.
   if (isLiquid(area.block(x, y, z))) return {{3, 3, 3, 3}};
 
   // For each face, we need to sample 8 neighbors on the face's plane.
@@ -756,7 +757,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
   auto wet = [&](int x, int y, int z) { return halfShapeWet(blockAt, x, y, z); };
   // Water there: a liquid, or the half a slab or a stair in water leaves.
   auto watery = [&](int x, int y, int z, BlockType unloaded = BlockType::AIR) {
-    return isLiquid(area.block(x, y, z, unloaded)) || wet(x, y, z);
+    return isWater(area.block(x, y, z, unloaded)) || wet(x, y, z);
   };
 
   // Side faces. Water shows one toward open air (a cave pool's rim, a hole
@@ -767,17 +768,17 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
   // toward a chunk that hasn't loaded (it would wall off the sea at the edge
   // of view until it did).
   auto sideShows = [&](BlockType type, int nx, int ny, int nz) {
-    if (!isLiquid(type)) return shouldRenderFace(type, area.block(nx, ny, nz));
+    if (!isWater(type)) return shouldRenderFace(type, area.block(nx, ny, nz));
     BlockType n = area.block(nx, ny, nz, BlockType::WATER);
     if (n == BlockType::AIR) return true;
-    if (isLiquid(n) || !shouldRenderFace(BlockType::STONE, n)) return false;
+    if (isWater(n) || !shouldRenderFace(BlockType::STONE, n)) return false;
     if (wet(nx, ny, nz)) return false;
     return !watery(nx, ny + 1, nz, BlockType::WATER);
   };
   // Top faces: water's none under a slab in the water, which carries it on.
   auto topShows = [&](BlockType type, int x, int y, int z) {
     if (!shouldRenderFace(type, area.block(x, y + 1, z))) return false;
-    return !isLiquid(type) || !wet(x, y + 1, z);
+    return !isWater(type) || !wet(x, y + 1, z);
   };
 
   // Front face (+Z)
@@ -949,7 +950,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
 
           // For water at the surface (air above), also render bottom face
           // so it's visible from underwater looking up
-          if (isLiquid(type) && neighbor == BlockType::AIR) {
+          if (isWater(type) && neighbor == BlockType::AIR) {
             AO4 noAO = {{3, 3, 3, 3}};
             addQuad(buffers, x, y + 1, z, width, depth,
                     tex.bottom.x, tex.bottom.y, Face::Bottom, chunkWorldX, chunkWorldZ,
@@ -970,7 +971,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
         BlockType type = area.at(x, y, z);
         if (type == BlockType::AIR || hasOwnShape(type))
           continue; // addDoor, addBed, addCrop
-        if (isLiquid(type)) continue;
+        if (isWater(type)) continue;
 
         BlockType neighbor = area.block(x, y - 1, z);
         if (shouldRenderFace(type, neighbor)) {

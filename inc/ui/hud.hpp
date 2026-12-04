@@ -40,6 +40,8 @@ public:
   void drawVitals(const HudLayout &layout, const VitalsChanged &v, double now);
   // Full-screen "You died" while waiting to respawn.
   void drawDeathScreen();
+  // Seen from inside lava: the view swims in orange (under the rest of the HUD).
+  void drawInLava();
   // In bed: the screen darkens over `fade` (0..1), with how many of the
   // living players are in bed when there's more than one.
   void drawSleep(float fade, int sleepers, int living);

@@ -820,6 +820,54 @@ def cake_side(cut):
     return draw_tile
 
 
+def lava(rng):
+    """Molten rock: dark crust drifting on red, orange and yellow-hot seams.
+
+    Wraps at every edge (noise on a torus), since the shader slides it across
+    whole faces and greedy-meshed runs of lava.
+    """
+    import math
+
+    img = new_tile()
+    px = pixels(img)
+
+    def wrapped_noise(cells, seed):
+        # Value noise on a cells x cells lattice that repeats every tile.
+        r = random.Random(seed)
+        grid = [[r.random() for _ in range(cells)] for _ in range(cells)]
+
+        def at(x, y):
+            fx, fy = x * cells / TILE, y * cells / TILE
+            x0, y0 = int(fx), int(fy)
+            tx, ty = fx - x0, fy - y0
+            tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+            a = grid[y0 % cells][x0 % cells]
+            b = grid[y0 % cells][(x0 + 1) % cells]
+            c = grid[(y0 + 1) % cells][x0 % cells]
+            d = grid[(y0 + 1) % cells][(x0 + 1) % cells]
+            return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+
+        return at
+
+    seed = rng.random()
+    octaves = [(wrapped_noise(4, seed), 0.55), (wrapped_noise(8, seed + 1), 0.30),
+               (wrapped_noise(16, seed + 2), 0.15)]
+    ramp = [(0.00, (70, 14, 8)), (0.30, (138, 28, 10)), (0.55, (214, 64, 14)),
+            (0.75, (248, 136, 28)), (0.90, (255, 206, 72)), (1.00, (255, 240, 160))]
+    for y in range(TILE):
+        for x in range(TILE):
+            v = sum(f(x, y) * w for f, w in octaves)
+            # Ridges: the hot seams run where the noise crosses its middle.
+            v = 1.0 - abs(v - 0.5) * 2.0
+            v = max(0.0, min(1.0, math.pow(v, 2.6) + rng.uniform(-0.03, 0.03)))
+            for (a, ca), (b, cb) in zip(ramp, ramp[1:]):
+                if v <= b:
+                    t = (v - a) / (b - a)
+                    px[x, y] = tuple(clamp(ca[i] + (cb[i] - ca[i]) * t) for i in range(3)) + (255,)
+                    break
+    return img
+
+
 # (file name, drawing) in row-2 order, matching block_data.hpp.
 TILES = [
     ("oak_planks",    lambda r: planks((150, 116, 74), r)),
@@ -906,6 +954,7 @@ TILES = [
     ("tnt_side",            tnt_side),
     ("tnt_top",             tnt_top),
     ("tnt_bottom",          tnt_bottom),
+    ("lava",                lava),
 ]
 
 

@@ -207,7 +207,7 @@ void Engine::updateFootsteps() {
     const BlockType below = under(p.position);
     w.on_ground = blocksMovement(below);
     w.crouch = p.crouch;
-    w.in_water = isLiquid(world().getBlockAt(p.position + glm::vec3(0.0f, 0.1f, 0.0f)));
+    w.in_water = isWater(world().getBlockAt(p.position + glm::vec3(0.0f, 0.1f, 0.0f)));
     w.riding = p.riding != 0;
     w.sleeping = p.sleeping;
     w.climbing = isLadder(world().getBlockAt(p.position + glm::vec3(0.0f, 0.1f, 0.0f))) ||
@@ -767,12 +767,12 @@ void Engine::render() {
   // showing on top.
   world().render(view, proj, session->clock().fractionOfDay(), win_width, win_height,
                  shown_view == CameraView::First ? player->getPosition() : view_pos,
-                 player->isUnderwater(), [&] {
+                 player->viewUnderwater(), [&] {
                    entity_renderer.draw(entity_views, drawn_players, world(), view, proj,
-                                        view_pos, player->isUnderwater(),
+                                        view_pos, player->viewUnderwater(),
                                         session->clock().fractionOfDay(), now, player_id, hand);
                    entity_renderer.drawPuff(blast_effects.cubes(), world(), view, proj, view_pos,
-                                            player->isUnderwater(),
+                                            player->viewUnderwater(),
                                             session->clock().fractionOfDay());
                  });
 
@@ -843,6 +843,7 @@ void Engine::render() {
       drawChatLines(layout.chatArea(), chat_log, glfwGetTime());
     }
   }
+  if (player->eyesInLava() && shown_view == CameraView::First) hud.drawInLava();
   hud.drawNotice(layout, glfwGetTime());
   if (!player->isInventoryOpen() && myBobber() && myBobber()->biting)
     hud.drawBitePrompt(layout, glfwGetTime());
@@ -1550,7 +1551,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     // A boat goes on the water aimed at (the Game finds its top).
     else if (held.id == ItemId::BOAT) {
       RaycastResult wet = engine->world().raycast(cam.position, cam.front, kPlayerReach, true);
-      if (wet.hit && isLiquid(wet.block_type))
+      if (wet.hit && isWater(wet.block_type))
         engine->connection().send(UseItemOn{wet.block_pos});
       else
         engine->hud.notice("Boats go on water", glfwGetTime());

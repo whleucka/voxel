@@ -73,6 +73,11 @@ public:
   static constexpr int kPrickDamage = 1;
   static constexpr int kPrickCooldownMs = 1000;
   static constexpr float kPrickRange = 0.05f;      // gap between player and cactus
+  // Lava: it hurts hard while you're in it, and you keep burning a while after.
+  static constexpr int kLavaDamage = 2;            // every kLavaIntervalMs in it
+  static constexpr int kLavaIntervalMs = 500;      // so a full 20 lasts 5 s
+  static constexpr int kLavaBurnMs = 3000;         // alight after getting out
+  static constexpr int kLavaBurnDamage = 1;        // a point a second
   // TNT
   static constexpr int kTntFuseMs = 4000;          // lit with a torch
   static constexpr int kChainFuseMinMs = 500;      // lit by another blast
@@ -384,6 +389,10 @@ private:
   void explode(const Blast &blast);
   // A cactus touching a living player pricks them, at most once a second.
   void prickPlayers();
+  // Lava burns a living player in it, and they keep burning after.
+  void burnPlayers();
+  // Whether a box (feet at `feet`) is in lava anywhere.
+  bool touchesLava(glm::vec3 feet, float half_width, float height) const;
   void plant(Client &client, PlayerState &ps, glm::ivec3 pos);
   void water(Client &client, PlayerState &ps, glm::ivec3 pos);
   // The block at a farm cell, loaded or not: an unloaded one is its edit,

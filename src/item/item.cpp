@@ -171,6 +171,7 @@ std::optional<ItemId> dropFor(BlockType b) {
   switch (b) {
     case BlockType::AIR:
     case BlockType::WATER:
+    case BlockType::LAVA:
     case BlockType::BEDROCK:
     case BlockType::TREASURE_CHEST: return std::nullopt;
     case BlockType::GRASS:

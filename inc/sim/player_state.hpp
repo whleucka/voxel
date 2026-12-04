@@ -60,6 +60,8 @@ struct PlayerState {
   int dead_ms = 0;         // time spent dead, toward respawn
   int attack_cooldown_ms = 0;
   int prick_cooldown_ms = 0; // until a cactus can prick them again
+  int burning_ms = 0;        // alight from lava: time left
+  int burn_tick_ms = 0;      // toward the next point of burn damage
   std::optional<VitalsChanged> vitals_sent; // last snapshot sent to the owner
   // For the death line in chat: what last hurt them ("fell too far",
   // "was beaten by a Zombie"), and whether this death has been told.

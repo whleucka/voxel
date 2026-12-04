@@ -121,8 +121,9 @@ enum class BlockType : uint8_t {
   OAK_TOP_SLAB, PINE_TOP_SLAB, PALM_TOP_SLAB, CHERRY_TOP_SLAB, COBBLESTONE_TOP_SLAB,
   STONE_BRICK_TOP_SLAB, BRICK_TOP_SLAB, SANDSTONE_BRICK_TOP_SLAB, SNOW_BRICK_TOP_SLAB,
   TNT, // lit with a torch: it becomes a LitTnt entity, then explodes
+  LAVA, // glows, burns what goes in it, can't be broken
 };
 
 // The highest BlockType value. Update it when appending a type; a test in
 // tests/item_test.cpp fails if a named type exists past it.
-constexpr BlockType kLastBlockType = BlockType::TNT;
+constexpr BlockType kLastBlockType = BlockType::LAVA;

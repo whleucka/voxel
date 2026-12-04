@@ -1,4 +1,5 @@
 #include "render/renderer.hpp"
+#include "block/block_data.hpp"
 #include "chunk/chunk.hpp"
 #include "core/constants.hpp"
 #include "core/settings.hpp"
@@ -826,6 +827,13 @@ void Renderer::useBlockShader(const glm::mat4 &view, const glm::mat4 &projection
   block_shader->setFloat("uFogEnd",           kFogEnd);
   block_shader->setFloat("uWaterFogDensity",  g_settings.water_fog_density);
   block_shader->setVec3("uWaterFogColor", light.water_fog_color);
+  block_shader->setIVec2("uLavaTile", kLavaTile);
+  // Water's ripples and lava's flow run on their own clock, wrapped so the
+  // float keeps its precision (a hitch once an hour, too small to see).
+  static const auto kStart = std::chrono::steady_clock::now();
+  const double secs =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - kStart).count();
+  block_shader->setFloat("uTime", static_cast<float>(std::fmod(secs, 3600.0)));
 
 }
 
@@ -851,12 +859,6 @@ void Renderer::drawTransparentChunks(const std::vector<Chunk *> &chunks, const g
   glDepthMask(GL_FALSE);
 
   block_shader->setFloat("uAlpha", 0.75f);
-  // The water's ripples run on their own clock, wrapped so the float keeps
-  // its precision (a hitch once an hour, too small to see).
-  static const auto kStart = std::chrono::steady_clock::now();
-  const double secs =
-      std::chrono::duration<double>(std::chrono::steady_clock::now() - kStart).count();
-  block_shader->setFloat("uTime", static_cast<float>(std::fmod(secs, 3600.0)));
   for (Chunk *chunk : chunks) {
     if (!chunk) continue;
     chunk->getMesh().renderTransparent();

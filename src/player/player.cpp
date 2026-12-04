@@ -33,7 +33,7 @@ void Player::sitAt(glm::vec3 seat, float eye_height) {
   body.position = seat;
   body.velocity = glm::vec3(0.0f);
   body.on_ground = true;
-  body.underwater = body.at_water_surface = false;
+  body.underwater = body.at_water_surface = body.in_lava = body.eyes_in_lava = false;
   crouching = sprinting = false;
   camera.position = seat + glm::vec3(0.0f, eye_height, 0.0f);
 }
@@ -134,6 +134,7 @@ void Player::processKeyboard(float /*dt*/, const PlayerInput& input) {
   } else {
     speed = kPlayerMoveSpeed;
   }
+  if (body.in_lava) speed *= kLavaSpeedFactor; // wading through something thick
 
   // Direction on XZ plane (no vertical component for walking)
   glm::vec3 flat_front = glm::vec3(camera.front.x, 0.0f, camera.front.z);
@@ -159,8 +160,8 @@ void Player::processKeyboard(float /*dt*/, const PlayerInput& input) {
   // Jump
   if (input.jump) {
     if (body.underwater) {
-      // In water: swim upward
-      body.velocity.y = kPlayerWaterJumpStrength;
+      // In water: swim upward (in lava, slowly)
+      body.velocity.y = body.in_lava ? kPlayerLavaJumpStrength : kPlayerWaterJumpStrength;
     } else if (body.at_water_surface) {
       // At water surface (feet in water, head above): boost out
       body.velocity.y = kPlayerJumpStrength;

@@ -432,7 +432,8 @@ TEST_CASE("every block has a mining set") {
     const BlockType b = static_cast<BlockType>(v);
     CAPTURE(v);
     const MineSet m = mineSet(b);
-    if (b == BlockType::AIR || b == BlockType::WATER) CHECK(m == MineSet::Silent);
+    if (b == BlockType::AIR || b == BlockType::WATER || b == BlockType::LAVA)
+      CHECK(m == MineSet::Silent);
     else CHECK(m != MineSet::Silent);
   }
   CHECK(mineSet(BlockType::STONE) == MineSet::Stone);

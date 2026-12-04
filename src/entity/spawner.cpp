@@ -58,7 +58,7 @@ std::optional<glm::ivec3> Spawner::waterAt(const World &world, int x, int z, Rng
 
   auto wet = [&](int y) {
     return y >= 0 && y < kChunkHeight &&
-           isLiquid(world.getBlockAt(glm::vec3(x + 0.5f, y + 0.5f, z + 0.5f)));
+           isWater(world.getBlockAt(glm::vec3(x + 0.5f, y + 0.5f, z + 0.5f)));
   };
   std::vector<int> cells;
   for (int y = 0; y < kChunkHeight; ++y)

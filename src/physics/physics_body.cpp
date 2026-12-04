@@ -10,12 +10,16 @@ void PhysicsBody::updateWater(const World *world) {
   if (!world) {
     underwater = false;
     at_water_surface = false;
+    in_lava = eyes_in_lava = false;
     return;
   }
   // Eyes decide "underwater"; feet decide "at the surface" (head above).
-  underwater = isLiquid(world->getBlockAt(eyePosition()));
-  BlockType feet = world->getBlockAt(position + glm::vec3(0.0f, 0.3f, 0.0f));
+  const BlockType eyes = world->getBlockAt(eyePosition());
+  const BlockType feet = world->getBlockAt(position + glm::vec3(0.0f, 0.3f, 0.0f));
+  underwater = isLiquid(eyes);
   at_water_surface = !underwater && isLiquid(feet);
+  in_lava = isLava(eyes) || isLava(feet);
+  eyes_in_lava = isLava(eyes);
 }
 
 // ─── Movement ──────────────────────────────────────────────────────────
@@ -28,7 +32,7 @@ void PhysicsBody::applyGravity(float dt) {
   if (underwater) {
     gravity *= kWaterGravityMultiplier;
     // Apply water drag to vertical velocity
-    velocity.y *= (1.0f - kWaterDrag * dt * 3.0f);
+    velocity.y *= (1.0f - (in_lava ? kLavaDrag * 1.5f : kWaterDrag) * dt * 3.0f);
   } else if (at_water_surface) {
     // Smooth transition: reduced gravity at water surface to help exit
     gravity *= 0.4f;
@@ -57,7 +61,7 @@ void PhysicsBody::move(float dt, const World *world) {
   // Apply horizontal friction (stop quickly when keys released)
   if (glides && !on_ground && !inWater()) return;
   constexpr float kGroundFriction = 0.85f; // speed kept per 1/friction_rate s
-  const float per_step = underwater ? kWaterDrag : kGroundFriction;
+  const float per_step = in_lava ? kLavaDrag : underwater ? kWaterDrag : kGroundFriction;
   const float steps = dt * friction_rate;
   // One whole step (an entity's tick) is per_step exactly, as it always was.
   const float friction = steps == 1.0f ? per_step : std::pow(per_step, steps);

@@ -73,7 +73,7 @@ void step(BoatState &boat, const BoatInput &in, const World &world, float dt) {
   // Fell into water (however deep it went): up to the top, and it floats.
   if (!floating) {
     const glm::vec3 p = boat.position;
-    auto liquidAt = [&](int y) { return isLiquid(world.getBlockAt({p.x, y + 0.5f, p.z})); };
+    auto liquidAt = [&](int y) { return isWater(world.getBlockAt({p.x, y + 0.5f, p.z})); };
     int y = static_cast<int>(std::floor(p.y + 0.05f));
     if (liquidAt(y)) {
       while (y + 1 < kChunkHeight && liquidAt(y + 1)) ++y;
@@ -100,8 +100,8 @@ std::optional<float> waterSurfaceAt(const World &world, glm::vec3 pos) {
   const float x = std::floor(pos.x) + 0.5f, z = std::floor(pos.z) + 0.5f;
   const int bottom = static_cast<int>(std::floor(pos.y));
   for (int y = bottom + 1; y >= bottom - 1; --y) {
-    if (!isLiquid(world.getBlockAt({x, y + 0.5f, z}))) continue;
-    if (isLiquid(world.getBlockAt({x, y + 1.5f, z}))) continue; // deeper than the top
+    if (!isWater(world.getBlockAt({x, y + 0.5f, z}))) continue;
+    if (isWater(world.getBlockAt({x, y + 1.5f, z}))) continue; // deeper than the top
     return static_cast<float>(y + 1);
   }
   return std::nullopt;

@@ -81,7 +81,7 @@ glm::vec3 World::findSpawn() const {
     return b == BlockType::GRASS || b == BlockType::DIRT;
   };
   auto isSolid = [](BlockType b) {
-    return b != BlockType::AIR && b != BlockType::WATER;
+    return b != BlockType::AIR && !isLiquid(b);
   };
 
   float spawn_x = (spawn_cx + 0.5f) * kChunkWidth;

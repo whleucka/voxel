@@ -26,10 +26,12 @@ inline bool isFullyTransparent(BlockType type) {
   return type == BlockType::AIR;
 }
 
-// Liquid blocks only render top surface, not sides
-inline bool isLiquid(BlockType type) {
-  return type == BlockType::WATER;
-}
+inline bool isWater(BlockType type) { return type == BlockType::WATER; }
+inline bool isLava(BlockType type) { return type == BlockType::LAVA; }
+
+// Water or lava: walked (waded) through, not stood on, and swum in. What only
+// water does (fish, boats, ripples, watering cans) asks isWater.
+inline bool isLiquid(BlockType type) { return isWater(type) || isLava(type); }
 
 // Whether a block stops bodies and creatures: anything but air, water, an
 // open door or gate, a crop, a plant, a torch and a ladder. A closed door
@@ -295,6 +297,7 @@ inline uint8_t blockLightEmission(BlockType type) {
     case BlockType::GLOWSTONE:    return 15;
     case BlockType::GLOW_CRYSTAL: return 10; // softer than the lamp
     case BlockType::FURNACE_LIT:  return 13;
+    case BlockType::LAVA:         return 15;
     default:                   return isTorch(type) ? 13 : 0;
   }
 }
@@ -325,6 +328,7 @@ inline std::string_view blockName(BlockType type) {
     case BlockType::CHERRY_LOG:   return "Cherry Log";
     case BlockType::CHERRY_LEAF:  return "Cherry Blossom";
     case BlockType::WATER:        return "Water";
+    case BlockType::LAVA:         return "Lava";
     case BlockType::COAL_ORE:     return "Coal Ore";
     case BlockType::GOLD_ORE:     return "Gold Ore";
     case BlockType::DIAMOND_ORE:  return "Diamond Ore";
@@ -434,6 +438,9 @@ inline const glm::ivec2 kLadderTile = tileAfterCrops(26);
 inline const glm::ivec2 kTntSideTile = tileAfterCrops(27);
 inline const glm::ivec2 kTntTopTile = tileAfterCrops(28);
 inline const glm::ivec2 kTntBottomTile = tileAfterCrops(29);
+// Lava's one tile, on every face. block.vert spots it by this tile (uLavaTile)
+// to draw it glowing and flowing.
+inline const glm::ivec2 kLavaTile = tileAfterCrops(30);
 
 // Shown flat in a slot (the plant's own picture), not as a little cube.
 inline bool hasFlatIcon(BlockType type) { return isPlant(type) || isTorch(type) || isLadder(type); }
@@ -538,6 +545,7 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
   d[BlockType::SNOW_BRICKS] = {kSnowBricksTile, kSnowBricksTile, kSnowBricksTile};
   // A fuse on top, a plain bottom, and the label round the sides.
   d[BlockType::TNT] = {kTntTopTile, kTntBottomTile, kTntSideTile};
+  d[BlockType::LAVA] = {kLavaTile, kLavaTile, kLavaTile};
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

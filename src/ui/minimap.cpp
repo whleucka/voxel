@@ -76,6 +76,7 @@ glm::u8vec4 mapColour(BlockType type) {
     case B::SNOW: case B::SNOW_DIRT: return rgb(240, 244, 250);
     case B::SNOW_STONE: return rgb(200, 206, 214);
     case B::WATER: return rgb(58, 104, 196);
+    case B::LAVA: return rgb(236, 96, 24);
     case B::OAK_LEAF: return rgb(56, 120, 40);
     case B::PINE_LEAF: return rgb(40, 92, 52);
     case B::PALM_LEAF: return rgb(76, 150, 44);
