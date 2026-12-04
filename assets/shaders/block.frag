@@ -129,6 +129,17 @@ vec2 rippleSlope(vec2 p, float t, out float height) {
     return slope;
 }
 
+// ── Atlas sampling ───────────────────────────────────────────────────────
+// A tile repeats across a merged face (and drifts on water and lava), so its
+// coordinate is wrapped with fract(). The mip level must come from the
+// coordinate before wrapping: at the wrap it jumps from 1 to 0, which the GPU
+// would read as the tile shrinking to a pixel, and pick the smallest mip, where
+// the neighbouring tiles bleed in, drawing a thin line along every wrap.
+vec4 atlasSample(vec2 uv) {
+    vec2 dx = dFdx(uv) * vTileSpan, dy = dFdy(uv) * vTileSpan;
+    return textureGrad(uTexture, vTileOffset + fract(uv) * vTileSpan, dx, dy);
+}
+
 // ── Lava ─────────────────────────────────────────────────────────────────
 // The tile creeps slowly and warps, as if the crust were being carried on
 // something thick; it glows by itself, brighter where it's hottest, and
@@ -139,8 +150,10 @@ vec2 lavaWarp(vec2 p, float t) {
 }
 
 vec3 lavaColor(vec2 face) {
-    vec2 uv = fract(vBaseUV + uTime * vec2(0.018, 0.011) + lavaWarp(face, uTime));
-    vec3 c = texture(uTexture, vTileOffset + uv * vTileSpan).rgb;
+    // A tile spans two blocks each way: bigger, calmer pools of crust, and
+    // the repeat is harder to spot.
+    vec2 uv = vBaseUV * 0.5 + uTime * vec2(0.018, 0.011) + lavaWarp(face, uTime);
+    vec3 c = atlasSample(uv).rgb;
     // The hottest parts (the yellow) pulse; the dark crust stays dark.
     float heat = clamp(dot(c, vec3(0.30, 0.55, 0.15)) * 1.6 - 0.25, 0.0, 1.0);
     float pulse = 0.5 + 0.5 * sin(uTime * 1.3 + face.x * 0.4 + face.y * 0.3);
@@ -181,10 +194,7 @@ void main() {
         uvShift = uTime * vec2(0.035, 0.022) + slope * 0.6;
     }
 
-    // ── Atlas sampling ────────────────────────────────────────────────────
-    vec2 tileUV  = fract(vBaseUV + uvShift);
-    vec2 atlasUV = vTileOffset + tileUV * vTileSpan;
-    vec4 texColor = texture(uTexture, atlasUV);
+    vec4 texColor = atlasSample(vBaseUV + uvShift);
 
     // ── Alpha cutout ──────────────────────────────────────────────────────
     // Turns the soft edges of the leaf art into see-through holes.  Only leaves
