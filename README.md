@@ -31,6 +31,7 @@
 - **Farming:** till soil with a hoe, plant wheat, carrots and strawberries, keep them watered, and harvest them for food ([more below](#farming)).
 - **Tools and weapons:** pickaxes, axes, shovels, swords and hoes from wood to diamond; mining takes time and the best ore needs the best picks ([more below](#tools-and-weapons)).
 - **Creative mode:** fly, build without running out, and pick from every block, including planks, bricks, glass, eight bright colors, lamps and glowing lava. Lava is hot: it burns, and you keep burning a moment after you climb out, unless you jump in water. It runs slowly, falling off ledges and spreading up to three blocks across the ground, and dries up if you plug its source. Where it meets water it hardens: a source into **obsidian** (dig it with an iron pickaxe or better), flowing lava into cobblestone.
+- **Water:** dig into a lake or the sea and the water runs out after you: it pours over ledges and spreads up to four blocks across the ground from where it lands, sloping down as it goes, so a waterfall into a cave makes a pool at its foot instead of flooding the cave. Plug what feeds it and it dries up; a hole dug in the sea's surface just fills back in.
 - **Play together:** host a world on your home network, and up to 8 players can join from the title screen.
 - **Your own worlds:** create, rename and delete worlds. Each one saves its edits, inventories and mode, by itself every five minutes and when you quit.
 - **Engine:**

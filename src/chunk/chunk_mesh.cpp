@@ -512,46 +512,58 @@ void addBox(MeshBuffers &buffers, glm::vec3 lo, glm::vec3 hi, const BoxTiles &ti
   addBox(buffers, lo, hi, tiles, cutout, chunkWorldX, chunkWorldZ, BoxLight(skyLight, blockLight));
 }
 
-// How high lava's surface stands at a corner of a cell: the corner where the
-// four cells x-1..x, z-1..z (at height y) meet. Every cell round a corner
-// gets the same answer, so neighbouring lava meets edge to edge and a flow
-// slopes down from its source instead of stepping. The lava's surfaces
-// averaged: lava with lava over it (a fall pouring in) as full, a source
-// counted several times so a pool stays level to its edge, and anything open
-// as nothing, so a flow's rim runs down to the ground. A solid block doesn't
-// count.
-float lavaCorner(const Area &area, int x, int y, int z) {
+// Lava or water, by the liquid a cell holds: so lava's corners ask only
+// lava, and water's only water.
+bool sameLiquid(BlockType kind, BlockType b) { return isLava(kind) ? isLava(b) : isWater(b); }
+
+// How high a liquid's surface stands at a corner of a cell: the corner where
+// the four cells x-1..x, z-1..z (at height y) meet. Every cell round a corner
+// gets the same answer, so neighbouring cells meet edge to edge and a flow
+// slopes down from its source instead of stepping. The surfaces averaged: a
+// cell with more of it over it (a fall pouring in) as full, a source counted
+// several times so a pool stays level to its edge, and anything open as
+// nothing, so a flow's rim runs down to the ground. A solid block doesn't
+// count. Still water fills its cell to the top, so a corner it touches (or
+// the water a slab in it holds) is at the top: a flow runs on from it level.
+float liquidCorner(const Area &area, BlockType kind, int x, int y, int z) {
   constexpr float kSourceWeight = 4.0f;
+  const bool water = isWater(kind);
+  auto blockAt = [&](int bx, int by, int bz) { return area.block(bx, by, bz); };
   float sum = 0.0f, weight = 0.0f;
   for (int dz = -1; dz <= 0; ++dz)
     for (int dx = -1; dx <= 0; ++dx) {
       const BlockType b = area.block(x + dx, y, z + dz, BlockType::STONE);
-      if (isLava(b)) {
-        const bool covered = isLava(area.block(x + dx, y + 1, z + dz));
+      if (water && (b == BlockType::WATER || halfShapeWet(blockAt, x + dx, y, z + dz)))
+        return 1.0f;
+      if (sameLiquid(kind, b)) {
+        const bool covered = sameLiquid(kind, area.block(x + dx, y + 1, z + dz));
         const float w = b == BlockType::LAVA ? kSourceWeight : 1.0f;
-        sum += (covered ? 1.0f : lavaHeight(b)) * w;
+        sum += (covered ? 1.0f : water ? waterHeight(b) : lavaHeight(b)) * w;
         weight += w;
       } else if (shouldRenderFace(BlockType::STONE, b)) {
         weight += 1.0f; // open: counts as a surface on the floor
       }
     }
-  // Never flat on the floor: a sliver, at least, of every lava cell shows.
+  // Never flat on the floor: a sliver, at least, of every cell shows.
   return std::max(sum / weight, 1.0f / kPosScale);
 }
 
-// Lava: a cell filled to its corners' heights (lavaCorner), its top sloping
-// between them; full, under more lava. It shows a face toward anything open.
-// Lava beside it meets it at the same corners, so no face there, but for a
-// fall: it shows its side down to where the lava beside it stands, so it
-// pours in. No light or AO: block.frag lights it itself.
-void addLava(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockType type,
-             int16_t chunkWorldX, int16_t chunkWorldZ) {
-  const bool covered = isLava(area.block(x, y + 1, z));
+// Lava, or flowing water: a cell filled to its corners' heights
+// (liquidCorner), its top sloping between them; full, under more of it. It
+// shows a face toward anything open. The same liquid beside it meets it at
+// the same corners, so no face there, but for a fall: it shows its side down
+// to where the liquid beside it stands, so it pours in. Lava is lit by
+// block.frag itself; water goes in the blended pass, lit by its cell.
+void addLiquid(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockType type,
+               int16_t chunkWorldX, int16_t chunkWorldZ) {
+  const bool water = isWater(type);
+  auto same = [&](BlockType b) { return sameLiquid(type, b); };
+  const bool covered = same(area.block(x, y + 1, z));
   // The surface at a corner of the cell, by world x and z.
   float corner[2][2];
   for (int cz = 0; cz < 2; ++cz)
     for (int cx = 0; cx < 2; ++cx)
-      corner[cz][cx] = covered ? 1.0f : lavaCorner(area, x + cx, y, z + cz);
+      corner[cz][cx] = covered ? 1.0f : liquidCorner(area, type, x + cx, y, z + cz);
   // Raise a face's top corners (those at the cell's top) to the surface.
   auto slope = [&](std::array<glm::vec3, 4> c) {
     for (glm::vec3 &p : c)
@@ -561,13 +573,19 @@ void addLava(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockT
   };
   const glm::vec3 lo(x, y, z), hi = lo + glm::vec3(1.0f);
   const glm::ivec2 tile = block_data.at(type).top;
-  const BoxLight lit(15, 15); // ignored: lava lights itself
+  const BoxLight lit = water ? BoxLight(area.skyLight(x, y, z), area.blockLight(x, y, z))
+                             : BoxLight(15, 15); // ignored: lava lights itself
+  auto blockAt = [&](int bx, int by, int bz) { return area.block(bx, by, bz); };
   auto open = [&](int nx, int ny, int nz) { // nothing there to hide a face
     const BlockType b = area.block(nx, ny, nz, BlockType::STONE);
-    return !isLava(b) && shouldRenderFace(BlockType::STONE, b);
+    if (water && halfShapeWet(blockAt, nx, ny, nz)) return false;
+    return !same(b) && shouldRenderFace(BlockType::STONE, b);
   };
+  MeshBuffers blended{buffers.transparentVertices, buffers.transparentIndices,
+                      buffers.transparentVertices, buffers.transparentIndices};
+  MeshBuffers &out = water ? blended : buffers;
   auto face = [&](Face f, const std::array<glm::vec3, 4> &corners) {
-    addBoxFace(buffers, f, tile, corners, kCutoutNone, chunkWorldX, chunkWorldZ, lit);
+    addBoxFace(out, f, tile, corners, kCutoutNone, chunkWorldX, chunkWorldZ, lit);
   };
   if (!covered) face(Face::Top, slope(boxFace(Face::Top, lo, hi)));
   if (open(x, y - 1, z)) face(Face::Bottom, boxFace(Face::Bottom, lo, hi));
@@ -576,13 +594,14 @@ void addLava(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockT
       {Face::Right, {1, 0, 0}}, {Face::Left, {-1, 0, 0}}};
   for (const auto &[f, step] : sides) {
     const int nx = x + step.x, nz = z + step.z;
+    const BlockType n = area.block(nx, y, nz);
     if (open(nx, y, nz)) {
       face(f, slope(boxFace(f, lo, hi)));
-    } else if (covered && isLava(area.block(nx, y, nz)) && !isLava(area.block(nx, y + 1, nz))) {
-      // A fall beside lava with an open top: from that lava's surface up.
+    } else if (covered && same(n) && n != BlockType::WATER && !same(area.block(nx, y + 1, nz))) {
+      // A fall beside a flow with an open top: from that flow's surface up.
       auto c = slope(boxFace(f, lo, hi));
       for (glm::vec3 &p : c)
-        if (p.y < float(y) + 0.5f) p.y = float(y) + lavaCorner(area, int(p.x), y, int(p.z));
+        if (p.y < float(y) + 0.5f) p.y = float(y) + liquidCorner(area, type, int(p.x), y, int(p.z));
       face(f, c);
     }
   }
@@ -1245,8 +1264,8 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           return std::pair<uint8_t, uint8_t>{area.skyLight(x + s.x, y + s.y, z + s.z),
                                              area.blockLight(x + s.x, y + s.y, z + s.z)};
         };
-        if (isLava(type))
-          addLava(buffers, area, x, y, z, type, chunkWorldX, chunkWorldZ);
+        if (isLava(type) || isFlowingWater(type))
+          addLiquid(buffers, area, x, y, z, type, chunkWorldX, chunkWorldZ);
         else if (isDoor(type))
           addDoor(buffers, x, y, z, type, chunkWorldX, chunkWorldZ,
                   area.skyLight(x, y, z), area.blockLight(x, y, z), beyond);

@@ -51,7 +51,7 @@ template <class BlockAt> bool nearWater(glm::ivec3 soil, BlockAt &&at) {
   for (int dy = -1; dy <= 0; ++dy)
     for (int dz = -kWaterReach; dz <= kWaterReach; ++dz)
       for (int dx = -kWaterReach; dx <= kWaterReach; ++dx)
-        if (at(soil + glm::ivec3(dx, dy, dz)) == BlockType::WATER) return true;
+        if (isWater(at(soil + glm::ivec3(dx, dy, dz)))) return true;
   return false;
 }
 

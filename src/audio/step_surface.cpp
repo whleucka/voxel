@@ -24,6 +24,11 @@ std::optional<StepSet> listedStepSurface(BlockType b) {
   case BlockType::LAVA_FLOW_1:
   case BlockType::LAVA_FLOW_2:
   case BlockType::LAVA_FLOW_3:
+  case BlockType::WATER_FALL:
+  case BlockType::WATER_FLOW_1:
+  case BlockType::WATER_FLOW_2:
+  case BlockType::WATER_FLOW_3:
+  case BlockType::WATER_FLOW_4:
     return StepSet::Silent;
   case BlockType::GRASS:
   case BlockType::OAK_LEAF:

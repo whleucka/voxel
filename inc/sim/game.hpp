@@ -407,14 +407,19 @@ private:
   // pop off (and what they held, in turn), dropping what they drop.
   void popUnsupported(glm::ivec3 gone);
 
-  // Water. A block taken out empties its cell, and water flows into it: from
-  // above, or from beside where the cell has something under it (the water
-  // levels out, never rising above where it came from, and doesn't spread
-  // across the air). Each cell it fills wakes the cells round it, which it
-  // flows into a step later, a few cells a step: falling water first, then
-  // the lowest, so a flooded cave fills from the floor up, a layer at a time.
+  // Water. Still water (the sea, a lake: WATER) stays put. A block taken out
+  // empties its cell, and water flows into it, as lava does: it falls from
+  // above, and spreads sideways from where it sits on something at most
+  // kWaterFlowReach blocks, lower each block (WATER_FALL, WATER_FLOW_1..4), so a
+  // fall into a cave pools at its foot instead of flooding the cave. A cell
+  // with still water on two sides is still water itself, so a hole dug in
+  // the sea's top fills level. Flowing water nothing feeds dries up. Each
+  // change wakes the cells round it, a step later, a few cells a step:
+  // falling water first, then the lowest.
   void clearBlock(glm::ivec3 pos); // to air, or to water if it flows in now
-  bool waterFlowsInto(glm::ivec3 pos) const;
+  // What the cell becomes now, if anything: still water, a fall, a flow or
+  // (a flow nothing feeds) air.
+  std::optional<BlockType> waterChange(glm::ivec3 pos) const;
   void wakeWaterAround(glm::ivec3 pos);
   void tickWater();
   std::vector<glm::ivec3> water_queue_;          // cells to look at, oldest first

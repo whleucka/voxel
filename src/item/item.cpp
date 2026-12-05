@@ -109,7 +109,7 @@ bool isPlaceableBlock(uint16_t v) {
   // way, shut) and a top slab (a slab put on the upper half). Flowing lava
   // only ever flows from a source.
   BlockType b = static_cast<BlockType>(v);
-  return b != BlockType::WATER && !isFlowingLava(b) && b != BlockType::FURNACE_LIT &&
+  return !isWater(b) && !isFlowingLava(b) && b != BlockType::FURNACE_LIT &&
          b != BlockType::TREASURE_CHEST && !isDoor(b) && !isBed(b) && !isFarmland(b) &&
          !isCrop(b) && b != BlockType::BERRY_BUSH_BARE && b != BlockType::SHELLS &&
          (!isTorch(b) || b == BlockType::TORCH) && (!isCake(b) || b == BlockType::CAKE_4) &&
@@ -177,6 +177,11 @@ std::optional<ItemId> dropFor(BlockType b) {
     case BlockType::LAVA_FLOW_1:
     case BlockType::LAVA_FLOW_2:
     case BlockType::LAVA_FLOW_3:
+    case BlockType::WATER_FALL:
+    case BlockType::WATER_FLOW_1:
+    case BlockType::WATER_FLOW_2:
+    case BlockType::WATER_FLOW_3:
+    case BlockType::WATER_FLOW_4:
     case BlockType::BEDROCK:
     case BlockType::TREASURE_CHEST: return std::nullopt;
     case BlockType::GRASS:

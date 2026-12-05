@@ -126,8 +126,11 @@ enum class BlockType : uint8_t {
   // what feeds it, lower each step. Dries up when nothing feeds it.
   LAVA_FALL, LAVA_FLOW_1, LAVA_FLOW_2, LAVA_FLOW_3,
   OBSIDIAN, // lava that met water
+  // Flowing water (see Game::tickWater): fed from above, then 1..4 blocks
+  // from what feeds it, lower each step. Dries up when nothing feeds it.
+  WATER_FALL, WATER_FLOW_1, WATER_FLOW_2, WATER_FLOW_3, WATER_FLOW_4,
 };
 
 // The highest BlockType value. Update it when appending a type; a test in
 // tests/item_test.cpp fails if a named type exists past it.
-constexpr BlockType kLastBlockType = BlockType::OBSIDIAN;
+constexpr BlockType kLastBlockType = BlockType::WATER_FLOW_4;

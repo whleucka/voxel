@@ -395,8 +395,9 @@ TEST_CASE_FIXTURE(Pit, "flowing lava that meets water hardens to cobblestone") {
   fill(game.world(), {6, kBase + 1, 12}, {6, kBase + 1, 12}, BlockType::WATER);
   place({3, kBase + 1, 12}, BlockType::LAVA);
   settle();
-  CHECK(at({5, kBase + 1, 12}) == BlockType::COBBLESTONE);
-  CHECK(at({4, kBase + 1, 12}) == BlockType::LAVA_FLOW_1);
+  // The water runs a little way toward it too; they meet, and the lava hardens.
+  CHECK(at({4, kBase + 1, 12}) == BlockType::COBBLESTONE);
+  CHECK(at({5, kBase + 1, 12}) == BlockType::WATER_FLOW_1);
   CHECK(at({6, kBase + 1, 12}) == BlockType::WATER);
 }
 
@@ -415,7 +416,7 @@ TEST_CASE_FIXTURE(Pit, "water running onto lava hardens it") {
   game.setMode(GameMode::Creative);
   stand({12.5f, kBase + 1.0f, 6.5f});
   run(BreakBlock{{11, kBase, 9}}); // the water runs into the gap...
-  CHECK(at({11, kBase, 9}) == BlockType::WATER);
+  CHECK(isWater(at({11, kBase, 9})));
   for (int i = 0; i < 400 && (game.waterFlowing() || game.lavaFlowing()); ++i) game.tick();
   // ...and the pit's lava it touches hardens.
   CHECK(at({10, kBase, 9}) == BlockType::OBSIDIAN);

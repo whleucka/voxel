@@ -75,7 +75,8 @@ glm::u8vec4 mapColour(BlockType type) {
     case B::SANDSTONE: return rgb(206, 186, 128);
     case B::SNOW: case B::SNOW_DIRT: return rgb(240, 244, 250);
     case B::SNOW_STONE: return rgb(200, 206, 214);
-    case B::WATER: return rgb(58, 104, 196);
+    case B::WATER: case B::WATER_FALL: case B::WATER_FLOW_1: case B::WATER_FLOW_2:
+    case B::WATER_FLOW_3: case B::WATER_FLOW_4: return rgb(58, 104, 196);
     case B::LAVA: case B::LAVA_FALL: case B::LAVA_FLOW_1: case B::LAVA_FLOW_2:
     case B::LAVA_FLOW_3: return rgb(236, 96, 24);
     case B::OBSIDIAN: return rgb(34, 24, 52);
@@ -126,7 +127,7 @@ bool underRock(const World &world, glm::vec3 feet) {
   const glm::ivec3 head(glm::floor(feet + glm::vec3(0.0f, kPlayerEyeHeight, 0.0f)));
   // Not loaded yet: nothing is known, least of all that it's a cave.
   if (!world.hasChunk(floorDiv(head.x, kChunkWidth), floorDiv(head.z, kChunkDepth))) return false;
-  if (world.getBlockAt(glm::vec3(head) + 0.5f) == BlockType::WATER) return false;
+  if (isWater(world.getBlockAt(glm::vec3(head) + 0.5f))) return false;
   return world.getSkyLightAt(head) <= kCaveSkyLight;
 }
 
@@ -185,7 +186,7 @@ void Minimap::sample(const World &world, glm::ivec3 centre, View view) {
         const int y = centre.y + dy;
         const BlockType low = c->safeAt(lx, y, lz);
         if (blocksMovement(low) || blocksMovement(c->safeAt(lx, y + 1, lz))) continue;
-        out = low == BlockType::WATER ? kCaveWater : shade(kCaveOpen, 1.0f - 0.1f * std::abs(dy));
+        out = isWater(low) ? kCaveWater : shade(kCaveOpen, 1.0f - 0.1f * std::abs(dy));
         break;
       }
     }

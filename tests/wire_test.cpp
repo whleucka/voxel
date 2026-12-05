@@ -149,7 +149,7 @@ TEST_CASE("garbage is rejected, not trusted") {
 
   // An unknown block type.
   auto changed = enc(Event{BlockChanged{{0, 0, 0}, BlockType::STONE}});
-  changed.back() = 250;
+  changed.back() = static_cast<uint8_t>(kLastBlockType) + 1;
   CHECK_FALSE(wire::decodeEvent(changed));
 
   // An unknown sound cue (its byte follows the variant index).
@@ -157,7 +157,7 @@ TEST_CASE("garbage is rejected, not trusted") {
   cue[1] = static_cast<uint8_t>(kLastCue) + 1;
   CHECK_FALSE(wire::decodeEvent(cue));
   auto broke = enc(Event{SoundCue{Cue::BlockBreak, {}, BlockType::STONE}});
-  broke.back() = 250; // an unknown block type
+  broke.back() = static_cast<uint8_t>(kLastBlockType) + 1; // an unknown block type
   CHECK_FALSE(wire::decodeEvent(broke));
 
   // An unknown item and an unknown entity kind.
