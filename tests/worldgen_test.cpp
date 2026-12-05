@@ -810,3 +810,179 @@ TEST_CASE("version 7 has shells on beaches and mushrooms in caves") {
     CHECK((b == BlockType::BROWN_MUSHROOM || isCoral(b)));
   }
 }
+
+// ─── Caverns (version 8) ───────────────────────────────────────────────
+
+TEST_CASE("version 7 terrain is block-for-block what it was before caverns") {
+  // Recorded before version 8.
+  SeededWorld world(12345, worldgen::kPlants);
+  const std::pair<glm::ivec2, uint64_t> golden[] = {
+      {{0, 0}, 3895133770658151696ull},     {{5, -3}, 12194013895180316155ull},
+      {{-20, 14}, 4517427413245667212ull},  {{37, 2}, 13525065162308365529ull},
+      {{-8, -40}, 7272525566411466621ull},  {{90, 61}, 5214364092566246357ull},
+      {{-40, -40}, 3590074716169945681ull}, {{20, 20}, 7434592498413195312ull},
+  };
+  for (const auto &[pos, hash] : golden) {
+    CAPTURE(pos.x);
+    CAPTURE(pos.y);
+    CHECK(fnv1a(generate(pos.x, pos.y)) == hash);
+  }
+}
+
+namespace {
+
+// Cavern spots for seed 12345, on a coarse grid at y = 40 over 512 x 512
+// blocks round the origin: whether each is open.
+struct CavernScan {
+  static constexpr int kStep = 4, kHalf = 256, kN = 2 * kHalf / kStep, kY = 40;
+  std::vector<char> open = std::vector<char>(kN * kN, 0);
+  CavernScan() {
+    for (int i = 0; i < kN; ++i)
+      for (int j = 0; j < kN; ++j) open[i + kN * j] = caves::isCavern(world(i, j));
+  }
+  static glm::ivec3 world(int i, int j) { return {i * kStep - kHalf, kY, j * kStep - kHalf}; }
+  bool at(int i, int j) const { return open[i + kN * j]; }
+};
+
+// The cells of a generated chunk a test looks at, in world space.
+BlockType blockAt(const Chunk &c, glm::ivec3 w) {
+  return c.at(w.x - c.getPos().x * kChunkWidth, w.y, w.z - c.getPos().y * kChunkDepth);
+}
+
+} // namespace
+
+TEST_CASE("version 8 opens great caverns, tens of blocks across, in some stretches of the world") {
+  SeededWorld world(12345, worldgen::kCaverns);
+  CavernScan scan;
+  const int n = CavernScan::kN;
+  long open = std::count(scan.open.begin(), scan.open.end(), 1);
+  CHECK(open > 0);
+  CHECK(open * 4 < long(scan.open.size())); // most of the rock stays solid
+  // The widest cavern: its spots joined on the grid, measured across.
+  std::vector<char> seen(scan.open.size(), 0);
+  int widest = 0;
+  for (int s = 0; s < n * n; ++s) {
+    if (!scan.open[s] || seen[s]) continue;
+    std::vector<int> stack{s};
+    seen[s] = 1;
+    int lo_i = n, hi_i = 0, lo_j = n, hi_j = 0;
+    while (!stack.empty()) {
+      const int k = stack.back();
+      stack.pop_back();
+      const int i = k % n, j = k / n;
+      lo_i = std::min(lo_i, i), hi_i = std::max(hi_i, i);
+      lo_j = std::min(lo_j, j), hi_j = std::max(hi_j, j);
+      for (glm::ivec2 d : {glm::ivec2{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+        const int ni = i + d.x, nj = j + d.y;
+        if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const int nk = ni + n * nj;
+        if (scan.open[nk] && !seen[nk]) seen[nk] = 1, stack.push_back(nk);
+      }
+    }
+    widest = std::max(widest, std::max(hi_i - lo_i, hi_j - lo_j) * CavernScan::kStep);
+  }
+  CHECK(widest >= 40);
+  // None in version 7.
+  SeededWorld older(12345, worldgen::kPlants);
+  for (int s = 0; s < n * n; s += 7) CHECK_FALSE(caves::isCavern(CavernScan::world(s % n, s / n)));
+}
+
+TEST_CASE("version 8 caverns are carved where isCavern says, across chunk borders, round their pillars") {
+  SeededWorld world(12345, worldgen::kCaverns);
+  CavernScan scan;
+  const int n = CavernScan::kN;
+  int chunks = 0, pillars = 0;
+  for (int s = 0; s < n * n && chunks < 3; s += 37) {
+    if (!scan.at(s % n, s / n)) continue;
+    const glm::ivec3 spot = CavernScan::world(s % n, s / n);
+    // The chunk holding it and its neighbour to the east share a border.
+    const int cx = spot.x >> 4, cz = spot.z >> 4;
+    for (int dx = 0; dx < 2; ++dx) {
+      Chunk c(cx + dx, cz);
+      c.init();
+      for (int x : {0, 5, 10, 15})
+        for (int z : {0, 7, 15}) {
+          const int wx = (cx + dx) * kChunkWidth + x, wz = cz * kChunkDepth + z;
+          for (int y = caves::kCavernBottom; y < caves::kCavernTop; ++y) {
+            const glm::ivec3 w{wx, y, wz};
+            CAPTURE(w);
+            const BlockType b = blockAt(c, w);
+            if (caves::isCavern(w))
+              CHECK((y <= caves::kLavaSea ? b == BlockType::LAVA : inCave(b)));
+            if (caves::inPillar(w)) {
+              CHECK_FALSE(caves::isCavern(w));
+              pillars += caves::isCavern(w + glm::ivec3(4, 0, 0)) ||
+                         caves::isCavern(w - glm::ivec3(4, 0, 0));
+            }
+          }
+        }
+    }
+    ++chunks;
+  }
+  CHECK(chunks == 3);
+  CHECK(pillars > 0); // pillars stand where the cavern opens round them
+}
+
+TEST_CASE("version 8 fills the deepest caves with a lava sea, kept from any water") {
+  SeededWorld world(12345, worldgen::kCaverns);
+  CavernScan scan;
+  std::vector<glm::ivec2> chunks(std::begin(kSample), std::end(kSample));
+  // And a few under caverns, where the sea is most likely.
+  for (int s = 0, n = CavernScan::kN; s < n * n && chunks.size() < std::size(kSample) + 4; s += 53)
+    if (scan.at(s % n, s / n)) {
+      const glm::ivec3 w = CavernScan::world(s % n, s / n);
+      chunks.push_back({w.x >> 4, w.z >> 4});
+    }
+  long lava = 0;
+  for (glm::ivec2 pos : chunks) {
+    Chunk c(pos.x, pos.y);
+    c.init();
+    CAPTURE(pos);
+    for (int z = 0; z < kChunkDepth; ++z)
+      for (int x = 0; x < kChunkWidth; ++x) {
+        const int h = surfaceOf(pos.x * kChunkWidth + x, pos.y * kChunkDepth + z);
+        for (int y = 0; y < h; ++y) {
+          const BlockType b = c.at(x, y, z);
+          if (y >= caves::kFloor && y <= caves::kLavaSea) CHECK(b != BlockType::AIR);
+          if (b != BlockType::LAVA) continue;
+          ++lava;
+          CHECK(y <= caves::kLavaSea);
+          const glm::ivec3 sides[] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+          for (glm::ivec3 d : sides) {
+            const glm::ivec3 q = glm::ivec3(x, y, z) + d;
+            if (q.x < 0 || q.x >= kChunkWidth || q.z < 0 || q.z >= kChunkDepth) continue;
+            CHECK_FALSE(isWater(c.at(q.x, q.y, q.z)));
+          }
+        }
+      }
+  }
+  CHECK(lava > 100);
+  // Not in version 7.
+  SeededWorld older(12345, worldgen::kPlants);
+  for (glm::ivec2 pos : chunks) {
+    Chunk c(pos.x, pos.y);
+    c.init();
+    for (int y = 0; y < kChunkHeight; ++y)
+      for (int z = 0; z < kChunkDepth; ++z)
+        for (int x = 0; x < kChunkWidth; ++x) CHECK(c.at(x, y, z) != BlockType::LAVA);
+  }
+}
+
+TEST_CASE("version 8 caverns keep under a roof of rock near the sea") {
+  SeededWorld world(12345, worldgen::kCaverns);
+  CavernScan scan;
+  for (glm::ivec2 pos : kSample) {
+    Chunk c(pos.x, pos.y);
+    c.init();
+    for (int x = 0; x < kChunkWidth; ++x)
+      for (int z = 0; z < kChunkDepth; ++z) {
+        const int wx = pos.x * kChunkWidth + x, wz = pos.y * kChunkDepth + z;
+        int lowest = surfaceOf(wx, wz);
+        for (int dx = -1; dx <= 1; ++dx)
+          for (int dz = -1; dz <= 1; ++dz) lowest = std::min(lowest, surfaceOf(wx + dx, wz + dz));
+        if (lowest > kSeaLevel + caves::kOpenAbove) continue; // high and dry
+        for (int y = lowest - caves::kSafeRoof; y < lowest; ++y)
+          CHECK_FALSE(caves::isCavern({wx, y, wz}));
+      }
+  }
+}

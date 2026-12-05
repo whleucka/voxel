@@ -29,6 +29,27 @@ constexpr float kRegionFrequency = 0.011f;
 const glm::vec2 kRegionOffset{71.3f, 19.7f};
 constexpr float kRegionEdge = 0.05f, kRegionCore = 0.25f;
 
+// Caverns (v8): a third, low-frequency field, squashed in y so caverns are
+// wide rather than tall. A cavern opens where it is above a threshold that
+// rises toward the ends of the band and outside a cavern region, so it closes
+// with a floor and a roof, and fades out at a region's edge.
+constexpr float kCavernFrequency = 0.012f;
+constexpr float kCavernStretch = 2.0f;
+const glm::vec3 kCavernField{-41.3f, 7.9f, 203.1f};
+constexpr float kCavernThreshold = 0.16f; // in a region's core, mid-band
+constexpr float kCavernClosed = 0.6f;     // added where the strength is 0
+constexpr float kCavernFade = 8.0f;       // blocks, at each end of the band
+constexpr float kCavernRegionFrequency = 0.005f;
+const glm::vec2 kCavernRegionOffset{-133.1f, 57.7f};
+constexpr float kCavernRegionEdge = -0.05f, kCavernRegionCore = 0.15f;
+
+// Pillars: the odds in 100 that a square has one, how far it keeps from the
+// square's edge, and how thick it is (its radius wanders up and down it).
+constexpr unsigned kPillarOdds = 45;
+constexpr int kPillarMargin = 4;
+constexpr float kPillarMinRadius = 2.0f, kPillarMaxRadius = 3.5f;
+constexpr float kPillarWobble = 0.35f, kPillarWobbleFrequency = 0.13f;
+
 // What grows inside: depths are below sea level, odds are one in N.
 constexpr float kPoolFrequency = 0.12f;
 constexpr float kPoolThreshold = 0.42f;
@@ -76,12 +97,68 @@ int surfaceAt(int wx, int wz) {
   return std::min(Biome::getHeight({wx, wz}), kChunkHeight - 1);
 }
 
+int floorDivPillar(int a) { return a >= 0 ? a / kPillarCell : -((-a + kPillarCell - 1) / kPillarCell); }
+
+struct Pillar {
+  glm::vec2 centre; // world x, z
+  float radius;
+  float phase; // where its wobble starts
+};
+
+// The pillar in square (px, pz), if it has one. A pure function of the seed.
+std::optional<Pillar> pillarIn(int px, int pz) {
+  uint64_t h = worldgen::mix(g_settings.world_seed ^ 0x9111ull);
+  h = worldgen::mix(h ^ static_cast<uint32_t>(px));
+  h = worldgen::mix(h ^ static_cast<uint32_t>(pz));
+  std::mt19937 rng(static_cast<uint32_t>(h ^ (h >> 32)));
+  if (rng() % 100 >= kPillarOdds) return std::nullopt;
+  const int span = kPillarCell - 2 * kPillarMargin;
+  Pillar p;
+  p.centre = {px * kPillarCell + kPillarMargin + float(rng() % span) + 0.5f,
+              pz * kPillarCell + kPillarMargin + float(rng() % span) + 0.5f};
+  p.radius = kPillarMinRadius + (kPillarMaxRadius - kPillarMinRadius) * float(rng() % 101) / 100.0f;
+  p.phase = float(rng() % 1000) * 0.1f;
+  return p;
+}
+
 // Everything about a column that decides how high its caves may go.
 struct Column {
   int surface = 0; // blocks y < surface are ground
   int ceiling = 0; // caves stay below this y
   float radius = 0.0f;
+  float cavern = 0.0f; // how strongly caverns open here, 0..1 (v8)
+  // The pillar whose square holds this column: how far the column is from
+  // its middle (blocks), and the pillar. No pillar: far away.
+  float pillar_distance = 1e9f;
+  Pillar pillar{};
 };
+
+float cavernEnvelope(int y) {
+  return glm::smoothstep(float(kCavernBottom), kCavernBottom + kCavernFade, float(y)) *
+         (1.0f - glm::smoothstep(kCavernTop - kCavernFade, float(kCavernTop), float(y)));
+}
+
+float cavernFieldAt(glm::ivec3 w) {
+  return glm::perlin(glm::vec3(w.x + g_settings.noise_offset.x, w.y * kCavernStretch,
+                               w.z + g_settings.noise_offset.y) *
+                         kCavernFrequency +
+                     kCavernField);
+}
+
+bool pillarAt(const Column &c, int y) {
+  if (c.pillar_distance >= kPillarMaxRadius * (1.0f + kPillarWobble)) return false;
+  const float r = c.pillar.radius *
+                  (1.0f + kPillarWobble * glm::perlin(glm::vec2(y * kPillarWobbleFrequency,
+                                                                c.pillar.phase)));
+  return c.pillar_distance < r;
+}
+
+// Whether a cavern opens at height y of column c, the field there being v.
+bool cavern(float v, const Column &c, int y) {
+  if (y < kCavernBottom || y >= kCavernTop || y >= c.ceiling || c.cavern <= 0.0f) return false;
+  const float strength = cavernEnvelope(y) * c.cavern;
+  return v > kCavernThreshold + (1.0f - strength) * kCavernClosed && !pillarAt(c, y);
+}
 
 Column columnAt(int wx, int wz, int (*height)(int, int, const void *), const void *ctx) {
   Column c;
@@ -99,6 +176,16 @@ Column columnAt(int wx, int wz, int (*height)(int, int, const void *), const voi
   float mask = glm::perlin((glm::vec2(wx, wz) + g_settings.noise_offset) * kRegionFrequency +
                            kRegionOffset);
   c.radius = kRadius * glm::smoothstep(kRegionEdge, kRegionCore, mask);
+  if (g_settings.worldgen >= worldgen::kCaverns) {
+    float region = glm::perlin((glm::vec2(wx, wz) + g_settings.noise_offset) *
+                                   kCavernRegionFrequency +
+                               kCavernRegionOffset);
+    c.cavern = glm::smoothstep(kCavernRegionEdge, kCavernRegionCore, region);
+    if (auto p = pillarIn(floorDivPillar(wx), floorDivPillar(wz))) {
+      c.pillar = *p;
+      c.pillar_distance = glm::length(glm::vec2(wx + 0.5f, wz + 0.5f) - p->centre);
+    }
+  }
   return c;
 }
 
@@ -219,7 +306,77 @@ bool isTunnel(glm::ivec3 w) {
   return tunnel(f, columnAt(w.x, w.z, directHeight, nullptr), w.y);
 }
 
+bool isCavern(glm::ivec3 w) {
+  int gx = floorDiv(w.x, kStep), gy = floorDiv(w.y, kStep), gz = floorDiv(w.z, kStep);
+  float c[8];
+  for (int dz = 0; dz < 2; ++dz)
+    for (int dy = 0; dy < 2; ++dy)
+      for (int dx = 0; dx < 2; ++dx)
+        c[dx + 2 * (dy + 2 * dz)] =
+            cavernFieldAt({(gx + dx) * kStep, (gy + dy) * kStep, (gz + dz) * kStep});
+  const float fx = float(w.x - gx * kStep) / kStep, fy = float(w.y - gy * kStep) / kStep,
+              fz = float(w.z - gz * kStep) / kStep;
+  const float v = lerp(lerp(lerp(c[0], c[1], fx), lerp(c[2], c[3], fx), fy),
+                       lerp(lerp(c[4], c[5], fx), lerp(c[6], c[7], fx), fy), fz);
+  return cavern(v, columnAt(w.x, w.z, directHeight, nullptr), w.y);
+}
+
+bool inPillar(glm::ivec3 w) {
+  return pillarAt(columnAt(w.x, w.z, directHeight, nullptr), w.y);
+}
+
 namespace {
+
+// Caverns (v8), carved under each column's roof like the tunnels.
+void carveCaverns(Chunk &chunk, const std::array<Column, kChunkWidth * kChunkDepth> &columns) {
+  const int wx0 = chunk.getPos().x * kChunkWidth;
+  const int wz0 = chunk.getPos().y * kChunkDepth;
+  bool any = false;
+  for (const Column &c : columns) any |= c.cavern > 0.0f && c.ceiling > kCavernBottom;
+  if (!any) return;
+  // The field on the lattice, over the band only.
+  constexpr int kLy0 = kCavernBottom / kStep, kLy1 = kCavernTop / kStep + 1;
+  constexpr int kLys = kLy1 - kLy0 + 1;
+  std::vector<float> lattice(kLatticeX * kLatticeZ * kLys);
+  auto node = [&](int lx, int ly, int lz) -> float & {
+    return lattice[lx + kLatticeX * (lz + kLatticeZ * (ly - kLy0))];
+  };
+  for (int ly = kLy0; ly <= kLy1; ++ly)
+    for (int lz = 0; lz < kLatticeZ; ++lz)
+      for (int lx = 0; lx < kLatticeX; ++lx)
+        node(lx, ly, lz) = cavernFieldAt({wx0 + lx * kStep, ly * kStep, wz0 + lz * kStep});
+  for (int y = kCavernBottom; y < kCavernTop; ++y) {
+    const int ly = y / kStep;
+    const float fy = float(y - ly * kStep) / kStep;
+    for (int z = 0; z < kChunkDepth; ++z) {
+      const int lz = z / kStep;
+      const float fz = float(z - lz * kStep) / kStep;
+      for (int x = 0; x < kChunkWidth; ++x) {
+        const Column &c = columns[x + kChunkWidth * z];
+        if (y >= c.ceiling || c.cavern <= 0.0f) continue;
+        const int lx = x / kStep;
+        const float fx = float(x - lx * kStep) / kStep;
+        const float v =
+            lerp(lerp(lerp(node(lx, ly, lz), node(lx + 1, ly, lz), fx),
+                      lerp(node(lx, ly + 1, lz), node(lx + 1, ly + 1, lz), fx), fy),
+                 lerp(lerp(node(lx, ly, lz + 1), node(lx + 1, ly, lz + 1), fx),
+                      lerp(node(lx, ly + 1, lz + 1), node(lx + 1, ly + 1, lz + 1), fx), fy),
+                 fz);
+        if (cavern(v, c, y)) chunk.at(x, y, z) = BlockType::AIR;
+      }
+    }
+  }
+}
+
+// The lava sea (v8): every cave cell at or below kLavaSea becomes lava.
+void fillLavaSea(Chunk &chunk, const Surfaces &surfaces) {
+  for (int z = 0; z < kChunkDepth; ++z)
+    for (int x = 0; x < kChunkWidth; ++x) {
+      const int top = std::min(kLavaSea, surfaces[x + kChunkWidth * z] - 1);
+      for (int y = kFloor; y <= top; ++y)
+        if (chunk.at(x, y, z) == BlockType::AIR) chunk.at(x, y, z) = BlockType::LAVA;
+    }
+}
 
 // The rooms whose squares reach into this chunk, carved under each column's
 // roof, like the tunnels.
@@ -241,28 +398,9 @@ void carveRooms(Chunk &chunk, const std::array<Column, kChunkWidth * kChunkDepth
     }
 }
 
-} // namespace
-
-void carve(Chunk &chunk, Surfaces &surfaces) {
+void carveTunnels(Chunk &chunk, const std::array<Column, kChunkWidth * kChunkDepth> &columns) {
   const int wx0 = chunk.getPos().x * kChunkWidth;
   const int wz0 = chunk.getPos().y * kChunkDepth;
-
-  Heights heights{{wx0 - 1, wz0 - 1}};
-  for (int z = -1; z <= kChunkDepth; ++z)
-    for (int x = -1; x <= kChunkWidth; ++x) heights.at(wx0 + x, wz0 + z) = surfaceAt(wx0 + x, wz0 + z);
-  for (int z = 0; z < kChunkDepth; ++z)
-    for (int x = 0; x < kChunkWidth; ++x) surfaces[x + kChunkWidth * z] = heights.at(wx0 + x, wz0 + z);
-
-  std::array<Column, kChunkWidth * kChunkDepth> columns;
-  bool any = false;
-  for (int z = 0; z < kChunkDepth; ++z)
-    for (int x = 0; x < kChunkWidth; ++x) {
-      Column &c = columns[x + kChunkWidth * z] =
-          columnAt(wx0 + x, wz0 + z, cachedHeight, &heights);
-      any |= c.radius > 0.0f && c.ceiling > kFloor;
-    }
-  if (g_settings.worldgen >= worldgen::kRooms) carveRooms(chunk, columns);
-  if (!any) return; // outside every cave system: skip the 3D noise
 
   static_assert(kChunkWidth % kStep == 0 && kChunkHeight % kStep == 0);
   std::vector<Fields> lattice(kLatticeX * kLatticeY * kLatticeZ);
@@ -294,6 +432,33 @@ void carve(Chunk &chunk, Surfaces &surfaces) {
       }
     }
   }
+}
+
+} // namespace
+
+void carve(Chunk &chunk, Surfaces &surfaces) {
+  const int wx0 = chunk.getPos().x * kChunkWidth;
+  const int wz0 = chunk.getPos().y * kChunkDepth;
+
+  Heights heights{{wx0 - 1, wz0 - 1}};
+  for (int z = -1; z <= kChunkDepth; ++z)
+    for (int x = -1; x <= kChunkWidth; ++x) heights.at(wx0 + x, wz0 + z) = surfaceAt(wx0 + x, wz0 + z);
+  for (int z = 0; z < kChunkDepth; ++z)
+    for (int x = 0; x < kChunkWidth; ++x) surfaces[x + kChunkWidth * z] = heights.at(wx0 + x, wz0 + z);
+
+  std::array<Column, kChunkWidth * kChunkDepth> columns;
+  bool any = false;
+  for (int z = 0; z < kChunkDepth; ++z)
+    for (int x = 0; x < kChunkWidth; ++x) {
+      Column &c = columns[x + kChunkWidth * z] =
+          columnAt(wx0 + x, wz0 + z, cachedHeight, &heights);
+      any |= c.radius > 0.0f && c.ceiling > kFloor;
+    }
+  if (g_settings.worldgen >= worldgen::kRooms) carveRooms(chunk, columns);
+  const bool caverns = g_settings.worldgen >= worldgen::kCaverns;
+  if (caverns) carveCaverns(chunk, columns);
+  if (any) carveTunnels(chunk, columns);
+  if (caverns) fillLavaSea(chunk, surfaces);
 }
 
 void decorate(Chunk &chunk, const Surfaces &surface) {

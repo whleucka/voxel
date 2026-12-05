@@ -80,4 +80,24 @@ bool inRoom(const Room &room, glm::ivec3 world);
 // Whether carve() makes (x, y, z) in world space a cave. Slow: for tests.
 bool isTunnel(glm::ivec3 world);
 
+// Caverns (worldgen v8): now and then the rock opens into a great cavern, tens
+// of blocks across and up to ~30 high, between kCavernBottom and kCavernTop,
+// carved by carve() with the tunnels. A low-frequency field on the same
+// lattice, faded out toward the band's ends so each has a floor and a roof,
+// and a regional mask so whole stretches of the world have none. Stone
+// pillars stand in them, at most one in each kPillarCell square.
+constexpr int kCavernBottom = kFloor;
+constexpr int kCavernTop = kSeaLevel - 35;
+constexpr int kPillarCell = 12;
+// The lava sea: from v8 every cave cell at or below this y, tunnel, room or
+// cavern, is lava, so the deepest caves end in a glowing lake.
+constexpr int kLavaSea = 20;
+
+// Whether carve() opens (x, y, z) in world space as cavern (pillars left
+// standing, the column's roof kept). Slow: for tests.
+bool isCavern(glm::ivec3 world);
+// Whether a pillar stands at (x, y, z) in world space. A pure function of the
+// seed.
+bool inPillar(glm::ivec3 world);
+
 } // namespace caves
