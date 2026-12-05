@@ -9,7 +9,7 @@
 ## Features
 
 - **A world to explore:** endless terrain streamed in chunks across plains, mountains, deserts, oceans, tropical islands and cherry groves. It has trees, a day/night cycle, clouds and shadows.
-- **Caves:** new worlds have winding tunnels with glow crystals, shallow pools and gems in the walls ([more below](#caves)).
+- **Caves:** new worlds have winding tunnels with glow crystals, shallow pools and gems in the walls, great caverns held up by stone pillars, and a lava sea at the very bottom ([more below](#caves)).
 - **Wild plants:** every biome grows its own flowers, ferns, mushrooms, cactus, berry bushes or coral. Flowers make the dyes, and there are torches, stew, cookies and a cake to share ([more below](#wild-plants)).
 - **Survival:** break blocks to collect them and place them to build. Watch your health, stamina and breath, and dig for coal, iron, copper, gold, emerald, ruby and diamond.
 - **Creatures:**
@@ -525,6 +525,12 @@ pockets**: a clump of rubies, emeralds or diamonds together. Most are in a
 cave wall, the rest buried in the rock. Bedrock is only the floor of the
 world. Cave Grumbles only appear
 in the dark, so a crystal, lamp or torch keeps the area around it safe.
+
+In some stretches of the world the rock opens into a **cavern**: a huge
+hall tens of blocks across and up to thirty high, its roof held up by
+stone pillars. At the very bottom of the world is the **lava sea**: any
+cave that reaches down that far ends in a glowing lake of lava, so the
+deepest caverns are lit from below. Mind your step.
 
 Worlds made before caves keep exactly the terrain they had: each world
 remembers which generator made it.

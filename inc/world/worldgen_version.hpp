@@ -15,6 +15,7 @@ constexpr uint8_t kPockets = 4;  // bedrock only as the floor; gems in rare pock
 constexpr uint8_t kRooms = 5;    // rooms where tunnels open out
 constexpr uint8_t kPools = 6;    // cave pools fill hollows; v5 otherwise
 constexpr uint8_t kPlants = 7;   // wild plants, cactus, coral, shells; v6 otherwise
-constexpr uint8_t kLatest = kPlants;
+constexpr uint8_t kCaverns = 8;  // great caverns with pillars, a lava sea at the bottom
+constexpr uint8_t kLatest = kCaverns;
 
 } // namespace worldgen
