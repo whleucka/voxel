@@ -437,48 +437,158 @@ TEST_CASE("obsidian is dug with an iron pickaxe or better, slowly, and drops its
 
 // ─── Drawing a flow ────────────────────────────────────────────────────
 
-TEST_CASE("a flow's surface stands lower the further it has come; under lava it fills the cell") {
-  ScopedRenderDistance rd{0};
-  World world;
-  world.loadChunkSync(0, 0);
-  fill(world, {0, kBase - 2, 0}, {15, kBase + 4, 15}, BlockType::AIR);
-  fill(world, {2, kBase - 1, 2}, {12, kBase - 1, 12}, BlockType::STONE);
-  fill(world, {4, kBase, 4}, {4, kBase, 4}, BlockType::LAVA_FLOW_3);
-  fill(world, {8, kBase, 8}, {8, kBase + 1, 8}, BlockType::LAVA); // two deep
-  fill(world, {9, kBase, 8}, {9, kBase, 8}, BlockType::STONE);    // beside it
+namespace {
+
+// The mesh of chunk (0,0), whose floor at kBase-1 a test has laid out.
+std::vector<BlockVertex> meshOf(World &world) {
   auto chunk = world.getChunk(0, 0);
   REQUIRE(chunk);
   ChunkMesh mesh;
-  TextureManager unused;
+  TextureManager unused; // generateCPU makes no GL calls
   mesh.generateCPU(&world, *chunk, unused);
-  const auto &v = mesh.vertexData();
-  auto topAt = [&](int x, int z) -> std::vector<int> {
-    std::vector<int> ys;
-    for (size_t i = 0; i + 3 < v.size(); i += 4) {
-      if (glm::ivec2(v[i].tileX, v[i].tileY) != kLavaTile || (v[i].faceId & 7) != Face::Top)
-        continue;
-      if (v[i].posX / int(kPosScale) == x && v[i].posZ / int(kPosScale) == z)
-        ys.push_back(v[i].posY);
-    }
-    return ys;
-  };
+  return mesh.vertexData();
+}
+
+// An open sky over chunk (0,0), and a stone floor under y = kBase.
+void openFloor(World &world) {
+  world.loadChunkSync(0, 0);
+  fill(world, {0, kBase - 2, 0}, {15, kBase + 4, 15}, BlockType::AIR);
+  fill(world, {0, kBase - 2, 0}, {15, kBase - 1, 15}, BlockType::STONE);
+}
+
+bool lavaQuad(const std::vector<BlockVertex> &v, size_t i, Face f) {
+  return glm::ivec2(v[i].tileX, v[i].tileY) == kLavaTile && (v[i].faceId & 7) == f;
+}
+
+// The top of the lava in cell (x, y, z): how high (in 16ths of a block over
+// y) its surface stands at each corner, [dz][dx]; empty if it shows none.
+std::optional<std::array<std::array<int, 2>, 2>> lavaTop(const std::vector<BlockVertex> &v,
+                                                          int x, int y, int z) {
   const int s = int(kPosScale);
-  CHECK(topAt(4, 4) == std::vector<int>{kBase * s + 5});
-  // The deep pool: only its top cell's top, a little below the brim.
-  CHECK(topAt(8, 8) == std::vector<int>{(kBase + 1) * s + 14});
-  // The stone beside the pool shows its face toward it, above its surface.
-  bool stone_face = false;
   for (size_t i = 0; i + 3 < v.size(); i += 4) {
-    if ((v[i].faceId & 7) != Face::Left || v[i].posX != 9 * s ||
-        glm::ivec2(v[i].tileX, v[i].tileY) == kLavaTile)
-      continue;
-    int lo_y = 1 << 30, lo_z = 1 << 30, hi_z = -(1 << 30);
+    if (!lavaQuad(v, i, Face::Top)) continue;
+    int lo_x = 1 << 30, lo_z = 1 << 30, lo_y = 1 << 30;
+    for (size_t k = i; k < i + 4; ++k) {
+      lo_x = std::min<int>(lo_x, v[k].posX);
+      lo_z = std::min<int>(lo_z, v[k].posZ);
+      lo_y = std::min<int>(lo_y, v[k].posY);
+    }
+    if (lo_x != x * s || lo_z != z * s || lo_y / s != y) continue;
+    std::array<std::array<int, 2>, 2> h{};
+    for (size_t k = i; k < i + 4; ++k)
+      h[(v[k].posZ - z * s) / s][(v[k].posX - x * s) / s] = v[k].posY - y * s;
+    return h;
+  }
+  return std::nullopt;
+}
+
+int lavaFaces(const std::vector<BlockVertex> &v, Face f) {
+  int n = 0;
+  for (size_t i = 0; i + 3 < v.size(); i += 4) n += lavaQuad(v, i, f);
+  return n;
+}
+
+} // namespace
+
+TEST_CASE("a pool of lava stands level, a little under the brim, right to its edge") {
+  ScopedRenderDistance rd{0};
+  World world;
+  openFloor(world);
+  fill(world, {4, kBase, 4}, {12, kBase, 12}, BlockType::STONE);
+  fill(world, {6, kBase, 6}, {8, kBase, 8}, BlockType::LAVA);
+  const auto v = meshOf(world);
+  for (int x = 6; x <= 8; ++x)
+    for (int z = 6; z <= 8; ++z) {
+      const auto top = lavaTop(v, x, kBase, z);
+      REQUIRE(top);
+      for (const auto &row : *top)
+        for (int h : row) CHECK(h == 14);
+    }
+  // Lava meets lava edge to edge, and the stone round it hides its sides.
+  for (Face f : {Face::Left, Face::Right, Face::Front, Face::Back}) CHECK(lavaFaces(v, f) == 0);
+}
+
+TEST_CASE("a flow slopes down from its source, without steps between its blocks") {
+  ScopedRenderDistance rd{0};
+  World world;
+  openFloor(world);
+  // A channel along x, walled in: source, then a flow three blocks long.
+  fill(world, {7, kBase, 7}, {13, kBase, 9}, BlockType::STONE);
+  fill(world, {8, kBase, 8}, {8, kBase, 8}, BlockType::LAVA);
+  fill(world, {9, kBase, 8}, {9, kBase, 8}, BlockType::LAVA_FLOW_1);
+  fill(world, {10, kBase, 8}, {10, kBase, 8}, BlockType::LAVA_FLOW_2);
+  fill(world, {11, kBase, 8}, {11, kBase, 8}, BlockType::LAVA_FLOW_3);
+  const auto v = meshOf(world);
+  // The surface at each x along the channel, read off the tops.
+  std::vector<int> along;
+  for (int x = 8; x <= 11; ++x) {
+    const auto top = lavaTop(v, x, kBase, 8);
+    REQUIRE(top);
+    CHECK((*top)[0][0] == (*top)[1][0]); // level across the channel
+    CHECK((*top)[0][1] == (*top)[1][1]);
+    if (x == 8) along.push_back((*top)[0][0]);
+    else CHECK((*top)[0][0] == along.back()); // meets the block before it
+    along.push_back((*top)[0][1]);
+  }
+  CHECK(along.front() == 14); // the source, against the wall behind it
+  CHECK(along.back() == 5);   // the flow's end, against the wall ahead
+  for (size_t i = 1; i < along.size(); ++i) CHECK(along[i] < along[i - 1]);
+  for (Face f : {Face::Left, Face::Right, Face::Front, Face::Back}) CHECK(lavaFaces(v, f) == 0);
+}
+
+TEST_CASE("lava falling into a pool fills the cell under it, lifts the pool round it, and pours in") {
+  ScopedRenderDistance rd{0};
+  World world;
+  openFloor(world);
+  fill(world, {7, kBase, 7}, {11, kBase, 9}, BlockType::STONE);
+  fill(world, {8, kBase, 8}, {10, kBase, 8}, BlockType::LAVA);
+  fill(world, {8, kBase + 1, 8}, {8, kBase + 1, 8}, BlockType::LAVA_FALL);
+  fill(world, {8, kBase + 2, 8}, {8, kBase + 2, 8}, BlockType::LAVA);
+  const auto v = meshOf(world);
+  CHECK_FALSE(lavaTop(v, 8, kBase, 8)); // under the fall: no surface
+  const auto next = lavaTop(v, 9, kBase, 8);
+  REQUIRE(next);
+  CHECK((*next)[0][0] == 15); // lifted toward the fall, short of the brim
+  CHECK((*next)[1][0] == 15);
+  CHECK((*next)[0][1] == 14); // and the pool beyond, level
+  CHECK((*next)[1][1] == 14);
+  // The fall shows its side from the pool's surface up: it pours in.
+  const int s = int(kPosScale);
+  bool pours = false;
+  for (size_t i = 0; i + 3 < v.size(); i += 4) {
+    if (!lavaQuad(v, i, Face::Right) || v[i].posX != 9 * s) continue;
+    int lo_y = 1 << 30, hi_y = -(1 << 30);
     for (size_t k = i; k < i + 4; ++k) {
       lo_y = std::min<int>(lo_y, v[k].posY);
-      lo_z = std::min<int>(lo_z, v[k].posZ);
-      hi_z = std::max<int>(hi_z, v[k].posZ);
+      hi_y = std::max<int>(hi_y, v[k].posY);
     }
-    if (lo_y == kBase * s && lo_z <= 8 * s && hi_z >= 9 * s) stone_face = true;
+    if (lo_y == kBase * s + 15 && hi_y == (kBase + 1) * s) pours = true;
   }
+  CHECK(pours);
+}
+
+TEST_CASE("a flow's rim runs down to the ground beside open air, and shows its sides") {
+  ScopedRenderDistance rd{0};
+  World world;
+  openFloor(world);
+  fill(world, {4, kBase, 4}, {4, kBase, 4}, BlockType::LAVA_FLOW_3);
+  fill(world, {9, kBase, 8}, {9, kBase, 8}, BlockType::STONE); // to show its face
+  fill(world, {8, kBase, 8}, {8, kBase, 8}, BlockType::LAVA);
+  const auto v = meshOf(world);
+  const auto top = lavaTop(v, 4, kBase, 4);
+  REQUIRE(top);
+  for (const auto &row : *top)
+    for (int h : row) CHECK(h == 1); // a sliver, never flat on the floor
+  // Each of the two shows all four sides, but for the source's toward the stone.
+  for (Face f : {Face::Left, Face::Front, Face::Back}) CHECK(lavaFaces(v, f) == 2);
+  CHECK(lavaFaces(v, Face::Right) == 1);
+  // The stone beside the source shows its face toward it.
+  const int s = int(kPosScale);
+  bool stone_face = false;
+  for (size_t i = 0; i + 3 < v.size(); i += 4)
+    if ((v[i].faceId & 7) == Face::Left && v[i].posX == 9 * s &&
+        glm::ivec2(v[i].tileX, v[i].tileY) != kLavaTile && v[i].posZ >= 8 * s &&
+        v[i].posZ <= 9 * s && v[i].posY >= kBase * s && v[i].posY <= (kBase + 1) * s)
+      stone_face = true;
   CHECK(stone_face);
 }

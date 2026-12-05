@@ -512,46 +512,79 @@ void addBox(MeshBuffers &buffers, glm::vec3 lo, glm::vec3 hi, const BoxTiles &ti
   addBox(buffers, lo, hi, tiles, cutout, chunkWorldX, chunkWorldZ, BoxLight(skyLight, blockLight));
 }
 
-// Lava: a box as high as its surface stands (lavaHeight; the whole cell
-// under more lava). It shows a face toward anything that doesn't fill its
-// cell, and toward lava only above that lava's own surface, so a flow
-// stepping down shows its edges. Not shaded: block.frag draws it by itself.
+// How high lava's surface stands at a corner of a cell: the corner where the
+// four cells x-1..x, z-1..z (at height y) meet. Every cell round a corner
+// gets the same answer, so neighbouring lava meets edge to edge and a flow
+// slopes down from its source instead of stepping. The lava's surfaces
+// averaged: lava with lava over it (a fall pouring in) as full, a source
+// counted several times so a pool stays level to its edge, and anything open
+// as nothing, so a flow's rim runs down to the ground. A solid block doesn't
+// count.
+float lavaCorner(const Area &area, int x, int y, int z) {
+  constexpr float kSourceWeight = 4.0f;
+  float sum = 0.0f, weight = 0.0f;
+  for (int dz = -1; dz <= 0; ++dz)
+    for (int dx = -1; dx <= 0; ++dx) {
+      const BlockType b = area.block(x + dx, y, z + dz, BlockType::STONE);
+      if (isLava(b)) {
+        const bool covered = isLava(area.block(x + dx, y + 1, z + dz));
+        const float w = b == BlockType::LAVA ? kSourceWeight : 1.0f;
+        sum += (covered ? 1.0f : lavaHeight(b)) * w;
+        weight += w;
+      } else if (shouldRenderFace(BlockType::STONE, b)) {
+        weight += 1.0f; // open: counts as a surface on the floor
+      }
+    }
+  // Never flat on the floor: a sliver, at least, of every lava cell shows.
+  return std::max(sum / weight, 1.0f / kPosScale);
+}
+
+// Lava: a cell filled to its corners' heights (lavaCorner), its top sloping
+// between them; full, under more lava. It shows a face toward anything open.
+// Lava beside it meets it at the same corners, so no face there, but for a
+// fall: it shows its side down to where the lava beside it stands, so it
+// pours in. No light or AO: block.frag lights it itself.
 void addLava(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockType type,
              int16_t chunkWorldX, int16_t chunkWorldZ) {
-  auto height = [&](int nx, int ny, int nz) {
-    const BlockType b = area.block(nx, ny, nz);
-    if (!isLava(b)) return 0.0f;
-    return isLava(area.block(nx, ny + 1, nz)) ? 1.0f : lavaHeight(b);
+  const bool covered = isLava(area.block(x, y + 1, z));
+  // The surface at a corner of the cell, by world x and z.
+  float corner[2][2];
+  for (int cz = 0; cz < 2; ++cz)
+    for (int cx = 0; cx < 2; ++cx)
+      corner[cz][cx] = covered ? 1.0f : lavaCorner(area, x + cx, y, z + cz);
+  // Raise a face's top corners (those at the cell's top) to the surface.
+  auto slope = [&](std::array<glm::vec3, 4> c) {
+    for (glm::vec3 &p : c)
+      if (p.y > float(y) + 0.5f)
+        p.y = float(y) + corner[int(p.z) - z][int(p.x) - x];
+    return c;
   };
-  const float h = height(x, y, z);
-  const glm::vec3 cell(x, y, z);
+  const glm::vec3 lo(x, y, z), hi = lo + glm::vec3(1.0f);
   const glm::ivec2 tile = block_data.at(type).top;
   const BoxLight lit(15, 15); // ignored: lava lights itself
   auto open = [&](int nx, int ny, int nz) { // nothing there to hide a face
     const BlockType b = area.block(nx, ny, nz, BlockType::STONE);
     return !isLava(b) && shouldRenderFace(BlockType::STONE, b);
   };
-  if (!isLava(area.block(x, y + 1, z)))
-    addBoxFace(buffers, Face::Top, tile, boxFace(Face::Top, cell, cell + glm::vec3(1, h, 1)),
-               kCutoutNone, chunkWorldX, chunkWorldZ, lit);
-  if (open(x, y - 1, z))
-    addBoxFace(buffers, Face::Bottom, tile,
-               boxFace(Face::Bottom, cell, cell + glm::vec3(1, h, 1)), kCutoutNone, chunkWorldX,
-               chunkWorldZ, lit);
+  auto face = [&](Face f, const std::array<glm::vec3, 4> &corners) {
+    addBoxFace(buffers, f, tile, corners, kCutoutNone, chunkWorldX, chunkWorldZ, lit);
+  };
+  if (!covered) face(Face::Top, slope(boxFace(Face::Top, lo, hi)));
+  if (open(x, y - 1, z)) face(Face::Bottom, boxFace(Face::Bottom, lo, hi));
   const struct { Face face; glm::ivec3 step; } sides[] = {
       {Face::Front, {0, 0, 1}}, {Face::Back, {0, 0, -1}},
       {Face::Right, {1, 0, 0}}, {Face::Left, {-1, 0, 0}}};
-  for (const auto &[face, step] : sides) {
-    const glm::ivec3 n = glm::ivec3(x, y, z) + step;
-    // From the neighbour's surface up, beside lava; from the bottom, beside
-    // what's open.
-    const float from = isLava(area.block(n.x, n.y, n.z)) ? height(n.x, n.y, n.z)
-                       : open(n.x, n.y, n.z)            ? 0.0f
-                                                         : h;
-    if (from >= h) continue;
-    addBoxFace(buffers, face, tile,
-               boxFace(face, cell + glm::vec3(0, from, 0), cell + glm::vec3(1, h, 1)),
-               kCutoutNone, chunkWorldX, chunkWorldZ, lit);
+  for (const auto &[f, step] : sides) {
+    const int nx = x + step.x, nz = z + step.z;
+    if (open(nx, y, nz)) {
+      face(f, slope(boxFace(f, lo, hi)));
+    } else if (covered && isLava(area.block(nx, y, nz)) && !isLava(area.block(nx, y + 1, nz))) {
+      // A fall beside lava with an open top: from that lava's surface up.
+      auto c = slope(boxFace(f, lo, hi));
+      for (glm::vec3 &p : c)
+        if (p.y < float(y) + 0.5f) p.y = float(y) + lavaCorner(area, int(p.x), y, int(p.z));
+      face(f, c);
+    }
   }
 }
 

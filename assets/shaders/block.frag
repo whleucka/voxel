@@ -141,34 +141,86 @@ vec4 atlasSample(vec2 uv) {
 }
 
 // ── Lava ─────────────────────────────────────────────────────────────────
-// The tile creeps slowly and warps, as if the crust were being carried on
-// something thick; it glows by itself, brighter where it's hottest, and
-// breathes a little. No sun, shade, shadow or AO: it is the light.
-vec2 lavaWarp(vec2 p, float t) {
-    return vec2(sin(p.y * 1.7 + t * 0.55) + sin(p.y * 0.9 - t * 0.31),
-                sin(p.x * 1.3 - t * 0.47) + sin(p.x * 0.7 + t * 0.23)) * 0.045;
+// Drawn from noise, not from its tile (the tile is its icon), so it never
+// repeats and keeps moving: dark plates of crust drift on molten rock, a
+// bright seam round each, the hottest spots welling up yellow and breathing.
+// It is snapped to sixteen pixels a block, so it reads as pixel art like the
+// rest. No sun, shadow or AO: it is the light.
+// tools/lava_preview.py is its twin, for trying out a change to the look.
+
+// An integer hash of a lattice point: a float one loses its precision far
+// from the origin, and shows the lattice in lines.
+float lavaHash(vec2 p) {
+    uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u);
+    uint n = (q.x ^ q.y) * 1597334673u;
+    return float(n) * (1.0 / 4294967295.0);
 }
 
-vec3 lavaColor(vec2 face) {
-    // Laid out by where the face is in the world, not by the quad (each cell
-    // of lava is its own box), so the pattern runs on across blocks and down
-    // a flow's steps. A tile spans two blocks each way: bigger, calmer pools
-    // of crust, and the repeat is harder to spot.
-    vec2 uv = face * 0.5 + uTime * vec2(0.018, 0.011) + lavaWarp(face, uTime);
-    vec3 c = atlasSample(uv).rgb;
-    // The hottest parts (the yellow) pulse; the dark crust stays dark.
-    float heat = clamp(dot(c, vec3(0.30, 0.55, 0.15)) * 1.6 - 0.25, 0.0, 1.0);
-    float pulse = 0.5 + 0.5 * sin(uTime * 1.3 + face.x * 0.4 + face.y * 0.3);
-    return c * (1.05 + 0.25 * heat * pulse);
+float lavaNoise(vec2 p) {
+    vec2 i = floor(p), f = p - i;
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(lavaHash(i), lavaHash(i + vec2(1.0, 0.0)), u.x),
+               mix(lavaHash(i + vec2(0.0, 1.0)), lavaHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+// Three octaves, each turned against the last so the lattice doesn't show.
+float lavaFbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 3; ++i) {
+        v += a * lavaNoise(p);
+        p = vec2(1.6 * p.x + 1.2 * p.y + 17.0, -1.2 * p.x + 1.6 * p.y + 9.0);
+        a *= 0.5;
+    }
+    return v / 0.875;
+}
+
+// `face`: where on its face this is, in blocks, laid out by world position
+// (each cell of lava is its own box), so the pattern runs on across blocks and
+// down a flow's steps. A side face pours downward; a top creeps.
+vec3 lavaColor(vec2 face, bool side, float t) {
+    vec2 px = floor(face * 16.0);
+    vec2 q = (px + 0.5) / 16.0;
+    q += side ? vec2(0.0, t * 0.3) : -t * vec2(0.045, 0.03);
+    // The crust is carried on something thick, so it bends as it goes.
+    vec2 w = vec2(lavaFbm(q * 0.45 + vec2(t * 0.03, 0.0)),
+                  lavaFbm(q * 0.45 + vec2(5.2, -t * 0.025)));
+    vec2 p = q + w * 1.6;
+    float crustN = lavaFbm(p * 1.15);
+    float heatN  = lavaFbm(p * 1.9 + vec2(3.1 + t * 0.06, -1.7));
+
+    const vec3 MOLTEN_LO  = vec3(0.62, 0.11, 0.02);
+    const vec3 MOLTEN_MID = vec3(0.88, 0.30, 0.04);
+    const vec3 MOLTEN_HI  = vec3(1.00, 0.62, 0.14);
+    const vec3 WHITE_HOT  = vec3(1.00, 0.90, 0.48);
+    vec3 c = mix(MOLTEN_LO, MOLTEN_MID, smoothstep(0.25, 0.55, heatN));
+    c = mix(c, MOLTEN_HI, smoothstep(0.55, 0.80, heatN));
+    float pulse = 0.5 + 0.5 * sin(t * 1.4 + q.x * 0.9 + q.y * 0.7);
+    c = mix(c, WHITE_HOT, smoothstep(0.74, 0.92, heatN) * (0.55 + 0.45 * pulse));
+    // A bright seam just outside each plate, then the plate itself.
+    float rim = smoothstep(0.48, 0.54, crustN) * (1.0 - smoothstep(0.54, 0.58, crustN));
+    c = mix(c, MOLTEN_HI, rim * 0.6);
+    vec3 crust = mix(vec3(0.30, 0.06, 0.03), vec3(0.16, 0.035, 0.03),
+                     smoothstep(0.60, 0.78, crustN));
+    c = mix(c, crust, smoothstep(0.56, 0.60, crustN));
+    // A little grain per pixel, like the hand-drawn tiles have.
+    c *= 0.94 + 0.12 * lavaHash(px + vec2(7.0, 13.0));
+    // The colours above are as they're meant to look on screen; the shader
+    // works in linear light (the framebuffer re-encodes it, as it does the
+    // atlas's sRGB tiles), so take them back to linear.
+    return pow(c, vec3(2.2));
 }
 
 void main() {
     if (vLava == 1) {
         // The coordinates that run across this face, so the flow is
         // continuous from block to block.
-        vec2 face = abs(vNormal.y) > 0.5 ? vWorldPos.xz
+        bool side = abs(vNormal.y) < 0.5;
+        vec2 face = !side ? vWorldPos.xz
                   : abs(vNormal.x) > 0.5 ? vWorldPos.zy : vWorldPos.xy;
-        vec3 color = lavaColor(face);
+        vec3 color = lavaColor(face, side, uTime);
+        // It lights itself, but its faces still take a little shade, so a
+        // pool's edge and a flow's steps keep their shape.
+        color *= vNormal.y > 0.5 ? 1.0 : vNormal.y < -0.5 ? 0.62 : 0.80;
         float dist = length(vWorldPos - uCameraPos);
         if (uUnderwater) {
             float f = clamp(1.0 - exp(-uWaterFogDensity * dist), 0.0, 1.0);
