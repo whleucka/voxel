@@ -185,7 +185,8 @@ inline CellBoxes fenceBoxes(BlockType fence, const BlockType (&around)[4]) {
 inline bool hasOwnShape(BlockType type) {
   return isDoor(type) || isBed(type) || isCrop(type) || isPlant(type) || isTorch(type) ||
          isCake(type) || type == BlockType::CACTUS || isHalfShape(type) || isFence(type) ||
-         isGate(type) || isLadder(type) || isLava(type) || isFlowingWater(type);
+         isGate(type) || isLadder(type) || isLava(type) || isFlowingWater(type) ||
+         type == BlockType::GLOW_CRYSTAL;
 }
 
 // Cutout blocks discard the faint texels of their tile instead of drawing them,
@@ -565,8 +566,8 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
     {BlockType::PURPLE_BLOCK, {glm::ivec2{13, 2}, glm::ivec2{13, 2}, glm::ivec2{13, 2}}},
     {BlockType::PINK_BLOCK, {glm::ivec2{14, 2}, glm::ivec2{14, 2}, glm::ivec2{14, 2}}},
     {BlockType::GLOWSTONE, {glm::ivec2{15, 2}, glm::ivec2{15, 2}, glm::ivec2{15, 2}}},
-    // Shard tips seen end-on above and below, the shards themselves round the
-    // sides (drawn upside down when the crystal hangs; see chunk_mesh.cpp).
+    // Shard tips seen end-on above and below (the item's icon), the shards
+    // themselves on the sides (drawn as a # in the world; see addCrystal).
     {BlockType::GLOW_CRYSTAL, {glm::ivec2{7, 4}, glm::ivec2{7, 4}, glm::ivec2{0, 3}}},
     // A worktop on top, a tool rack round the sides, and the worktop again below.
     {BlockType::CRAFTING_TABLE, {glm::ivec2{1, 3}, glm::ivec2{1, 3}, glm::ivec2{2, 3}}},
