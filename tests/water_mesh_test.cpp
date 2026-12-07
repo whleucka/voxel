@@ -339,3 +339,22 @@ TEST_CASE("the stone beside flowing water shows its face above the water") {
   }
   CHECK(walls == 1);
 }
+
+TEST_CASE("falling water wears the fall tile on its sides, for block.frag to run down") {
+  World world;
+  world.loadChunkSync(0, 0);
+  fill(world, {0, kBase - 2, 0}, {15, kBase + 4, 15}, BlockType::AIR);
+  fill(world, {5, kBase + 1, 5}, {5, kBase + 1, 5}, BlockType::WATER);
+  fill(world, {5, kBase, 5}, {5, kBase, 5}, BlockType::WATER_FALL);
+  ChunkMesh mesh;
+  TextureManager unused;
+  mesh.generateCPU(&world, *world.getChunk(0, 0), unused);
+  int falls = 0;
+  for (const BlockVertex &v : mesh.transparentVertexData()) {
+    const int f = v.faceId & 7;
+    const glm::ivec2 tile(v.tileX, v.tileY);
+    if (f == Face::Top || f == Face::Bottom) CHECK(tile != kWaterFallTile);
+    else falls += tile == kWaterFallTile;
+  }
+  CHECK(falls == 4 * 4); // four sides, four corners each
+}

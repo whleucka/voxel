@@ -828,6 +828,7 @@ void Renderer::useBlockShader(const glm::mat4 &view, const glm::mat4 &projection
   block_shader->setFloat("uWaterFogDensity",  g_settings.water_fog_density);
   block_shader->setVec3("uWaterFogColor", light.water_fog_color);
   block_shader->setIVec2("uLavaTile", kLavaTile);
+  block_shader->setIVec2("uWaterFallTile", kWaterFallTile);
   // Water's ripples and lava's flow run on their own clock, wrapped so the
   // float keeps its precision (a hitch once an hour, too small to see).
   static const auto kStart = std::chrono::steady_clock::now();

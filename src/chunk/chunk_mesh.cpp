@@ -270,17 +270,13 @@ AO4 computeFaceAO(const Area& area, int x, int y, int z, Face face) {
 }
 
 // A glow crystal grows away from the rock it's on: one with something solid
-// above it and nothing below hangs from a ceiling, so its side faces show the
-// shard tile upside down. Anything else points up.
+// above it and nothing below hangs from a ceiling, so its shards are drawn
+// upside down (see addCrystal). Anything else points up.
 bool crystalHangs(const Area& area, BlockType type, int x, int y, int z) {
   return type == BlockType::GLOW_CRYSTAL &&
          blocksMovement(area.block(x, y + 1, z)) &&
          !blocksMovement(area.block(x, y - 1, z));
 }
-
-// Whether a block's side faces may merge with their neighbours'. A glow
-// crystal's can't: a hanging one's face and a standing one's face differ.
-bool mergesSides(BlockType type) { return type != BlockType::GLOW_CRYSTAL; }
 
 void addQuad(MeshBuffers& buffers,
              int posX, int posY, int posZ,
@@ -437,7 +433,7 @@ struct BoxLight {
 // go in the order addQuad uses for each face, so the winding matches.
 void addBoxFace(MeshBuffers &buffers, Face f, glm::ivec2 tile,
                 const std::array<glm::vec3, 4> &corners, uint8_t cutout, int16_t chunkWorldX,
-                int16_t chunkWorldZ, const BoxLight &lit) {
+                int16_t chunkWorldZ, const BoxLight &lit, bool flipV = false) {
   const uint8_t cutoutBits = static_cast<uint8_t>((cutout & 0x3) << 6);
   int step = 0;
   switch (f) {
@@ -458,7 +454,8 @@ void addBoxFace(MeshBuffers &buffers, Face f, glm::ivec2 tile,
     buffers.vertices.push_back({packPos(corners[i].x), packPos(corners[i].y),
                                 packPos(corners[i].z), faceId,
                                 static_cast<uint8_t>(tile.x), static_cast<uint8_t>(tile.y),
-                                uv[i][0], uv[i][1], light, chunkWorldX, chunkWorldZ});
+                                uv[i][0], static_cast<uint8_t>(flipV ? 1 - uv[i][1] : uv[i][1]),
+                                light, chunkWorldX, chunkWorldZ});
   const bool sideways = f == Face::Left || f == Face::Right;
   const unsigned int order[2][6] = {{0, 3, 2, 2, 1, 0}, {0, 1, 2, 2, 3, 0}};
   for (unsigned int k : order[sideways]) buffers.indices.push_back(start + k);
@@ -572,7 +569,7 @@ void addLiquid(MeshBuffers &buffers, const Area &area, int x, int y, int z, Bloc
     return c;
   };
   const glm::vec3 lo(x, y, z), hi = lo + glm::vec3(1.0f);
-  const glm::ivec2 tile = block_data.at(type).top;
+  const BlockTexture &tiles = block_data.at(type);
   const BoxLight lit = water ? BoxLight(area.skyLight(x, y, z), area.blockLight(x, y, z))
                              : BoxLight(15, 15); // ignored: lava lights itself
   auto blockAt = [&](int bx, int by, int bz) { return area.block(bx, by, bz); };
@@ -585,6 +582,7 @@ void addLiquid(MeshBuffers &buffers, const Area &area, int x, int y, int z, Bloc
                       buffers.transparentVertices, buffers.transparentIndices};
   MeshBuffers &out = water ? blended : buffers;
   auto face = [&](Face f, const std::array<glm::vec3, 4> &corners) {
+    const glm::ivec2 tile = f == Face::Top ? tiles.top : f == Face::Bottom ? tiles.bottom : tiles.side;
     addBoxFace(out, f, tile, corners, kCutoutNone, chunkWorldX, chunkWorldZ, lit);
   };
   if (!covered) face(Face::Top, slope(boxFace(Face::Top, lo, hi)));
@@ -700,6 +698,26 @@ void addCrop(MeshBuffers &buffers, int x, int y, int z, BlockType type,
            cutoutClass(type), chunkWorldX, chunkWorldZ, skyLight, blockLight);
     addBox(buffers, cell + glm::vec3(at, 0, 0), cell + glm::vec3(at, 1, 1), tiles,
            cutoutClass(type), chunkWorldX, chunkWorldZ, skyLight, blockLight);
+  }
+}
+
+// A glow crystal: the shards on four flat planes in a # across the cell, as a
+// plant is drawn, so there's no flat end to it. They point away from the rock
+// it grows on: upside down when it hangs.
+void addCrystal(MeshBuffers &buffers, const Area &area, int x, int y, int z, BlockType type,
+                int16_t chunkWorldX, int16_t chunkWorldZ, uint8_t skyLight, uint8_t blockLight) {
+  const glm::ivec2 shards = block_data.at(type).side;
+  const bool hangs = crystalHangs(area, type, x, y, z);
+  const BoxLight lit(skyLight, blockLight);
+  const glm::vec3 cell(x, y, z);
+  auto plane = [&](glm::vec3 lo, glm::vec3 hi, Face a, Face b) {
+    for (Face f : {a, b})
+      addBoxFace(buffers, f, shards, boxFace(f, cell + lo, cell + hi), cutoutClass(type),
+                 chunkWorldX, chunkWorldZ, lit, hangs);
+  };
+  for (float at : {4.0f / 16.0f, 12.0f / 16.0f}) {
+    plane({0, 0, at}, {1, 1, at}, Face::Front, Face::Back);
+    plane({at, 0, 0}, {at, 1, 1}, Face::Right, Face::Left);
   }
 }
 
@@ -919,7 +937,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           uint8_t blockLight = area.blockLight(x, y, z + 1);
 
           int width = 1;
-          while (mergesSides(type) && x + width < kChunkWidth && !mask[x + width][y] &&
+          while (x + width < kChunkWidth && !mask[x + width][y] &&
                  area.safeAt(x + width, y, z) == type &&
                  sideShows(type, x + width, y, z + 1) &&
                  area.skyLight(x + width, y, z + 1) == skyLight &&
@@ -929,7 +947,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           }
 
           int height = 1;
-          bool can_expand = mergesSides(type);
+          bool can_expand = true;
           while (y + height < kChunkHeight && can_expand) {
             for (int i = 0; i < width; ++i) {
               if (mask[x + i][y + height] ||
@@ -951,8 +969,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
 
           addQuad(buffers, x, y, z, width, height,
                   tex.side.x, tex.side.y, Face::Front, chunkWorldX, chunkWorldZ,
-                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight,
-                  crystalHangs(area, type, x, y, z));
+                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight);
         }
       }
     }
@@ -976,7 +993,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           uint8_t blockLight = area.blockLight(x, y, z - 1);
 
           int width = 1;
-          while (mergesSides(type) && x + width < kChunkWidth && !mask[x + width][y] &&
+          while (x + width < kChunkWidth && !mask[x + width][y] &&
                  area.safeAt(x + width, y, z) == type &&
                  sideShows(type, x + width, y, z - 1) &&
                  area.skyLight(x + width, y, z - 1) == skyLight &&
@@ -986,7 +1003,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           }
 
           int height = 1;
-          bool can_expand = mergesSides(type);
+          bool can_expand = true;
           while (y + height < kChunkHeight && can_expand) {
             for (int i = 0; i < width; ++i) {
               if (mask[x + i][y + height] ||
@@ -1008,8 +1025,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
 
           addQuad(buffers, x, y, z, width, height,
                   tex.side.x, tex.side.y, Face::Back, chunkWorldX, chunkWorldZ,
-                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight,
-                  crystalHangs(area, type, x, y, z));
+                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight);
         }
       }
     }
@@ -1157,7 +1173,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           uint8_t blockLight = area.blockLight(x + 1, y, z);
 
           int depth = 1;
-          while (mergesSides(type) && z + depth < kChunkDepth && !mask[y][z + depth] &&
+          while (z + depth < kChunkDepth && !mask[y][z + depth] &&
                  area.safeAt(x, y, z + depth) == type &&
                  sideShows(type, x + 1, y, z + depth) &&
                  area.skyLight(x + 1, y, z + depth) == skyLight &&
@@ -1167,7 +1183,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           }
 
           int height = 1;
-          bool can_expand = mergesSides(type);
+          bool can_expand = true;
           while (y + height < kChunkHeight && can_expand) {
             for (int i = 0; i < depth; ++i) {
               if (mask[y + height][z + i] ||
@@ -1189,8 +1205,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
 
           addQuad(buffers, x, y, z, depth, height,
                   tex.side.x, tex.side.y, Face::Right, chunkWorldX, chunkWorldZ,
-                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight,
-                  crystalHangs(area, type, x, y, z));
+                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight);
         }
       }
     }
@@ -1214,7 +1229,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           uint8_t blockLight = area.blockLight(x - 1, y, z);
 
           int depth = 1;
-          while (mergesSides(type) && z + depth < kChunkDepth && !mask[y][z + depth] &&
+          while (z + depth < kChunkDepth && !mask[y][z + depth] &&
                  area.safeAt(x, y, z + depth) == type &&
                  sideShows(type, x - 1, y, z + depth) &&
                  area.skyLight(x - 1, y, z + depth) == skyLight &&
@@ -1224,7 +1239,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
           }
 
           int height = 1;
-          bool can_expand = mergesSides(type);
+          bool can_expand = true;
           while (y + height < kChunkHeight && can_expand) {
             for (int i = 0; i < depth; ++i) {
               if (mask[y + height][z + i] ||
@@ -1246,8 +1261,7 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
 
           addQuad(buffers, x, y, z, depth, height,
                   tex.side.x, tex.side.y, Face::Left, chunkWorldX, chunkWorldZ,
-                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight,
-                  crystalHangs(area, type, x, y, z));
+                  isTransparent(type), cutoutClass(type), ao, skyLight, blockLight);
         }
       }
     }
@@ -1275,6 +1289,9 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
         else if (isCrop(type) || isPlant(type))
           addCrop(buffers, x, y, z, type, chunkWorldX, chunkWorldZ,
                   area.skyLight(x, y, z), area.blockLight(x, y, z));
+        else if (type == BlockType::GLOW_CRYSTAL)
+          addCrystal(buffers, area, x, y, z, type, chunkWorldX, chunkWorldZ,
+                     area.skyLight(x, y, z), area.blockLight(x, y, z));
         else if (isTorch(type))
           addTorch(buffers, x, y, z, type, chunkWorldX, chunkWorldZ,
                    area.skyLight(x, y, z), area.blockLight(x, y, z));

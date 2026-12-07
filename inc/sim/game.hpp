@@ -420,6 +420,13 @@ private:
   // What the cell becomes now, if anything: still water, a fall, a flow or
   // (a flow nothing feeds) air.
   std::optional<BlockType> waterChange(glm::ivec3 pos) const;
+  // The world as block/flow.hpp reads it: air above and below it.
+  auto flowAt() const {
+    return [this](glm::ivec3 p) {
+      if (p.y < 0 || p.y >= kChunkHeight) return BlockType::AIR;
+      return world_.getBlockAt(glm::vec3(p) + 0.5f);
+    };
+  }
   void wakeWaterAround(glm::ivec3 pos);
   void tickWater();
   std::vector<glm::ivec3> water_queue_;          // cells to look at, oldest first

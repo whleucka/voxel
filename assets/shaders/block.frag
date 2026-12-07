@@ -15,6 +15,8 @@ in float vBlockLight;
 flat in float vCutoutThreshold;
 // Lava (its tile, spotted in block.vert): lit by itself, its surface creeping.
 flat in int vLava;
+// The sides of falling water (its own tile, spotted in block.vert): they run down.
+flat in int vWaterFall;
 
 // Warm colour cast of block light sources (torches, glowstone, lava).
 const vec3 BLOCK_LIGHT_COLOR = vec3(1.0, 0.80, 0.52);
@@ -246,6 +248,8 @@ void main() {
         // The tile drifts slowly and wobbles with the waves, so its pattern
         // flows instead of sitting still.
         uvShift = uTime * vec2(0.035, 0.022) + slope * 0.6;
+        // Down the sides of a fall, fast, and no drift across: it pours.
+        if (vWaterFall == 1 && !surface) uvShift = vec2(0.0, -uTime * 1.4);
     }
 
     vec4 texColor = atlasSample(vBaseUV + uvShift);
