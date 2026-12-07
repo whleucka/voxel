@@ -18,15 +18,20 @@ struct BlockTexture {
   glm::ivec2 side;
 };
 
-inline bool isTransparent(BlockType type) {
-  return type == BlockType::WATER;
+// Water: a source (WATER, still: the sea, a lake) or flowing (see
+// Game::tickWater).
+inline bool isWater(BlockType type) {
+  return type == BlockType::WATER ||
+         (type >= BlockType::WATER_FALL && type <= BlockType::WATER_FLOW_4);
 }
+inline bool isFlowingWater(BlockType type) { return isWater(type) && type != BlockType::WATER; }
+
+inline bool isTransparent(BlockType type) { return isWater(type); }
 
 inline bool isFullyTransparent(BlockType type) {
   return type == BlockType::AIR;
 }
 
-inline bool isWater(BlockType type) { return type == BlockType::WATER; }
 // Lava: a source (LAVA) or flowing (see Game::tickLava).
 inline bool isLava(BlockType type) {
   return type >= BlockType::LAVA && type <= BlockType::LAVA_FLOW_3;
@@ -52,6 +57,29 @@ inline float lavaHeight(BlockType type) {
     case BlockType::LAVA_FLOW_2: return 8.0f / 16.0f;
     case BlockType::LAVA_FLOW_3: return 5.0f / 16.0f;
     default:                     return 14.0f / 16.0f;
+  }
+}
+
+// How far flowing water has come sideways from what feeds it, as for lava:
+// 0 for a source or water falling, 1..kWaterFlowReach along a flow.
+constexpr int kWaterFlowReach = 4;
+inline int waterDistance(BlockType type) {
+  return type >= BlockType::WATER_FLOW_1
+             ? static_cast<int>(type) - static_cast<int>(BlockType::WATER_FLOW_1) + 1
+             : 0;
+}
+inline BlockType waterFlow(int distance) {
+  return static_cast<BlockType>(static_cast<int>(BlockType::WATER_FLOW_1) + distance - 1);
+}
+// How high flowing water's surface stands in its cell, with no water over
+// it: lower the further it has come. A source fills its cell.
+inline float waterHeight(BlockType type) {
+  switch (type) {
+    case BlockType::WATER_FLOW_1: return 13.0f / 16.0f;
+    case BlockType::WATER_FLOW_2: return 10.0f / 16.0f;
+    case BlockType::WATER_FLOW_3: return 7.0f / 16.0f;
+    case BlockType::WATER_FLOW_4: return 4.0f / 16.0f;
+    default:                      return 1.0f;
   }
 }
 
@@ -157,7 +185,7 @@ inline CellBoxes fenceBoxes(BlockType fence, const BlockType (&around)[4]) {
 inline bool hasOwnShape(BlockType type) {
   return isDoor(type) || isBed(type) || isCrop(type) || isPlant(type) || isTorch(type) ||
          isCake(type) || type == BlockType::CACTUS || isHalfShape(type) || isFence(type) ||
-         isGate(type) || isLadder(type) || isLava(type);
+         isGate(type) || isLadder(type) || isLava(type) || isFlowingWater(type);
 }
 
 // Cutout blocks discard the faint texels of their tile instead of drawing them,
@@ -206,11 +234,14 @@ inline bool isCutout(BlockType type) {
 // Determine if a face should be rendered between current block and neighbor
 inline bool shouldRenderFace(BlockType current, BlockType neighbor) {
   if (neighbor == BlockType::AIR) return true;
+  // Water against water, still or flowing, is one body of it.
+  if (isWater(current) && isWater(neighbor)) return false;
   // A door is a thin panel, and a bed, a cake, a cactus, a slab, a stair and
   // lava (its surface stands below the top) don't fill their cell: whatever
   // is round them shows.
   if (isDoor(neighbor) || isBed(neighbor) || isCake(neighbor) || neighbor == BlockType::CACTUS ||
-      isHalfShape(neighbor) || isFence(neighbor) || isGate(neighbor) || isLava(neighbor))
+      isHalfShape(neighbor) || isFence(neighbor) || isGate(neighbor) || isLava(neighbor) ||
+      isFlowingWater(neighbor))
     return true;
   // Panes of glass side by side read as one window, so the face between them
   // is hidden.  Leaves keep their inner faces (below).
@@ -237,7 +268,9 @@ inline uint8_t skyLightOpacityOf(BlockType type) {
     case BlockType::AIR:
     case BlockType::GLASS:
     case BlockType::GLOW_CRYSTAL: return 0;
-    case BlockType::WATER:     return 2;
+    case BlockType::WATER: case BlockType::WATER_FALL: case BlockType::WATER_FLOW_1:
+    case BlockType::WATER_FLOW_2: case BlockType::WATER_FLOW_3:
+    case BlockType::WATER_FLOW_4: return 2;
     case BlockType::OAK_LEAF:
     case BlockType::PINE_LEAF:
     case BlockType::PALM_LEAF:
@@ -362,6 +395,11 @@ inline std::string_view blockName(BlockType type) {
     case BlockType::LAVA_FLOW_2:
     case BlockType::LAVA_FLOW_3:  return "Flowing Lava";
     case BlockType::OBSIDIAN:     return "Obsidian";
+    case BlockType::WATER_FALL:
+    case BlockType::WATER_FLOW_1:
+    case BlockType::WATER_FLOW_2:
+    case BlockType::WATER_FLOW_3:
+    case BlockType::WATER_FLOW_4: return "Flowing Water";
     case BlockType::COAL_ORE:     return "Coal Ore";
     case BlockType::GOLD_ORE:     return "Gold Ore";
     case BlockType::DIAMOND_ORE:  return "Diamond Ore";
@@ -583,6 +621,9 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
                       BlockType::LAVA_FLOW_2, BlockType::LAVA_FLOW_3})
     d[b] = {kLavaTile, kLavaTile, kLavaTile};
   d[BlockType::OBSIDIAN] = {kObsidianTile, kObsidianTile, kObsidianTile};
+  for (BlockType b : {BlockType::WATER_FALL, BlockType::WATER_FLOW_1, BlockType::WATER_FLOW_2,
+                      BlockType::WATER_FLOW_3, BlockType::WATER_FLOW_4})
+    d[b] = d.at(BlockType::WATER);
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

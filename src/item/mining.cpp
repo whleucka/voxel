@@ -11,6 +11,7 @@ Toughness toughness(BlockType b) {
     case AIR:
     case WATER:
     case LAVA: case LAVA_FALL: case LAVA_FLOW_1: case LAVA_FLOW_2: case LAVA_FLOW_3:
+    case WATER_FALL: case WATER_FLOW_1: case WATER_FLOW_2: case WATER_FLOW_3: case WATER_FLOW_4:
     case BEDROCK:
     case TREASURE_CHEST: // only a key opens it
       return {false};

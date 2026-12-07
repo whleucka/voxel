@@ -239,3 +239,103 @@ TEST_CASE("a bed is drawn low, with its pillow at the head end, and its neighbou
   CHECK(pillow_hi.y == doctest::Approx(head.y + kBedHeight));
   CHECK(stone_face_toward_bed);
 }
+
+namespace {
+
+// A channel one block wide (z = 5, walled at z 4 and 6) on a stone floor:
+// still water at x = 3, then flowing water a block further each, out to
+// x = 7, then open floor.
+void channel(World &world) {
+  world.loadChunkSync(0, 0);
+  fill(world, {0, kBase - 2, 0}, {15, kBase + 4, 15}, BlockType::AIR);
+  fill(world, {0, kBase - 1, 0}, {15, kBase - 1, 15}, BlockType::STONE);
+  fill(world, {2, kBase, 4}, {9, kBase, 4}, BlockType::STONE);
+  fill(world, {2, kBase, 6}, {9, kBase, 6}, BlockType::STONE);
+  fill(world, {2, kBase, 5}, {2, kBase, 5}, BlockType::STONE);
+  fill(world, {3, kBase, 5}, {3, kBase, 5}, BlockType::WATER);
+  for (int d = 1; d <= kWaterFlowReach; ++d)
+    fill(world, {3 + d, kBase, 5}, {3 + d, kBase, 5}, waterFlow(d));
+}
+
+struct Meshed {
+  ChunkMesh mesh;
+  explicit Meshed(World &world) {
+    TextureManager unused;
+    mesh.generateCPU(&world, *world.getChunk(0, 0), unused);
+  }
+  // The surface's height (in 1/kPosScale) at world corner (x, z), from the
+  // blended Top faces that meet there; -1 if none does.
+  int topAt(int x, int z) const {
+    const auto &v = mesh.transparentVertexData();
+    int best = -1;
+    for (const BlockVertex &p : v)
+      if ((p.faceId & 7) == Face::Top && p.posX == x * int(kPosScale) && p.posZ == z * int(kPosScale))
+        best = std::max(best, int(p.posY));
+    return best;
+  }
+};
+
+} // namespace
+
+TEST_CASE("flowing water is drawn in the blended pass, sloping down from still water") {
+  World world;
+  channel(world);
+  Meshed m(world);
+  // None of it in the opaque pass.
+  for (const BlockVertex &p : m.mesh.vertexData())
+    CHECK_FALSE((p.posX >= 4 * int(kPosScale) && p.posX <= 8 * int(kPosScale) &&
+                 p.posZ == 5 * int(kPosScale) && p.posY >= kBase * int(kPosScale) &&
+                 (p.faceId & 7) == Face::Top && p.posY > kBase * int(kPosScale)));
+  // Level with the still water where it leaves it, then down a block at a time.
+  const int full = (kBase + 1) * int(kPosScale);
+  CHECK(m.topAt(4, 5) == full);
+  CHECK(m.topAt(4, 6) == full);
+  int last = full;
+  for (int x = 5; x <= 8; ++x) {
+    CHECK(m.topAt(x, 5) < last);
+    CHECK(m.topAt(x, 5) == m.topAt(x, 6)); // level across the channel
+    last = m.topAt(x, 5);
+  }
+  CHECK(last > kBase * int(kPosScale)); // never flat on the floor
+}
+
+TEST_CASE("flowing water shows no face toward still water or more of it") {
+  World world;
+  channel(world);
+  // Between the still water and the first flow, and between flows: none.
+  CHECK(waterFacesAt(world, {3, kBase, 5}).count(Face::Right) == 0);
+  CHECK(waterFacesAt(world, {4, kBase, 5}).count(Face::Left) == 0);
+  CHECK(waterFacesAt(world, {5, kBase, 5}).count(Face::Right) == 0);
+  // Toward the open floor at its end, its rim.
+  CHECK(waterFacesAt(world, {7, kBase, 5}).count(Face::Right) == 1);
+  // And still water under a flow shows no top.
+  fill(world, {5, kBase - 1, 5}, {5, kBase - 1, 5}, BlockType::WATER);
+  // (A flow's sloped top sits within its cell, not on the one below's top.)
+  Meshed m(world);
+  for (const BlockVertex &p : m.mesh.transparentVertexData())
+    CHECK_FALSE((p.posY == kBase * int(kPosScale) && p.posX >= 5 * int(kPosScale) &&
+                 p.posX <= 6 * int(kPosScale) && p.posZ >= 5 * int(kPosScale) &&
+                 p.posZ <= 6 * int(kPosScale)));
+}
+
+TEST_CASE("the stone beside flowing water shows its face above the water") {
+  World world;
+  channel(world);
+  // The wall at z = 4 beside the flow at x = 6: its +Z face is drawn (merged
+  // along the wall, maybe, so any +Z face at z = 5 spanning x = 6).
+  Meshed m(world);
+  const auto &v = m.mesh.vertexData();
+  int walls = 0;
+  for (size_t i = 0; i + 3 < v.size(); i += 4) {
+    if ((v[i].faceId & 7) != Face::Front || v[i].posZ != 5 * int(kPosScale)) continue;
+    int lo = 1 << 30, hi = -(1 << 30), top = -(1 << 30);
+    for (size_t k = i; k < i + 4; ++k) {
+      lo = std::min(lo, int(v[k].posX));
+      hi = std::max(hi, int(v[k].posX));
+      top = std::max(top, int(v[k].posY));
+    }
+    if (lo <= 6 * int(kPosScale) && hi >= 7 * int(kPosScale) && top == (kBase + 1) * int(kPosScale))
+      ++walls;
+  }
+  CHECK(walls == 1);
+}

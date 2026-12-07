@@ -1600,7 +1600,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     // waters the soil.
     else if (held.id == ItemId::WATERING_CAN) {
       RaycastResult wet = engine->world().raycast(cam.position, cam.front, kPlayerReach, true);
-      if (wet.hit && wet.block_type != BlockType::WATER && held.wear >= kCanSplashes &&
+      if (wet.hit && !isWater(wet.block_type) && held.wear >= kCanSplashes &&
           rulesFor(engine->game_mode).timed_mining)
         engine->hud.notice("The watering can is empty. Fill it at some water!", glfwGetTime());
       else if (wet.hit)
