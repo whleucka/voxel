@@ -6,6 +6,7 @@
 #include "biome/caves.hpp"
 #include "biome/biome_manager.hpp"
 #include "block/block_data.hpp"
+#include "block/flow.hpp"
 #include "chunk/chunk.hpp"
 #include "core/constants.hpp"
 #include "core/seed.hpp"
@@ -13,6 +14,8 @@
 #include "test_util.hpp"
 #include <algorithm>
 #include <map>
+#include <memory>
+#include <tuple>
 #include <set>
 #include <thread>
 #include <vector>
@@ -984,5 +987,130 @@ TEST_CASE("version 8 caverns keep under a roof of rock near the sea") {
         for (int y = lowest - caves::kSafeRoof; y < lowest; ++y)
           CHECK_FALSE(caves::isCavern({wx, y, wz}));
       }
+  }
+}
+
+// ─── Falls (version 9) ─────────────────────────────────────────────────
+
+TEST_CASE("version 8 terrain is block-for-block what it was before falls") {
+  // Recorded before version 9.
+  SeededWorld world(12345, worldgen::kCaverns);
+  const std::pair<glm::ivec2, uint64_t> golden[] = {
+      {{0, 0}, 13072632716129402552ull},    {{5, -3}, 10713113599707749109ull},
+      {{-20, 14}, 6640864784006645329ull},  {{37, 2}, 13525065162308365529ull},
+      {{-8, -40}, 8036698485891750774ull},  {{90, 61}, 1273073798568804670ull},
+      {{-40, -40}, 3590074716169945681ull}, {{20, 20}, 11625399793331430796ull},
+  };
+  for (const auto &[pos, hash] : golden) {
+    CAPTURE(pos.x);
+    CAPTURE(pos.y);
+    CHECK(fnv1a(generate(pos.x, pos.y)) == hash);
+  }
+}
+
+namespace {
+
+// The chunks of a 16 x 16 square round the origin that have a fall in them,
+// for seed 12345 at version 9, each generated once.
+struct FallScan {
+  std::vector<std::unique_ptr<Chunk>> chunks; // with a fall
+  int water = 0, lava = 0;
+  FallScan() {
+    SeededWorld world(12345, worldgen::kFalls);
+    for (int cz = -8; cz < 8; ++cz)
+      for (int cx = -8; cx < 8; ++cx) {
+        auto c = std::make_unique<Chunk>(cx, cz);
+        c->init();
+        bool w = false, l = false;
+        for (int y = 0; y < kChunkHeight; ++y)
+          for (int z = 0; z < kChunkDepth; ++z)
+            for (int x = 0; x < kChunkWidth; ++x) {
+              w = w || isFlowingWater(c->at(x, y, z));
+              l = l || isFlowingLava(c->at(x, y, z));
+            }
+        water += w;
+        lava += l;
+        if (w || l) chunks.push_back(std::move(c));
+      }
+  }
+  static const FallScan &get() {
+    static FallScan scan;
+    return scan;
+  }
+};
+
+// A chunk's blocks as block/flow.hpp reads them: rock past its sides.
+auto flowAtOf(const Chunk &c) {
+  return [&c](glm::ivec3 p) {
+    if (p.y < 0 || p.y >= kChunkHeight) return BlockType::AIR;
+    if (p.x < 0 || p.x >= kChunkWidth || p.z < 0 || p.z >= kChunkDepth) return BlockType::STONE;
+    return c.at(p.x, p.y, p.z);
+  };
+}
+
+} // namespace
+
+TEST_CASE("version 9 pours waterfalls and lavafalls from cave walls") {
+  const FallScan &scan = FallScan::get();
+  CHECK(scan.water >= 6);
+  CHECK(scan.lava >= 2);
+  // Each one falls a long way: a column of falling water or lava.
+  for (const auto &c : scan.chunks) {
+    int tallest = 0;
+    for (int z = 0; z < kChunkDepth; ++z)
+      for (int x = 0; x < kChunkWidth; ++x) {
+        int run = 0;
+        for (int y = 0; y < kChunkHeight; ++y) {
+          const BlockType b = c->at(x, y, z);
+          run = b == BlockType::WATER_FALL || b == BlockType::LAVA_FALL ? run + 1 : 0;
+          tallest = std::max(tallest, run);
+        }
+      }
+    CHECK(tallest >= caves::kFallMinDrop - 1);
+  }
+}
+
+TEST_CASE("a fall is made settled: nothing round it would flow on in play") {
+  for (const auto &cp : FallScan::get().chunks) {
+    const Chunk &c = *cp;
+    auto at = flowAtOf(c);
+    std::set<std::tuple<int, int, int>> near;
+    for (int y = 0; y < kChunkHeight; ++y)
+      for (int z = 0; z < kChunkDepth; ++z)
+        for (int x = 0; x < kChunkWidth; ++x) {
+          const BlockType b = c.at(x, y, z);
+          if (!isFlowingWater(b) && !isFlowingLava(b)) continue;
+          // Kept off the chunk's border, and under the ground.
+          CHECK(x > 0);
+          CHECK(x < kChunkWidth - 1);
+          CHECK(z > 0);
+          CHECK(z < kChunkDepth - 1);
+          for (int dy = -1; dy <= 1; ++dy)
+            for (int dz = -1; dz <= 1; ++dz)
+              for (int dx = -1; dx <= 1; ++dx) near.insert({x + dx, y + dy, z + dz});
+        }
+    for (const auto &[x, y, z] : near) {
+      if (x < 0 || x >= kChunkWidth || z < 0 || z >= kChunkDepth) continue;
+      CAPTURE(x);
+      CAPTURE(y);
+      CAPTURE(z);
+      CHECK_FALSE(waterChangeAt(at, {x, y, z}));
+      CHECK_FALSE(lavaChangeAt(at, {x, y, z}));
+    }
+  }
+}
+
+TEST_CASE("in version 9 water never touches lava: where a fall met it, it hardened") {
+  for (const auto &cp : FallScan::get().chunks) {
+    const Chunk &c = *cp;
+    auto at = flowAtOf(c);
+    for (int y = 1; y < kChunkHeight - 1; ++y)
+      for (int z = 0; z < kChunkDepth; ++z)
+        for (int x = 0; x < kChunkWidth; ++x) {
+          if (!isLava(c.at(x, y, z))) continue;
+          for (glm::ivec3 d : {glm::ivec3(1, 0, 0), glm::ivec3(-1, 0, 0), glm::ivec3(0, 1, 0),
+                               glm::ivec3(0, -1, 0), glm::ivec3(0, 0, 1), glm::ivec3(0, 0, -1)})
+            CHECK_FALSE(isWater(at(glm::ivec3(x, y, z) + d)));
+        }
   }
 }

@@ -513,6 +513,9 @@ inline const glm::ivec2 kTntBottomTile = tileAfterCrops(29);
 // to draw it glowing and flowing.
 inline const glm::ivec2 kLavaTile = tileAfterCrops(30);
 inline const glm::ivec2 kObsidianTile = tileAfterCrops(31);
+// The sides of falling water: the water tile, streaked. block.vert spots it by
+// this tile (uWaterFallTile) to run it downward.
+inline const glm::ivec2 kWaterFallTile = tileAfterCrops(32);
 
 // Shown flat in a slot (the plant's own picture), not as a little cube.
 inline bool hasFlatIcon(BlockType type) { return isPlant(type) || isTorch(type) || isLadder(type); }
@@ -624,6 +627,7 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
   for (BlockType b : {BlockType::WATER_FALL, BlockType::WATER_FLOW_1, BlockType::WATER_FLOW_2,
                       BlockType::WATER_FLOW_3, BlockType::WATER_FLOW_4})
     d[b] = d.at(BlockType::WATER);
+  d[BlockType::WATER_FALL].side = kWaterFallTile;
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

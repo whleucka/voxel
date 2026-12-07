@@ -100,4 +100,17 @@ bool isCavern(glm::ivec3 world);
 // seed.
 bool inPillar(glm::ivec3 world);
 
+// Falls (worldgen v9): in each chunk where one fits, water, and deep down
+// lava, pours from a cave wall over a drop of at least kFallMinDrop into a
+// bowl dug in the floor where it lands, and runs on from there as it would
+// in play: the source is set in the wall, and the flow rules
+// (block/flow.hpp) run until it settles. Where water meets lava, the lava
+// hardens. A fall that would reach the chunk's border or the open air isn't
+// made. Its own random stream.
+constexpr int kFallMinDrop = 8;
+constexpr int kFallRoof = 6;             // rock kept over the source
+constexpr int kLavaFallTop = 60;         // lava pours only from below this y
+constexpr int kFallBowlRadius = 2;
+void placeFalls(Chunk &chunk, const Surfaces &surfaces);
+
 } // namespace caves

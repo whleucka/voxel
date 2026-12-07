@@ -34,6 +34,7 @@ void Chunk::init() {
   if (g_settings.worldgen >= worldgen::kChests) caves::placeTreasure(*this, surfaces);
   if (g_settings.worldgen >= worldgen::kPockets) caves::placeGemPockets(*this, surfaces);
   if (g_settings.worldgen >= worldgen::kPools) caves::placePools(*this, surfaces);
+  if (g_settings.worldgen >= worldgen::kFalls) caves::placeFalls(*this, surfaces);
   if (g_settings.worldgen >= worldgen::kPlants) plants::place(*this, biome_type, surfaces);
   computeSkyLight();
   computeBlockLight();

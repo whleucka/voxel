@@ -1,6 +1,7 @@
 #include "sim/game.hpp"
 #include "block/block_data.hpp"
 #include "block/door.hpp"
+#include "block/flow.hpp"
 #include "block/water_fill.hpp"
 #include "biome/biome_manager.hpp"
 #include "biome/plants.hpp"
@@ -1812,50 +1813,7 @@ const glm::ivec3 kWaterSides[] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
 
 std::optional<BlockType> Game::waterChange(glm::ivec3 pos) const {
   if (pos.y < 0 || pos.y >= kChunkHeight || !chunkLoaded(world_, pos)) return std::nullopt;
-  auto at = [&](glm::ivec3 p) {
-    if (p.y < 0 || p.y >= kChunkHeight) return BlockType::AIR;
-    return world_.getBlockAt(glm::vec3(p) + 0.5f);
-  };
-  const BlockType here = at(pos);
-  if (here != BlockType::AIR && !isFlowingWater(here)) return std::nullopt;
-  auto blockAt = [&](int x, int y, int z) { return at({x, y, z}); };
-  // Something to sit on: ground, or still water; not air, a plant or a flow.
-  auto sitsOn = [&](glm::ivec3 p) {
-    const BlockType under = at(p - kUp);
-    return under != BlockType::AIR && !isPlant(under) && !isFlowingWater(under);
-  };
-
-  // Still water beside it on two sides, with something under it: it's part of
-  // the pool, and still itself (a hole dug in the sea's top fills level). A
-  // slab or a stair in water holds still water in the half it leaves.
-  int still = 0;
-  int nearest = kWaterFlowReach + 1;
-  for (glm::ivec3 side : kWaterSides) {
-    const glm::ivec3 p = pos + side;
-    const BlockType b = at(p);
-    if (b == BlockType::WATER || halfShapeWet(blockAt, p.x, p.y, p.z)) {
-      ++still;
-      nearest = 1;
-    } else if (isWater(b) && sitsOn(p)) {
-      nearest = std::min(nearest, waterDistance(b) + 1);
-    }
-  }
-  if (still >= 2 && sitsOn(pos)) return BlockType::WATER;
-
-  // What feeds the cell: water above, else the nearest water beside it that
-  // sits on something, a block further from its source than that. Water at
-  // the edge of a drop falls instead, over air or over the water already
-  // falling from it.
-  std::optional<BlockType> fed;
-  if (isWater(at(pos + kUp)))
-    fed = BlockType::WATER_FALL;
-  else if (nearest <= kWaterFlowReach)
-    fed = waterFlow(nearest);
-  if (isFlowingWater(here)) {
-    if (!fed) return BlockType::AIR; // nothing feeds it: it dries up
-    return *fed == here ? std::nullopt : fed;
-  }
-  return fed;
+  return waterChangeAt(flowAt(), pos);
 }
 
 void Game::wakeWaterAround(glm::ivec3 pos) {
@@ -1941,43 +1899,7 @@ void Game::wakeLavaAround(glm::ivec3 pos) {
 
 std::optional<BlockType> Game::lavaChange(glm::ivec3 pos) const {
   if (!chunkLoaded(world_, pos)) return std::nullopt;
-  auto at = [&](glm::ivec3 p) {
-    if (p.y < 0 || p.y >= kChunkHeight) return BlockType::AIR;
-    return world_.getBlockAt(glm::vec3(p) + 0.5f);
-  };
-  const BlockType here = at(pos);
-  // Lava touching water hardens.
-  if (isLava(here)) {
-    bool wet = isWater(at(pos + kUp)) || isWater(at(pos - kUp));
-    for (glm::ivec3 side : kWaterSides) wet = wet || isWater(at(pos + side));
-    if (wet) return here == BlockType::LAVA ? BlockType::OBSIDIAN : BlockType::COBBLESTONE;
-  }
-  // Lava burns its way through plants on the ground, and nothing else.
-  const bool open = here == BlockType::AIR || isPlant(here);
-  if (here == BlockType::LAVA || !(open || isFlowingLava(here))) return std::nullopt;
-
-  // What feeds the cell: lava above, else the nearest lava beside it that
-  // sits on something: ground, or a pool's still lava. Lava at the edge of a
-  // drop falls instead, over air or over the lava already falling from it.
-  std::optional<BlockType> fed;
-  if (isLava(at(pos + kUp))) {
-    fed = BlockType::LAVA_FALL;
-  } else {
-    int nearest = kLavaReach + 1;
-    for (glm::ivec3 side : kWaterSides) {
-      const BlockType b = at(pos + side);
-      if (!isLava(b)) continue;
-      const BlockType under = at(pos + side - kUp);
-      if (under == BlockType::AIR || isPlant(under) || isFlowingLava(under)) continue;
-      nearest = std::min(nearest, lavaDistance(b) + 1);
-    }
-    if (nearest <= kLavaReach) fed = lavaFlow(nearest);
-  }
-  if (isFlowingLava(here)) {
-    if (!fed) return BlockType::AIR; // nothing feeds it: it dries up
-    return *fed == here ? std::nullopt : fed;
-  }
-  return fed;
+  return lavaChangeAt(flowAt(), pos);
 }
 
 void Game::tickLava() {

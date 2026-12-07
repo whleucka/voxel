@@ -890,6 +890,34 @@ def obsidian(rng):
     return img
 
 
+def water_fall(rng):
+    """Falling water: the water tile, streaked top to bottom. block.frag scrolls
+    it down the sides of falling water, so the streaks wrap round."""
+    atlas = Image.open(ATLAS).convert("RGBA")
+    img = atlas.crop((7 * TILE, 0, 8 * TILE, TILE))  # the water tile
+    px = pixels(img)
+    # Smear each column a little downward, so the ripples read as streaks.
+    for x in range(TILE):
+        col = [px[x, y] for y in range(TILE)]
+        for y in range(TILE):
+            a, b = col[y], col[(y - 1) % TILE]
+            px[x, y] = tuple((a[i] * 2 + b[i]) // 3 for i in range(3)) + (153,)
+    # Pale streaks, wrapping top to bottom, and a few bright flecks of foam.
+    for _ in range(14):
+        x = rng.randint(0, TILE - 1)
+        y0, n = rng.randint(0, TILE - 1), rng.randint(5, 14)
+        lift = rng.randint(18, 40)
+        for k in range(n):
+            r, g, b, _ = px[x, (y0 + k) % TILE]
+            fade = 1.0 - abs(k - n / 2) / (n / 2 + 1)
+            d = int(lift * fade)
+            px[x, (y0 + k) % TILE] = (clamp(r + d), clamp(g + d), clamp(b + d // 3), 153)
+    for _ in range(10):
+        x, y = rng.randint(0, TILE - 1), rng.randint(0, TILE - 1)
+        px[x, y] = (196, 214, 250, 170)
+    return img
+
+
 # (file name, drawing) in row-2 order, matching block_data.hpp.
 TILES = [
     ("oak_planks",    lambda r: planks((150, 116, 74), r)),
@@ -978,6 +1006,7 @@ TILES = [
     ("tnt_bottom",          tnt_bottom),
     ("lava",                lava),
     ("obsidian",            obsidian),
+    ("water_fall",          water_fall),
 ]
 
 

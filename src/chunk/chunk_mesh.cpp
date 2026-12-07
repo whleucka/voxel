@@ -572,7 +572,7 @@ void addLiquid(MeshBuffers &buffers, const Area &area, int x, int y, int z, Bloc
     return c;
   };
   const glm::vec3 lo(x, y, z), hi = lo + glm::vec3(1.0f);
-  const glm::ivec2 tile = block_data.at(type).top;
+  const BlockTexture &tiles = block_data.at(type);
   const BoxLight lit = water ? BoxLight(area.skyLight(x, y, z), area.blockLight(x, y, z))
                              : BoxLight(15, 15); // ignored: lava lights itself
   auto blockAt = [&](int bx, int by, int bz) { return area.block(bx, by, bz); };
@@ -585,6 +585,7 @@ void addLiquid(MeshBuffers &buffers, const Area &area, int x, int y, int z, Bloc
                       buffers.transparentVertices, buffers.transparentIndices};
   MeshBuffers &out = water ? blended : buffers;
   auto face = [&](Face f, const std::array<glm::vec3, 4> &corners) {
+    const glm::ivec2 tile = f == Face::Top ? tiles.top : f == Face::Bottom ? tiles.bottom : tiles.side;
     addBoxFace(out, f, tile, corners, kCutoutNone, chunkWorldX, chunkWorldZ, lit);
   };
   if (!covered) face(Face::Top, slope(boxFace(Face::Top, lo, hi)));

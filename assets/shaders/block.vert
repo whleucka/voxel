@@ -11,6 +11,7 @@ layout(location=5) in int aAO;            // Ambient occlusion level (0-3)
 uniform mat4 view, projection;
 uniform mat4 uLightSpaceMatrix;
 uniform ivec2 uLavaTile; // lava's atlas tile (kLavaTile): drawn glowing and flowing
+uniform ivec2 uWaterFallTile; // falling water's sides (kWaterFallTile): run downward
 
 // Atlas constants
 const float TILE_SIZE = 32.0;
@@ -39,6 +40,7 @@ out float vSkyLight;
 out float vBlockLight;
 flat out float vCutoutThreshold;
 flat out int vLava;
+flat out int vWaterFall;
 
 // Alpha below which a cutout tile's texel becomes a hole, indexed by the 2-bit
 // cutout class in ao bits[7:6].  Order must match CutoutClass in block_data.hpp.
@@ -87,4 +89,5 @@ void main() {
     vAO = AO_CURVE[clamp(aoLevel, 0, 3)];
     vSkyLight = float(skyLevel) / 15.0;
     vLava = aTileXY == uLavaTile ? 1 : 0;
+    vWaterFall = aTileXY == uWaterFallTile ? 1 : 0;
 }

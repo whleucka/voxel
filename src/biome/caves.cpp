@@ -1,6 +1,7 @@
 #include "biome/caves.hpp"
 #include "biome/biome.hpp"
 #include "block/block_data.hpp"
+#include "block/flow.hpp"
 #include "chunk/chunk.hpp"
 #include "core/constants.hpp"
 #include "core/settings.hpp"
@@ -754,6 +755,171 @@ void placePools(Chunk &chunk, const Surfaces &surface) {
       if (++dug == kBowlsPerChunk) return;
     }
   }
+}
+
+namespace {
+
+constexpr int kFallMaxCells = 400; // more than a fall's worth: it's gone astray
+
+// Rock a fall's source may sit in, or its bowl be dug from: plain rock, not
+// a crystal, a chest or a gem.
+bool fallRock(BlockType b) {
+  return b != BlockType::AIR && !isLiquid(b) && !isPlant(b) && b != BlockType::GLOW_CRYSTAL &&
+         b != BlockType::TREASURE_CHEST && b != BlockType::DIAMOND_ORE &&
+         b != BlockType::EMERALD_ORE && b != BlockType::RUBY_ORE;
+}
+
+bool inChunk(glm::ivec3 p) {
+  return p.x >= 0 && p.x < kChunkWidth && p.z >= 0 && p.z < kChunkDepth && p.y >= 0 &&
+         p.y < kChunkHeight;
+}
+
+// Pours `liquid` (WATER or LAVA) from a source in `wall` out into `out`, the
+// cave air beside it, and lets it settle, by both liquids' rules: where water
+// meets lava (a waterfall onto the lava sea), the lava hardens. Leaves the
+// chunk as it was and returns false if the fall goes where it mustn't.
+bool pourFall(Chunk &chunk, const Surfaces &surfaces, glm::ivec3 wall, glm::ivec3 out,
+              BlockType liquid) {
+  auto ground = [&](glm::ivec3 p) { return surfaces[p.x + kChunkWidth * p.z]; };
+  // What's beyond the chunk stands in as rock: a change on the border fails
+  // the fall, so nothing that settles inside leans on it.
+  auto at = [&](glm::ivec3 p) {
+    if (p.y < 0 || p.y >= kChunkHeight) return BlockType::AIR;
+    if (!inChunk(p)) return BlockType::STONE;
+    return chunk.at(p.x, p.y, p.z);
+  };
+  std::vector<std::pair<glm::ivec3, BlockType>> was; // to undo it
+  auto set = [&](glm::ivec3 p, BlockType b) {
+    was.push_back({p, chunk.at(p.x, p.y, p.z)});
+    chunk.at(p.x, p.y, p.z) = b;
+  };
+  auto undo = [&] {
+    for (auto it = was.rbegin(); it != was.rend(); ++it)
+      chunk.at(it->first.x, it->first.y, it->first.z) = it->second;
+    return false;
+  };
+
+  set(wall, liquid);
+  // The bowl: where it lands, the floor's top rock in a round dish, if the
+  // floor there is level enough to hold it, a block deeper in the middle.
+  glm::ivec3 floor = out - kFlowUp;
+  while (floor.y > 0 && at(floor) == BlockType::AIR) floor -= kFlowUp;
+  if (fallRock(at(floor))) {
+    std::vector<glm::ivec3> bowl;
+    const int r = kFallBowlRadius;
+    for (int dz = -r; dz <= r; ++dz)
+      for (int dx = -r; dx <= r; ++dx) {
+        const glm::ivec3 c = floor + glm::ivec3(dx, 0, dz);
+        if (dx * dx + dz * dz <= r * r + 1 && inChunk(c) && fallRock(at(c)) &&
+            at(c + kFlowUp) == BlockType::AIR)
+          bowl.push_back(c);
+      }
+    if (fallRock(at(floor - kFlowUp))) bowl.push_back(floor - kFlowUp);
+    auto inBowl = [&](glm::ivec3 p) { return std::find(bowl.begin(), bowl.end(), p) != bowl.end(); };
+    bool holds = true;
+    for (glm::ivec3 c : bowl) {
+      for (glm::ivec3 s : kFlowSides)
+        if (!inBowl(c + s) && !fallRock(at(c + s))) holds = false;
+      if (!inBowl(c - kFlowUp) && !fallRock(at(c - kFlowUp))) holds = false;
+    }
+    if (holds)
+      for (glm::ivec3 c : bowl) set(c, liquid);
+  }
+
+  // Settle it, as Game::tickWater and Game::tickLava would.
+  const size_t volume = size_t(kChunkWidth) * kChunkDepth * kChunkHeight;
+  std::vector<uint8_t> queued(volume, 0);
+  auto index = [](glm::ivec3 p) {
+    return size_t(p.x) + kChunkWidth * (size_t(p.z) + kChunkDepth * size_t(p.y));
+  };
+  std::vector<glm::ivec3> queue;
+  size_t next = 0;
+  auto wake = [&](glm::ivec3 p) {
+    auto one = [&](glm::ivec3 q) {
+      if (!inChunk(q) || queued[index(q)]) return;
+      queued[index(q)] = 1;
+      queue.push_back(q);
+    };
+    one(p);
+    one(p + kFlowUp);
+    one(p - kFlowUp);
+    for (glm::ivec3 s : kFlowSides) {
+      one(p + s);
+      one(p + kFlowUp + s);
+    }
+  };
+  for (const auto &[p, b] : std::vector(was)) wake(p);
+  int changes = 0;
+  while (next < queue.size()) {
+    const glm::ivec3 p = queue[next++];
+    queued[index(p)] = 0;
+    // Both liquids' rules, so where the fall meets the other it hardens.
+    std::optional<BlockType> to = lavaChangeAt(at, p);
+    if (!to && !isLava(at(p))) to = waterChangeAt(at, p);
+    if (!to) continue;
+    const bool border = p.x == 0 || p.x == kChunkWidth - 1 || p.z == 0 || p.z == kChunkDepth - 1;
+    if (border || p.y >= ground(p) - 1 || ++changes > kFallMaxCells) return undo();
+    set(p, *to);
+    wake(p);
+  }
+  return true;
+}
+
+} // namespace
+
+void placeFalls(Chunk &chunk, const Surfaces &surfaces) {
+  uint64_t h = worldgen::mix(g_settings.world_seed ^ 0x9003u);
+  h = worldgen::mix(h ^ static_cast<uint32_t>(chunk.getPos().x));
+  h = worldgen::mix(h ^ static_cast<uint32_t>(chunk.getPos().y));
+  std::mt19937 rng(static_cast<uint32_t>(h ^ (h >> 32)));
+
+  // Spots: rock in a wall, deep under the ground, with cave air beside it
+  // over a drop. Kept well in from the chunk's border, which a fall mustn't
+  // reach.
+  struct Spot {
+    glm::ivec3 wall, out;
+  };
+  std::vector<Spot> spots;
+  const glm::ivec3 origin(chunk.getPos().x * kChunkWidth, 0, chunk.getPos().y * kChunkDepth);
+  auto air = [&](glm::ivec3 p) { return chunk.at(p.x, p.y, p.z) == BlockType::AIR; };
+  for (int z = 2; z < kChunkDepth - 2; ++z)
+    for (int x = 2; x < kChunkWidth - 2; ++x) {
+      const int top = std::min(surfaces[x + kChunkWidth * z] - kFallRoof, kChunkHeight - 2);
+      for (int y = kFloor + kFallMinDrop; y < top; ++y) {
+        const glm::ivec3 wall{x, y, z};
+        // In a wall, not the roof: rock over it and under it.
+        if (!fallRock(chunk.at(x, y, z)) || !fallRock(chunk.at(x, y + 1, z)) ||
+            !fallRock(chunk.at(x, y - 1, z)))
+          continue;
+        for (glm::ivec3 s : kFlowSides) {
+          const glm::ivec3 out = wall + s;
+          // Room round where it lands for the flow to run out on the floor.
+          constexpr int kRoom = kWaterFlowReach + 1;
+          if (out.x < kRoom || out.x >= kChunkWidth - kRoom || out.z < kRoom ||
+              out.z >= kChunkDepth - kRoom)
+            continue;
+          bool drop = true;
+          for (int k = 0; drop && k <= kFallMinDrop; ++k) drop = air(out - k * kFlowUp);
+          // Not out of a pillar standing in a cavern: from its wall.
+          if (drop && !inPillar(origin + wall)) spots.push_back({wall, out});
+        }
+      }
+    }
+  if (spots.empty()) return;
+
+  constexpr int kTries = 16;
+  auto pour = [&](BlockType liquid, int highest) {
+    for (int t = 0; t < kTries; ++t) {
+      const Spot &s = spots[rng() % spots.size()];
+      if (s.wall.y > highest || chunk.at(s.wall.x, s.wall.y, s.wall.z) == liquid) continue;
+      if (!fallRock(chunk.at(s.wall.x, s.wall.y, s.wall.z)) ||
+          chunk.at(s.out.x, s.out.y, s.out.z) != BlockType::AIR)
+        continue; // the other fall took it
+      if (pourFall(chunk, surfaces, s.wall, s.out, liquid)) return;
+    }
+  };
+  pour(BlockType::WATER, kChunkHeight);
+  pour(BlockType::LAVA, kLavaFallTop);
 }
 
 } // namespace caves
