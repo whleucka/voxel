@@ -16,6 +16,7 @@ namespace lakes {
 namespace {
 
 constexpr float kShoreFrequency = 0.09f; // how often the shore wobbles in and out
+constexpr uint8_t kNoRise = 255;
 
 // One square's lake: a grid of columns round it, each with its water's depth
 // (0 outside the lake) and whether it's shore or beach.
@@ -25,6 +26,7 @@ struct Lake {
   int level = 0;  // the water fills up to (not including) this y
   struct Cell {
     uint8_t depth = 0;
+    uint8_t rise = kNoRise; // the bank: the ground at most this far above the water
     bool near = false;
     bool sand = false;
   };
@@ -56,11 +58,11 @@ std::unique_ptr<Lake> tryLake(int cx, int cz, std::mt19937 &rng) {
   if (middle <= kSeaLevel + 2 || middle >= kChunkHeight - kMaxBank - 8) return nullptr;
 
   auto lake = std::make_unique<Lake>();
-  const int half = static_cast<int>(std::ceil(radius * (1.0f + kWobble))) + kNear + 1;
+  const int half = static_cast<int>(std::ceil(radius * (1.0f + kWobble))) + kBankReach + 2;
   lake->size = 2 * half + 1;
   lake->lo = centre - glm::ivec2(half);
   const int n = lake->size;
-  static_assert(kMargin > kMaxRadius * (1.0f + kWobble) + kNear + 1, "a lake fits its square");
+  static_assert(kMargin > kMaxRadius * (1.0f + kWobble) + kBankReach + 2, "a lake fits its square");
 
   // How far out each column is, as a share of the shore's distance there:
   // under 1 is in the lake.
@@ -77,16 +79,27 @@ std::unique_ptr<Lake> tryLake(int cx, int cz, std::mt19937 &rng) {
   auto inside = [&](int i, int j) {
     return i >= 0 && j >= 0 && i < n && j < n && out[i + n * j] < 1.0f;
   };
+  // How far each column is from the water (0 in it), up to kBankReach + 2.
+  constexpr int kFar = kBankReach + 2;
+  std::vector<float> away(n * n, float(kFar));
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i) {
+      float &d = away[i + n * j];
+      if (inside(i, j)) {
+        d = 0.0f;
+        continue;
+      }
+      for (int dj = -kFar; dj <= kFar; ++dj)
+        for (int di = -kFar; di <= kFar; ++di)
+          if (inside(i + di, j + dj)) d = std::min(d, std::sqrt(float(di * di + dj * dj)));
+    }
   auto touches = [&](int i, int j, int reach) {
-    for (int dj = -reach; dj <= reach; ++dj)
-      for (int di = -reach; di <= reach; ++di)
-        if (inside(i + di, j + dj)) return true;
-    return false;
+    return away[i + n * j] < reach + 0.5f;
   };
 
   // The water stands level with the lowest ground round its shore (the
   // columns touching it, corners too), so that holds it in everywhere.
-  int low = kChunkHeight, high = 0, cells = 0, top = 0;
+  int low = kChunkHeight, cells = 0, top = 0;
   for (int j = 0; j < n; ++j)
     for (int i = 0; i < n; ++i) {
       if (inside(i, j)) {
@@ -94,13 +107,22 @@ std::unique_ptr<Lake> tryLake(int cx, int cz, std::mt19937 &rng) {
         top = std::max(top, ground[i + n * j]);
       } else if (touches(i, j, 1)) {
         low = std::min(low, ground[i + n * j]);
-        high = std::max(high, ground[i + n * j]);
       }
     }
   const int level = low;
-  if (cells < kMinCells || level <= kSeaLevel + 2 || level >= kChunkHeight - kMaxBank - 8 ||
-      high - level > kMaxBank || top - level > kMaxBank)
+  if (cells < kMinCells || level <= kSeaLevel + 2 || level >= kChunkHeight - kBankReach - 8 ||
+      top - level > kMaxBank)
     return nullptr;
+  // The bank slopes down to the water, a block for each block nearer it, out
+  // to kBankReach: the land just past that mustn't stand much higher, or the
+  // slope would end in a cliff.
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i) {
+      const float d = away[i + n * j];
+      if (d > kBankReach && d <= kBankReach + 1.5f &&
+          ground[i + n * j] > level + kBankReach + kMaxStep)
+        return nullptr;
+    }
   lake->level = level;
 
   lake->cells.resize(n * n);
@@ -112,10 +134,12 @@ std::unique_ptr<Lake> tryLake(int cx, int cz, std::mt19937 &rng) {
         const float s = out[i + n * j];
         c.depth = static_cast<uint8_t>(1 + std::lround((deepest - 1) * (1.0f - s * s)));
         c.near = c.sand = true;
-      } else if (touches(i, j, kNear)) {
-        c.near = true;
-        // A beach where the shore is just above the water.
-        c.sand = touches(i, j, 1) && g <= level + 1;
+      } else {
+        const float d = away[i + n * j];
+        if (d <= kBankReach) c.rise = static_cast<uint8_t>(d);
+        c.near = touches(i, j, kNear);
+        // A beach where the shore is just above the water, below the snow.
+        c.sand = touches(i, j, 1) && g <= level + 1 && level + 1 < kSnowLevel;
       }
     }
   return lake;
@@ -163,6 +187,8 @@ Column at(int wx, int wz, int h) {
   if (c->depth > 0) {
     col.ground = std::min(h, lake->level - c->depth);
     col.water = lake->level;
+  } else if (c->rise != kNoRise) {
+    col.ground = std::min(h, lake->level + c->rise);
   }
   return col;
 }
