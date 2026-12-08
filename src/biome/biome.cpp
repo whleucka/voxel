@@ -1,4 +1,5 @@
 #include "biome/biome.hpp"
+#include "biome/lakes.hpp"
 #include "block/block_type.hpp"
 #include "core/constants.hpp"
 #include "core/settings.hpp"
@@ -16,6 +17,13 @@ void Biome::generateTerrain(Chunk &chunk) {
       int h = getHeight({world_x, world_z});
       if (h >= kChunkHeight) {
         h = kChunkHeight - 1;
+      }
+      // From version 10 a lake lowers the ground into a bowl, sand-bedded.
+      bool sand = false;
+      if (g_settings.worldgen >= worldgen::kLakes) {
+        const lakes::Column lake = lakes::at(world_x, world_z, h);
+        h = lake.ground;
+        sand = lake.sand;
       }
       for (int y = 0; y < kChunkHeight; ++y) {
         if (y < h) {
@@ -35,6 +43,7 @@ void Biome::generateTerrain(Chunk &chunk) {
                 top = BlockType::SANDSTONE;
               }
             }
+            if (sand) top = BlockType::SAND;
             chunk.at(x, y, z) = top;
           } else {
             chunk.at(x, y, z) = generateInternalBlock(x, y, z);
@@ -59,6 +68,12 @@ void Biome::fillWater(Chunk &chunk) {
         if (chunk.at(x, y, z) == BlockType::AIR) {
           chunk.at(x, y, z) = BlockType::WATER;
         }
+      }
+      if (g_settings.worldgen >= worldgen::kLakes) {
+        const lakes::Column lake =
+            lakes::at(world_x, world_z, std::min(h, kChunkHeight - 1));
+        for (int y = lake.ground; y < lake.water; ++y)
+          if (chunk.at(x, y, z) == BlockType::AIR) chunk.at(x, y, z) = BlockType::WATER;
       }
     }
   }

@@ -8,7 +8,7 @@
 
 ## Features
 
-- **A world to explore:** endless terrain streamed in chunks across plains, mountains, deserts, oceans, tropical islands and cherry groves. It has trees, a day/night cycle, clouds and shadows.
+- **A world to explore:** endless terrain streamed in chunks across plains, mountains, deserts, oceans, tropical islands and cherry groves. It has lakes on the flatter land, trees, a day/night cycle, clouds and shadows.
 - **Caves:** new worlds have winding tunnels with glow crystals, shallow pools and gems in the walls, great caverns held up by stone pillars, waterfalls and lavafalls, and a lava sea at the very bottom ([more below](#caves)).
 - **Wild plants:** every biome grows its own flowers, ferns, mushrooms, cactus, berry bushes or coral. Flowers make the dyes, and there are torches, stew, cookies and a cake to share ([more below](#wild-plants)).
 - **Survival:** break blocks to collect them and place them to build. Watch your health, stamina and breath, and dig for coal, iron, copper, gold, emerald, ruby and diamond.

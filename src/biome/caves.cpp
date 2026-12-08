@@ -1,5 +1,6 @@
 #include "biome/caves.hpp"
 #include "biome/biome.hpp"
+#include "biome/lakes.hpp"
 #include "block/block_data.hpp"
 #include "block/flow.hpp"
 #include "chunk/chunk.hpp"
@@ -95,7 +96,8 @@ Fields blend(const std::array<Fields, 8> &c, float fx, float fy, float fz) {
 int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
 int surfaceAt(int wx, int wz) {
-  return std::min(Biome::getHeight({wx, wz}), kChunkHeight - 1);
+  const int h = std::min(Biome::getHeight({wx, wz}), kChunkHeight - 1);
+  return g_settings.worldgen >= worldgen::kLakes ? lakes::at(wx, wz, h).ground : h;
 }
 
 int floorDivPillar(int a) { return a >= 0 ? a / kPillarCell : -((-a + kPillarCell - 1) / kPillarCell); }
@@ -173,6 +175,9 @@ Column columnAt(int wx, int wz, int (*height)(int, int, const void *), const voi
     for (int dz = -1; dz <= 1; ++dz)
       if (dx || dz) lowest = std::min(lowest, height(wx + dx, wz + dz, ctx));
   c.ceiling = lowest > kSeaLevel + kOpenAbove ? c.surface : lowest - kSafeRoof;
+  // Nor under a lake or its shore (from version 10).
+  if (g_settings.worldgen >= worldgen::kLakes && lakes::at(wx, wz, c.surface).near)
+    c.ceiling = std::min(c.ceiling, lowest - kSafeRoof);
 
   float mask = glm::perlin((glm::vec2(wx, wz) + g_settings.noise_offset) * kRegionFrequency +
                            kRegionOffset);

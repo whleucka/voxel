@@ -4,6 +4,7 @@
 #include "doctest/doctest.h"
 #include "biome/biome.hpp"
 #include "biome/caves.hpp"
+#include "biome/lakes.hpp"
 #include "biome/biome_manager.hpp"
 #include "block/block_data.hpp"
 #include "block/flow.hpp"
@@ -12,6 +13,7 @@
 #include "core/seed.hpp"
 #include "core/settings.hpp"
 #include "test_util.hpp"
+#include "world/world.hpp"
 #include <algorithm>
 #include <map>
 #include <memory>
@@ -1113,4 +1115,107 @@ TEST_CASE("in version 9 water never touches lava: where a fall met it, it harden
             CHECK_FALSE(isWater(at(glm::ivec3(x, y, z) + d)));
         }
   }
+}
+
+// ─── Lakes (version 10) ────────────────────────────────────────────────
+
+TEST_CASE("version 9 terrain is block-for-block what it was before lakes") {
+  // Recorded before version 10.
+  SeededWorld world(12345, worldgen::kFalls);
+  const std::pair<glm::ivec2, uint64_t> golden[] = {
+      {{0, 0}, 13072632716129402552ull},    {{5, -3}, 10713113599707749109ull},
+      {{-20, 14}, 1680193859002207445ull},  {{37, 2}, 13525065162308365529ull},
+      {{-8, -40}, 8036698485891750774ull},  {{90, 61}, 1273073798568804670ull},
+      {{-40, -40}, 3590074716169945681ull}, {{20, 20}, 1165675625738615539ull},
+  };
+  for (const auto &[pos, hash] : golden) {
+    CAPTURE(pos.x);
+    CAPTURE(pos.y);
+    CHECK(fnv1a(generate(pos.x, pos.y)) == hash);
+  }
+}
+
+
+namespace {
+
+// The lakes of seed 12345 at version 10 in a 1024-block square round the
+// origin: each one's water columns, by its square.
+struct LakeScan {
+  std::map<std::pair<int, int>, std::vector<glm::ivec2>> lakes;
+  std::map<std::pair<int, int>, int> levels;
+  LakeScan() {
+    SeededWorld world(12345, worldgen::kLakes);
+    for (int wz = -512; wz < 512; ++wz)
+      for (int wx = -512; wx < 512; ++wx) {
+        const int h = std::min(Biome::getHeight({wx, wz}), kChunkHeight - 1);
+        const lakes::Column c = lakes::at(wx, wz, h);
+        if (!c.water) continue;
+        const std::pair<int, int> sq{wx >= 0 ? wx / lakes::kCell : -1 - (-wx - 1) / lakes::kCell,
+                                     wz >= 0 ? wz / lakes::kCell : -1 - (-wz - 1) / lakes::kCell};
+        lakes[sq].push_back({wx, wz});
+        auto [it, fresh] = levels.emplace(sq, c.water);
+        if (!fresh) CHECK(it->second == c.water); // one level for a whole lake
+      }
+  }
+  static const LakeScan &get() {
+    static LakeScan scan;
+    return scan;
+  }
+};
+
+} // namespace
+
+TEST_CASE("version 10 lays lakes on the land, above the sea") {
+  const LakeScan &scan = LakeScan::get();
+  CHECK(scan.lakes.size() >= 8); // of 64 squares
+  for (const auto &[sq, level] : scan.levels) CHECK(level > kSeaLevel + 2);
+  for (const auto &[sq, cells] : scan.lakes) CHECK(cells.size() >= size_t(lakes::kMinCells));
+}
+
+TEST_CASE("before version 10 there are no lakes") {
+  SeededWorld world(12345, worldgen::kFalls);
+  const auto &[sq, cells] = *LakeScan::get().lakes.begin();
+  const glm::ivec2 c = cells[cells.size() / 2];
+  auto chunk = generate(c.x >= 0 ? c.x / kChunkWidth : -1 - (-c.x - 1) / kChunkWidth,
+                        c.y >= 0 ? c.y / kChunkDepth : -1 - (-c.y - 1) / kChunkDepth);
+  const int lx = ((c.x % kChunkWidth) + kChunkWidth) % kChunkWidth;
+  const int lz = ((c.y % kChunkDepth) + kChunkDepth) % kChunkDepth;
+  for (int y = kSeaLevel + 1; y < kChunkHeight; ++y)
+    CHECK(chunk[lx + kChunkWidth * (lz + kChunkDepth * y)] != BlockType::WATER);
+}
+
+TEST_CASE("a lake is made settled, sand-bedded and held in by its banks") {
+  SeededWorld seeded(12345, worldgen::kLakes);
+  const LakeScan &scan = LakeScan::get();
+  int checked = 0;
+  for (const auto &[sq, cells] : scan.lakes) {
+    if (checked++ == 3) break;
+    const int level = scan.levels.at(sq);
+    World world;
+    std::set<std::pair<int, int>> chunks;
+    auto chunkOf = [](int w) { return w >= 0 ? w / kChunkWidth : -1 - (-w - 1) / kChunkWidth; };
+    for (glm::ivec2 c : cells)
+      for (int d = -1; d <= 1; ++d) {
+        chunks.insert({chunkOf(c.x + d), chunkOf(c.y)});
+        chunks.insert({chunkOf(c.x), chunkOf(c.y + d)});
+      }
+    for (auto [cx, cz] : chunks) world.loadChunkSync(cx, cz);
+    auto at = [&](glm::ivec3 p) { return world.getBlockAt(glm::vec3(p)); };
+    for (glm::ivec2 c : cells) {
+      CAPTURE(c.x);
+      CAPTURE(c.y);
+      CHECK(at({c.x, level - 1, c.y}) == BlockType::WATER); // full to the top
+      CHECK_FALSE(isWater(at({c.x, level, c.y}))); // (a tree may lean over it)
+      int bed = level - 1;
+      while (at({c.x, bed, c.y}) == BlockType::WATER) --bed;
+      CHECK(at({c.x, bed, c.y}) == BlockType::SAND);
+      CHECK(level - 1 - bed <= lakes::kMaxDepth + lakes::kMaxBank);
+      // Nothing in or round it would flow in play: no air beside or under it.
+      for (int y = bed; y <= level; ++y) {
+        CHECK_FALSE(waterChangeAt(at, {c.x, y, c.y}));
+        for (glm::ivec3 s : kFlowSides) CHECK_FALSE(waterChangeAt(at, glm::ivec3(c.x, y, c.y) + s));
+      }
+    }
+  }
+  CHECK(checked > 0);
 }
