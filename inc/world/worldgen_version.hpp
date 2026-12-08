@@ -17,6 +17,7 @@ constexpr uint8_t kPools = 6;    // cave pools fill hollows; v5 otherwise
 constexpr uint8_t kPlants = 7;   // wild plants, cactus, coral, shells; v6 otherwise
 constexpr uint8_t kCaverns = 8;  // great caverns with pillars, a lava sea at the bottom
 constexpr uint8_t kFalls = 9;    // waterfalls and lavafalls pour from cave walls
-constexpr uint8_t kLatest = kFalls;
+constexpr uint8_t kLakes = 10;   // lakes lie in bowls on flat land
+constexpr uint8_t kLatest = kLakes;
 
 } // namespace worldgen
