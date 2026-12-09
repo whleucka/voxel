@@ -33,6 +33,22 @@ EffectPaths effectPaths(const std::string &dir) {
       case Effect::ChestClose: std::snprintf(name, sizeof name, "impact/impactWood_light_%03d.ogg", v); break;
       case Effect::Boom: std::snprintf(name, sizeof name, "tnt/boom_%03d.ogg", v); break;
       case Effect::Fuse: std::snprintf(name, sizeof name, "tnt/fuse_%03d.ogg", v); break;
+      case Effect::Punch: std::snprintf(name, sizeof name, "impact/impactPunch_medium_%03d.ogg", v); break;
+      case Effect::Slash: std::snprintf(name, sizeof name, v ? "rpg/knifeSlice2.ogg" : "rpg/knifeSlice.ogg"); break;
+      case Effect::KnockOut: std::snprintf(name, sizeof name, "impact/impactPunch_heavy_%03d.ogg", v); break;
+      case Effect::Pickup: std::snprintf(name, sizeof name, "impact/impactGeneric_light_%03d.ogg", v); break;
+      case Effect::PickupShiny: std::snprintf(name, sizeof name, v ? "rpg/handleCoins2.ogg" : "rpg/handleCoins.ogg"); break;
+      case Effect::Drop: std::snprintf(name, sizeof name, "rpg/dropLeather.ogg"); break;
+      case Effect::Eat: std::snprintf(name, sizeof name, "rpg/chop.ogg"); break;
+      case Effect::Craft: std::snprintf(name, sizeof name, "impact/impactPlank_medium_%03d.ogg", v); break;
+      case Effect::FurnaceOpen: std::snprintf(name, sizeof name, "rpg/metalLatch.ogg"); break;
+      case Effect::FurnaceClose: std::snprintf(name, sizeof name, "rpg/metalClick.ogg"); break;
+      case Effect::ToolSnap: std::snprintf(name, sizeof name, "impact/impactPlate_heavy_%03d.ogg", v); break;
+      case Effect::BagOpen: std::snprintf(name, sizeof name, "rpg/handleSmallLeather.ogg"); break;
+      case Effect::BagClose: std::snprintf(name, sizeof name, "rpg/handleSmallLeather2.ogg"); break;
+      case Effect::BookOpen: std::snprintf(name, sizeof name, "rpg/bookOpen.ogg"); break;
+      case Effect::BookClose: std::snprintf(name, sizeof name, "rpg/bookClose.ogg"); break;
+      case Effect::PageTurn: std::snprintf(name, sizeof name, "rpg/bookFlip%d.ogg", v + 1); break;
       case Effect::StepGrass:
       case Effect::StepDirt: std::snprintf(name, sizeof name, "impact/footstep_grass_%03d.ogg", v); break;
       case Effect::StepStone: std::snprintf(name, sizeof name, "impact/footstep_concrete_%03d.ogg", v); break;
@@ -227,6 +243,10 @@ void Audio::play(const SoundEvent &event, float volume) {
   } else {
     ma_sound_set_spatialization_enabled(&v.sound, MA_FALSE);
   }
+  if (event.delay > 0.0f)
+    ma_sound_set_start_time_in_milliseconds(
+        &v.sound, ma_engine_get_time_in_milliseconds(&*impl->engine) +
+                      static_cast<ma_uint64>(event.delay * 1000.0f));
   ma_sound_start(&v.sound);
 }
 

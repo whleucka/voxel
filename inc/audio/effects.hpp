@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <vector>
 #include <glm/glm.hpp>
 
 // Every group of recordings Audio can play. The steps come first, in StepSet
@@ -18,14 +19,22 @@ enum class Effect : uint8_t {
   HitWood, BreakWood, HitGlass, BreakGlass, HitSoft, BreakSoft,
   ChestOpen, ChestClose,
   Boom, Fuse, // TNT (tools/gen_tnt_sounds.py)
+  // Fighting: a hit, a sword's hit, the hit that finishes it (and a player
+  // getting hurt, pitched up).
+  Punch, Slash, KnockOut,
+  Pickup, PickupShiny, Drop, Eat, Craft,
+  FurnaceOpen, FurnaceClose, ToolSnap,
+  BagOpen, BagClose, BookOpen, BookClose, PageTurn, // the inventory and journal
 };
-inline constexpr std::size_t kEffectCount = 19;
+inline constexpr std::size_t kEffectCount = 35;
 
 // How many recordings each effect has. Dirt shares grass's, a little lower
 // (see effectPaths and FootstepDirector).
 inline constexpr std::array<int, kEffectCount> kEffectVariants = {5, 5, 5, 5, 5, 5, 2, 4,
                                                                   5,  5,  5,  5,  5,  5,  5,
-                                                                  3,  5,  3,  1};
+                                                                  3,  5,  3,  1,
+                                                                  5,  2,  5,  5,  2,  1, 1, 5,
+                                                                  1,  1,  5,  1,  1,  1, 1, 3};
 
 inline Effect stepEffect(StepSet s) { return static_cast<Effect>(s); }
 
@@ -47,6 +56,7 @@ struct SoundEvent {
   float volume = 1.0f;      // before the effects volume
   float pitch = 1.0f;
   float hearing = 0.0f;     // heard out to here; 0: CueSounds::kHearing
+  float delay = 0.0f;       // seconds before it starts
 };
 
 // A random recording of `e`, never `last` again (when it has more than one).
@@ -62,11 +72,21 @@ public:
   static constexpr float kQuietBreakVolume = 0.6f;
   static constexpr float kPlacePitch = 0.9f;
   static constexpr float kStonePlaceVolume = 0.6f; // as loud as a hit
+  static constexpr float kHurtPitch = 1.15f;
+  static constexpr float kHurtVolume = 0.8f;
+  static constexpr float kPickupPitch = 1.4f;
+  static constexpr float kPickupVolume = 0.5f;
+  static constexpr float kShinyVolume = 0.6f;
+  static constexpr float kCraftVolume = 0.7f;
+  static constexpr float kEatHearing = 8.0f;
+  static constexpr float kSecondBite = 0.15f; // eating: two bites, this far apart
 
   explicit CueSounds(uint32_t seed = std::random_device{}()) : rng(seed) {}
 
   // Nothing for a cue too far away to hear.
   std::optional<SoundEvent> sound(const SoundCue &cue, glm::vec3 listener);
+  // All a cue plays: eating is two bites, the rest one sound (or none).
+  std::vector<SoundEvent> sounds(const SoundCue &cue, glm::vec3 listener);
   // An explosion: heard much further off than other cues.
   static constexpr float kBoomHearing = 48.0f;
   std::optional<SoundEvent> boom(glm::vec3 at, glm::vec3 listener);
@@ -104,5 +124,29 @@ private:
   float until_hit = 0.0f;
   int last_variant = -1;
   Effect last_effect = Effect::MineStone;
+  std::mt19937 rng;
+};
+
+// What the inventory and journal look like this frame, for UiSounds.
+struct UiState {
+  bool bag = false;  // the inventory, on its own (not a chest, furnace or the journal)
+  bool book = false; // the journal
+  int page = 0;      // the journal's tab and page, as one number
+  bool operator==(const UiState &) const = default;
+};
+
+// The inventory's and journal's sounds, from what changed since last frame.
+// Client only: nobody else hears them. Pure logic, tested without a device.
+class UiSounds {
+public:
+  static constexpr float kBagVolume = 0.6f;
+
+  explicit UiSounds(uint32_t seed = std::random_device{}()) : rng(seed) {}
+
+  std::vector<SoundEvent> update(const UiState &now);
+
+private:
+  UiState was;
+  int last_flip = -1;
   std::mt19937 rng;
 };

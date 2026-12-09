@@ -983,6 +983,7 @@ bool Game::spendUse(Client &client, PlayerState &ps) {
   if (++held.wear >= uses) {
     ps.inventory.set(ps.selected_slot, {});
     client.link->deliver(ToolBroke{held.id});
+    broadcast(SoundCue{Cue::ToolSnap, ps.position + glm::vec3(0.0f, ps.height() / 2, 0.0f)});
   } else {
     ps.inventory.set(ps.selected_slot, held);
   }
@@ -2083,6 +2084,9 @@ void Game::apply(Client &client, const OpenContainer &cmd) {
     // The lid creaks open for the first to look in.
     if (chestAt(cmd.pos) && chestViewers(cmd.pos) == 0)
       broadcast(SoundCue{Cue::ChestOpen, glm::vec3(cmd.pos) + glm::vec3(0.5f, 1.0f, 0.5f)});
+    // A furnace's door latches open for the first to look in, too.
+    if (furnaceAt(cmd.pos) && chestViewers(cmd.pos) == 0)
+      broadcast(SoundCue{Cue::FurnaceOpen, glm::vec3(cmd.pos) + 0.5f});
   }
   ps->open_container = cmd.pos;
   sendContainer(client, cmd.pos);
@@ -2098,6 +2102,8 @@ void Game::leaveContainer(PlayerState &ps) {
   // A chest that's gone (broken) makes its own sound.
   if (chestAt(pos) && chestViewers(pos) == 0)
     broadcast(SoundCue{Cue::ChestClose, glm::vec3(pos) + glm::vec3(0.5f, 1.0f, 0.5f)});
+  if (furnaceAt(pos) && chestViewers(pos) == 0)
+    broadcast(SoundCue{Cue::FurnaceClose, glm::vec3(pos) + 0.5f});
 }
 
 int Game::chestViewers(glm::ivec3 pos) {
@@ -2165,6 +2171,7 @@ void Game::apply(Client &client, const DropItem &cmd) {
                  std::sin(yaw) * std::cos(pitch)};
   glm::vec3 from = ps->eyePosition() - glm::vec3(0.0f, 0.3f, 0.0f);
   dropItem(thrown, from, look * 6.0f + glm::vec3(0.0f, 2.0f, 0.0f), kThrowDropDelayMs);
+  broadcast(SoundCue{Cue::Drop, from});
 }
 
 bool Game::dropItem(ItemStack stack, glm::vec3 pos, glm::vec3 velocity,
@@ -2209,7 +2216,7 @@ void Game::pickUpDroppedItems() {
     PlayerState *ps = playerFor(client);
     if (!ps || ps->vitals.dead()) continue;
     glm::vec3 centre = ps->position + glm::vec3(0.0f, 0.9f, 0.0f);
-    bool changed = false;
+    bool changed = false, shiny = false;
     for (auto &[id, e] : entities_.all()) {
       if (e.kind != EntityKind::DroppedItem || e.item.empty()) continue;
       if (e.pickup_delay_ms > 0) continue;
@@ -2218,9 +2225,13 @@ void Game::pickUpDroppedItems() {
       e.item = ps->inventory.add(e.item);
       if (e.item == before) continue; // no room at all
       changed = true;
+      shiny = shiny || isShiny(before.id);
       if (e.item.empty()) taken.push_back(id);
     }
-    if (changed) sendInventory(client, *ps);
+    if (changed) {
+      sendInventory(client, *ps);
+      client.link->deliver(SoundCue{shiny ? Cue::PickupShiny : Cue::Pickup, centre});
+    }
   }
   for (EntityId id : taken) entities_.remove(id);
 }
@@ -2257,6 +2268,10 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   e->body.velocity = {away.x, kKnockUp, away.y};
   e->body.on_ground = false;
 
+  const Cue hit = e->health <= 0                          ? Cue::KnockOut
+                  : toolOf(held).kind == ToolKind::Sword ? Cue::Slash
+                                                          : Cue::Punch;
+  broadcast(SoundCue{hit, e->body.position + glm::vec3(0.0f, e->body.height / 2, 0.0f)});
   if (e->health <= 0) killEntity(cmd.id);
 }
 
@@ -2456,6 +2471,7 @@ void Game::apply(Client &client, const Craft &cmd) {
   }
   if (made == 0) return reject(client, "craft: no room in your inventory");
   sendInventory(client, *ps);
+  client.link->deliver(SoundCue{Cue::Craft, ps->eyePosition()});
 }
 
 void Game::apply(Client &client, const EatItem &) {
@@ -2472,6 +2488,7 @@ void Game::apply(Client &client, const EatItem &) {
   sendInventory(client, *ps);
   ps->vitals.heal(heal);
   ps->vitals.feed(heal);
+  broadcast(SoundCue{Cue::Eat, ps->eyePosition()});
 }
 
 // ─── Fishing ───────────────────────────────────────────────────────────
@@ -2689,6 +2706,7 @@ void Game::enemyAttacks() {
       }
       away = glm::normalize(away) * kEnemyKnockback;
       client.link->deliver(KnockedBack{{away.x, kEnemyKnockUp, away.y}});
+      broadcast(SoundCue{Cue::Hurt, ps->position + glm::vec3(0.0f, ps->height() / 2, 0.0f)});
       if (ps->vitals.dead()) break;
     }
   }

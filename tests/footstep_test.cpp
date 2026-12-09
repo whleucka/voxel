@@ -345,7 +345,9 @@ TEST_CASE("audio: every effect recording ships and decodes") {
     REQUIRE(paths[e].size() == static_cast<std::size_t>(kEffectVariants[e]));
     files.insert(paths[e].begin(), paths[e].end());
   }
-  CHECK(files.size() == 78u); // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT
+  // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT,
+  // 40 from the sound pass
+  CHECK(files.size() == 118u);
   // Each surface sounds like itself: no two step sets share recordings,
   // except dirt, which is grass's pitched down.
   for (std::size_t a = 0; a < kStepSetCount; ++a)
@@ -605,4 +607,104 @@ TEST_CASE("TNT fizzes where it was lit, and its boom carries three times as far"
     CHECK(b->variant != last);
     last = b->variant;
   }
+}
+
+// ─── The sound pass ────────────────────────────────────────────────────
+
+#include "item/item.hpp"
+
+TEST_CASE("fights, drops, eating, the furnace and tools sound from where they happen") {
+  CueSounds cues(7);
+  const glm::vec3 at{3.5f, 65.0f, 2.5f}, here{0, 64, 0};
+  const std::pair<Cue, Effect> map[] = {
+      {Cue::Punch, Effect::Punch},         {Cue::Slash, Effect::Slash},
+      {Cue::KnockOut, Effect::KnockOut},   {Cue::Hurt, Effect::KnockOut},
+      {Cue::Drop, Effect::Drop},           {Cue::Eat, Effect::Eat},
+      {Cue::FurnaceOpen, Effect::FurnaceOpen}, {Cue::FurnaceClose, Effect::FurnaceClose},
+      {Cue::ToolSnap, Effect::ToolSnap}};
+  for (auto [cue, effect] : map) {
+    CAPTURE(static_cast<int>(cue));
+    auto e = cues.sound({cue, at}, here);
+    REQUIRE(e);
+    CHECK(e->effect == effect);
+    CHECK(e->positional);
+    CHECK(e->position == at);
+    CHECK(e->variant >= 0);
+    CHECK(e->variant < variantCount(effect));
+    CHECK_FALSE(cues.sound({cue, here + glm::vec3(17, 0, 0)}, here)); // too far
+  }
+  auto hurt = cues.sound({Cue::Hurt, at}, here);
+  CHECK(hurt->volume == doctest::Approx(CueSounds::kHurtVolume));
+  CHECK(hurt->pitch >= CueSounds::kHurtPitch * 0.95f);
+  CHECK(hurt->pitch <= CueSounds::kHurtPitch * 1.05f);
+}
+
+TEST_CASE("eating is two bites, heard only close by") {
+  CueSounds cues(8);
+  const glm::vec3 here{0, 64, 0};
+  auto bites = cues.sounds({Cue::Eat, here + glm::vec3(2, 0, 0)}, here);
+  REQUIRE(bites.size() == 2u);
+  CHECK(bites[0].delay == 0.0f);
+  CHECK(bites[1].delay == doctest::Approx(CueSounds::kSecondBite));
+  CHECK(bites[0].hearing == CueSounds::kEatHearing);
+  CHECK(cues.sounds({Cue::Eat, here + glm::vec3(9, 0, 0)}, here).empty());
+  CHECK(cues.sounds({Cue::Punch, here + glm::vec3(9, 0, 0)}, here).size() == 1u);
+}
+
+TEST_CASE("pickups and crafting play as if in your ear, wherever the cue says") {
+  CueSounds cues(9);
+  const glm::vec3 here{0, 64, 0};
+  for (Cue c : {Cue::Pickup, Cue::PickupShiny, Cue::Craft}) {
+    auto e = cues.sound({c, here + glm::vec3(100, 0, 0)}, here);
+    REQUIRE(e);
+    CHECK_FALSE(e->positional);
+  }
+  auto tick = cues.sound({Cue::Pickup, here}, here);
+  CHECK(tick->effect == Effect::Pickup);
+  CHECK(tick->volume == doctest::Approx(CueSounds::kPickupVolume));
+  CHECK(tick->pitch >= CueSounds::kPickupPitch * 0.95f);
+  CHECK(cues.sound({Cue::PickupShiny, here}, here)->effect == Effect::PickupShiny);
+  auto knock = cues.sound({Cue::Craft, here}, here);
+  CHECK(knock->effect == Effect::Craft);
+  CHECK(knock->volume == doctest::Approx(CueSounds::kCraftVolume));
+}
+
+TEST_CASE("gems, raw gold and ingots are shiny; nothing else is") {
+  std::set<ItemId> shiny;
+  for (uint32_t i = 0; i <= 0xFFFF; ++i)
+    if (isValidItem(static_cast<ItemId>(i)) && isShiny(static_cast<ItemId>(i)))
+      shiny.insert(static_cast<ItemId>(i));
+  CHECK(shiny == std::set<ItemId>{ItemId::DIAMOND, ItemId::EMERALD, ItemId::RUBY,
+                                  ItemId::RAW_GOLD, ItemId::IRON_INGOT,
+                                  ItemId::COPPER_INGOT, ItemId::GOLD_INGOT});
+}
+
+TEST_CASE("the inventory rustles and the journal opens, shuts and turns its pages") {
+  UiSounds ui(10);
+  auto effects = [](const std::vector<SoundEvent> &evs) {
+    std::vector<Effect> out;
+    for (const SoundEvent &e : evs) {
+      CHECK_FALSE(e.positional);
+      out.push_back(e.effect);
+    }
+    return out;
+  };
+  using V = std::vector<Effect>;
+  CHECK(ui.update({}).empty()); // nothing open, nothing changed
+  CHECK(effects(ui.update({true, false, 0})) == V{Effect::BagOpen});
+  CHECK(ui.update({true, false, 0}).empty());
+  CHECK(effects(ui.update({false, false, 0})) == V{Effect::BagClose});
+
+  CHECK(effects(ui.update({false, true, 3})) == V{Effect::BookOpen}); // no page turn too
+  CHECK(effects(ui.update({false, true, 4})) == V{Effect::PageTurn});
+  CHECK(ui.update({false, true, 4}).empty());
+  int last = -1;
+  for (int p = 5; p < 25; ++p) {
+    auto e = ui.update({false, true, p});
+    REQUIRE(e.size() == 1u);
+    CHECK(e[0].variant != last); // never the same rustle twice
+    last = e[0].variant;
+  }
+  CHECK(effects(ui.update({false, false, 0})) == V{Effect::BookClose});
+  CHECK(ui.update({false, false, 7}).empty()); // a page change with the book shut
 }

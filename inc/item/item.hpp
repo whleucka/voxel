@@ -130,6 +130,20 @@ inline ItemId bedItem(BedColour colour) {
   return static_cast<ItemId>(static_cast<uint16_t>(ItemId::WHITE_BED) +
                              static_cast<uint16_t>(colour));
 }
+// Gems, raw gold and ingots: they jingle when picked up.
+inline bool isShiny(ItemId id) {
+  switch (id) {
+  case ItemId::DIAMOND:
+  case ItemId::EMERALD:
+  case ItemId::RUBY:
+  case ItemId::RAW_GOLD:
+  case ItemId::IRON_INGOT:
+  case ItemId::COPPER_INGOT:
+  case ItemId::GOLD_INGOT: return true;
+  default: return false;
+  }
+}
+
 inline bool isBedItem(ItemId id) { return id >= ItemId::WHITE_BED && id <= ItemId::PINK_BED; }
 inline BedColour bedItemColour(ItemId id) {
   return static_cast<BedColour>(static_cast<uint16_t>(id) -

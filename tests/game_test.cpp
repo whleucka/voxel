@@ -11,6 +11,7 @@
 #include "sim/game.hpp"
 #include "sim/local_connection.hpp"
 #include "test_util.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -1452,7 +1453,7 @@ struct FightGame : EditGame {
 
 TEST_CASE_FIXTURE(FightGame, "a hit hurts, flashes and knocks the creature away") {
   int max = entityType(EntityKind::TestCreature).max_health;
-  CHECK(run(AttackEntity{target}).empty());
+  CHECK(reason(run(AttackEntity{target})) == "");
   CHECK(creature()->health == max - attackDamage(ItemId::NONE));
   CHECK(creature()->hurt_ms > 0);
   CHECK(creature()->body.velocity.z < -1.0f); // away from the player (-Z)
@@ -3086,12 +3087,17 @@ TEST_CASE_FIXTURE(EditGame, "a chest opens for the first to look in and shuts af
   CHECK(moved[0] == SoundCue{Cue::ChestClose, lid});
   CHECK(moved[1].cue == Cue::ChestOpen);
 
-  // A furnace has no lid.
+  // A furnace latches instead.
   glm::ivec3 oven{4, ground + 1, 5};
-  place(oven, BlockType::FURNACE);
+  game.world().setBlockAt(oven, BlockType::FURNACE);
   run(CloseContainer{});
-  CHECK(cues(run(OpenContainer{oven})).empty());
-  CHECK(cues(run(CloseContainer{})).empty());
+  auto latched = run(OpenContainer{oven});
+  CHECK(reason(latched) == "");
+  REQUIRE(cues(latched).size() == 1u);
+  CHECK(cues(latched)[0] == SoundCue{Cue::FurnaceOpen, glm::vec3(oven) + 0.5f});
+  auto clicked = cues(run(CloseContainer{}));
+  REQUIRE(clicked.size() == 1u);
+  CHECK(clicked[0] == SoundCue{Cue::FurnaceClose, glm::vec3(oven) + 0.5f});
 }
 
 TEST_CASE_FIXTURE(DoorGame, "breaking a block sounds once, for everyone, with what it was") {
@@ -4310,4 +4316,125 @@ TEST_CASE_FIXTURE(LookGame, "bad look values are cleaned up by the Game") {
     if (const auto *j = std::get_if<Joined>(&e)) id_c = j->id;
   REQUIRE(id_c != 0);
   CHECK(game.findPlayer(id_c)->look == PlayerLook{});
+}
+
+// ─── The sound pass ────────────────────────────────────────────────────
+
+namespace {
+std::vector<Cue> cueKinds(const std::vector<Event> &evs) {
+  std::vector<Cue> out;
+  for (const SoundCue &c : cues(evs)) out.push_back(c.cue);
+  return out;
+}
+} // namespace
+
+TEST_CASE_FIXTURE(FightGame, "a hit sounds: a punch, a sword's slash, a thump for the last one") {
+  pollAll(other);
+  auto hit = cues(run(AttackEntity{target}));
+  REQUIRE(hit.size() == 1u);
+  CHECK(hit[0].cue == Cue::Punch);
+  CHECK(glm::distance(hit[0].position, creature()->body.position) < 1.0f);
+  CHECK(cueKinds(pollAll(other)) == std::vector<Cue>{Cue::Punch}); // everyone near hears it
+
+  CHECK(cues(run(AttackEntity{target})).empty()); // too soon: silent
+  wait(0.4f);
+  wield(ItemId::IRON_SWORD);
+  CHECK(cueKinds(run(AttackEntity{target})) == std::vector<Cue>{Cue::Slash});
+
+  wait(0.4f);
+  creature()->health = 1;
+  CHECK(cueKinds(run(AttackEntity{target})) == std::vector<Cue>{Cue::KnockOut});
+  CHECK_FALSE(creature());
+}
+
+TEST_CASE_FIXTURE(FightGame, "a hit out of reach is silent") {
+  creature()->body.position = spot + glm::vec3(0, 0, -8);
+  auto evs = run(AttackEntity{target});
+  CHECK(reason(evs) == "attack: out of reach");
+  CHECK(cues(evs).empty());
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "an enemy's hit thumps, for everyone near") {
+  pollAll(other);
+  auto heard = cues(tick());
+  REQUIRE(heard.size() == 1u);
+  CHECK(heard[0].cue == Cue::Hurt);
+  CHECK(glm::distance(heard[0].position, game.findPlayer(id)->position) < 1.5f);
+  CHECK(cueKinds(pollAll(other)) == std::vector<Cue>{Cue::Hurt});
+}
+
+TEST_CASE_FIXTURE(EditGame, "picking up ticks once, jingles for gems, and only for you") {
+  const glm::vec3 centre = game.findPlayer(id)->position + glm::vec3(0, 0.9f, 0);
+  auto lay = [&](ItemStack stack) {
+    auto e = game.entities().spawn(EntityKind::DroppedItem, centre);
+    REQUIRE(e);
+    game.entities().find(*e)->item = stack;
+    game.entities().find(*e)->pickup_delay_ms = 0;
+  };
+  pollAll(other);
+  lay({ItemId::COAL, 2});
+  lay({ItemId::STICKS, 3});
+  lay({ItemId::BERRIES, 1});
+  game.advance(0.05f);
+  CHECK(cueKinds(pollAll(conn)) == std::vector<Cue>{Cue::Pickup}); // three stacks, one tick
+  CHECK(cues(pollAll(other)).empty());
+
+  lay({ItemId::COAL, 1});
+  lay({ItemId::DIAMOND, 1});
+  game.advance(0.05f);
+  CHECK(cueKinds(pollAll(conn)) == std::vector<Cue>{Cue::PickupShiny});
+
+  // No room: nothing comes in, and nothing sounds.
+  run(GiveItem{itemForBlock(BlockType::SAND), 64 * kInventorySlots});
+  lay({ItemId::RUBY, 1});
+  game.advance(0.05f);
+  CHECK(cues(pollAll(conn)).empty());
+}
+
+TEST_CASE_FIXTURE(EditGame, "throwing something sounds for everyone; an empty hand doesn't") {
+  pollAll(other);
+  run(SelectSlot{0}); // glowstone
+  CHECK(cueKinds(run(DropItem{false})) == std::vector<Cue>{Cue::Drop});
+  CHECK(cueKinds(pollAll(other)) == std::vector<Cue>{Cue::Drop});
+  run(DropItem{true});
+  auto empty = run(DropItem{false});
+  CHECK(reason(empty) == "drop: nothing held");
+  CHECK(cues(empty).empty());
+}
+
+TEST_CASE_FIXTURE(EditGame, "eating crunches; refused eating doesn't") {
+  run(GiveItem{ItemId::SWEET_PETALS, 4});
+  for (int i = 0; i < kHotbarSlots; ++i)
+    if (inventory().slot(i).id == ItemId::SWEET_PETALS) run(SelectSlot{i});
+  pollAll(other);
+  CHECK(cueKinds(run(EatItem{})) == std::vector<Cue>{Cue::Eat});
+  CHECK(cueKinds(pollAll(other)) == std::vector<Cue>{Cue::Eat});
+  run(EatItem{});
+  run(EatItem{});
+  auto full = run(EatItem{});
+  CHECK(rejected(full));
+  CHECK(cues(full).empty());
+}
+
+TEST_CASE_FIXTURE(EditGame, "crafting knocks once, only for the crafter") {
+  run(GiveItem{itemForBlock(BlockType::OAK_LOG), 3});
+  pollAll(other);
+  CHECK(cueKinds(run(Craft{kOakPlanksRecipe, true})) == std::vector<Cue>{Cue::Craft});
+  CHECK(cues(pollAll(other)).empty());
+  auto none = run(Craft{kOakPlanksRecipe, false});
+  CHECK(reason(none) == "craft: missing ingredients");
+  CHECK(cues(none).empty());
+}
+
+TEST_CASE_FIXTURE(EditGame, "a tool breaking snaps, for everyone near") {
+  PlayerState &me = *game.findPlayer(id);
+  glm::ivec3 rock{5, ground + 1, 5};
+  game.world().setBlockAt(rock, BlockType::STONE);
+  wield(ItemId::WOOD_PICKAXE);
+  me.inventory.set(me.selected_slot, {ItemId::WOOD_PICKAXE, 1, 59}); // one use left
+  pollAll(other);
+  auto kinds = cueKinds(mine(rock));
+  CHECK(std::count(kinds.begin(), kinds.end(), Cue::ToolSnap) == 1);
+  auto theirs = cueKinds(pollAll(other));
+  CHECK(std::count(theirs.begin(), theirs.end(), Cue::ToolSnap) == 1);
 }
