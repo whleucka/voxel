@@ -49,6 +49,7 @@ private:
   FootstepDirector footsteps;
   CueSounds cue_sounds; // the Game's SoundCues
   MiningSounds mining_sounds;
+  UiSounds ui_sounds; // the inventory's and journal's
   BlastEffects blast_effects; // explosions' puffs and camera shake
   void updateMusic();
   // Our steps and other players' nearby, from this frame's positions.
@@ -106,6 +107,7 @@ private:
   JournalProgress journal;     // from JournalState
   JournalView journal_book;    // the book (J), drawn while journal_open
   bool journal_open = false;   // over the game, with the inventory's free cursor
+  bool looking_in = false;     // the inventory was opened on a chest or furnace
   bool known_baseline = true;  // the first KnownItems after joining: no popup
   int crafting_scroll = 0;     // first crafting row shown
   std::optional<ContainerView> container_view; // the furnace being looked into

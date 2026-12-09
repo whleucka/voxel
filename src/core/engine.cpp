@@ -218,6 +218,12 @@ void Engine::updateFootsteps() {
 
   audio.setListener(in.listener, player->getCamera().front);
   for (const SoundEvent &e : footsteps.update(in)) audio.play(e, g_settings.sfx_volume);
+
+  UiState ui;
+  ui.book = journal_open;
+  ui.bag = player->isInventoryOpen() && !journal_open && !looking_in;
+  ui.page = static_cast<int>(journal_book.tab()) * 64 + static_cast<int>(journal_book.page());
+  for (const SoundEvent &e : ui_sounds.update(ui)) audio.play(e, g_settings.sfx_volume);
 }
 
 // The GPU's timings come in some frames late, and are added to the frame
@@ -665,8 +671,8 @@ void Engine::handleEvents() {
       blast_effects.blast(boom->position, ear);
     }
     else if (const auto *cue = std::get_if<SoundCue>(&ev); cue && player) {
-      if (auto sound = cue_sounds.sound(*cue, player->getCamera().position))
-        audio.play(*sound, g_settings.sfx_volume);
+      for (const SoundEvent &sound : cue_sounds.sounds(*cue, player->getCamera().position))
+        audio.play(sound, g_settings.sfx_volume);
     }
     else if (const auto *snap = std::get_if<EntitySnapshot>(&ev)) {
       entity_interp.push(*snap);
@@ -1585,12 +1591,14 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
              (ray.block_type == BlockType::FURNACE || ray.block_type == BlockType::FURNACE_LIT ||
               ray.block_type == BlockType::CHEST)) {
       engine->connection().send(OpenContainer{ray.block_pos});
+      engine->looking_in = true; // before opening: no rustle
       engine->setInventoryOpen(true);
     }
     // A treasure chest opens with a key in hand; the Game checks it too.
     else if (ray.hit && !player->isCrouching() && ray.block_type == BlockType::TREASURE_CHEST) {
       if (held.id == ItemId::TREASURE_KEY) {
         engine->connection().send(OpenContainer{ray.block_pos});
+        engine->looking_in = true; // before opening: no rustle
         engine->setInventoryOpen(true);
       } else {
         engine->hud.notice("Locked! You need a Treasure Key.", glfwGetTime());
@@ -1743,6 +1751,7 @@ void Engine::setInventoryOpen(bool open) {
   player->toggleInventory();
   if (!open) {
     journal_open = false;
+    looking_in = false;
     inventory_screen.close(); // drop any pick-up; nothing was moved yet
     if (container_view) {
       connection().send(CloseContainer{});
