@@ -18,6 +18,7 @@ struct Intent {
   float rise = 0.0f;        // swimmers: vertical, -1..1
   float yaw = 0.0f;         // degrees; 0 faces -Z
   bool halt = false;        // stop dead rather than coast (on the ground)
+  float speed = 1.0f;       // times the creature's walk speed
 };
 
 // What a brain can see: the world, the Game's RNG and where the living
@@ -49,6 +50,7 @@ struct WanderOptions {
 class WanderBrain : public Brain {
 public:
   static constexpr int kMaxSafeDrop = 2;
+  static constexpr float kFleeSpeed = 1.8f; // times the walk speed, while fleeing
 
   explicit WanderBrain(WanderOptions options = {}) : opts(options) {}
   Intent think(const Entity &self, const BrainContext &ctx) override;
@@ -56,6 +58,7 @@ public:
 private:
   WanderOptions opts;
   bool safeAhead(const Entity &self, const World &world) const;
+  Intent flee(const Entity &self, const World &world);
 
   int timer_ms = 0;
   bool walking = false;

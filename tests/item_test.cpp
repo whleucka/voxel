@@ -52,7 +52,7 @@ TEST_CASE("every placeable block has an item that places it") {
 
 TEST_CASE("the material items are defined with unique item-atlas tiles") {
   auto mats = materials();
-  CHECK(mats.size() == 85);
+  CHECK(mats.size() == 87);
 
   std::set<std::pair<int, int>> tiles;
   for (ItemId id : mats) {
@@ -229,7 +229,7 @@ TEST_CASE("split takes up to n") {
   CHECK(split(empty, 5) == ItemStack{});
 }
 
-TEST_CASE("berries, sweet petals, fish, crops, stew, cookies, eggs, milk and pancakes are the only food") {
+TEST_CASE("berries, sweet petals, fish, crops, stew, cookies, eggs, milk, pancakes and meat are the only food") {
   CHECK(itemDef(ItemId::BERRIES).food_heal == 4);
   CHECK(itemDef(ItemId::SWEET_PETALS).food_heal == 6);
   for (uint16_t v = 1; v <= static_cast<uint16_t>(kLastMaterialItem); ++v) {
@@ -239,6 +239,7 @@ TEST_CASE("berries, sweet petals, fish, crops, stew, cookies, eggs, milk and pan
     if (id == ItemId::BREAD || id == ItemId::CARROT || id == ItemId::STRAWBERRY) continue;
     if (id == ItemId::MUSHROOM_STEW || id == ItemId::BERRY_COOKIE) continue;
     if (id == ItemId::FRIED_EGG || id == ItemId::MILK || id == ItemId::PANCAKES) continue;
+    if (id == ItemId::RAW_MEAT || id == ItemId::COOKED_MEAT) continue;
     CAPTURE(itemDef(id).name);
     CHECK(itemDef(id).food_heal == 0);
   }

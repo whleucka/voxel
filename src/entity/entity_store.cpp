@@ -96,7 +96,7 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
     if (e.brain && e.hurt_ms == 0 && e.shoved_ms == 0) {
       Intent in = e.brain->think(e, ctx);
       e.yaw = in.yaw;
-      float speed = def.walk_speed * (def.enemy ? hostile_speed : 1.0f);
+      float speed = def.walk_speed * (def.enemy ? hostile_speed : 1.0f) * in.speed;
       if (glm::length(in.move_dir) > 0.0f) {
         e.body.velocity.x = in.move_dir.x * speed;
         e.body.velocity.z = in.move_dir.y * speed;
@@ -112,6 +112,7 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
     }
     e.body.step(dt, &world);
     e.hurt_ms = std::max(0, e.hurt_ms - kTickMs);
+    e.flee_ms = std::max(0, e.flee_ms - kTickMs);
   }
 
   for (EntityId id : gone) entities.erase(id);

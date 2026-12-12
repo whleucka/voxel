@@ -259,16 +259,17 @@ TEST_CASE_FIXTURE(Pit, "lava doesn't hurt in creative") {
   CHECK(ps().vitals.health() == Vitals::kMax);
 }
 
-TEST_CASE_FIXTURE(Pit, "a creature in lava burns fast; a tamed pet and a dropped item don't") {
+TEST_CASE_FIXTURE(Pit, "a creature in lava burns fast; a tamed pet, an animal and a dropped item don't") {
   auto creature = game.entities().spawn(EntityKind::TestCreature, kInLava);
   auto puppy = game.entities().spawn(EntityKind::Puppy, kInLava);
   auto item = game.entities().spawn(EntityKind::DroppedItem, kInLava);
-  REQUIRE((creature && puppy && item));
+  auto pig = game.entities().spawn(EntityKind::Pig, kInLava);
+  REQUIRE((creature && puppy && item && pig));
   game.entities().find(*puppy)->pet = PetOwner{};
   game.entities().find(*item)->item = {ItemId::RUBY, 1};
   const int full = game.entities().find(*creature)->health;
   auto hold = [&] { // they wander and fall: keep them in it
-    for (auto eid : {*creature, *puppy, *item})
+    for (auto eid : {*creature, *puppy, *item, *pig})
       if (Entity *e = game.entities().find(eid)) {
         e->body.position = kInLava;
         e->body.velocity = glm::vec3(0.0f);
@@ -283,6 +284,8 @@ TEST_CASE_FIXTURE(Pit, "a creature in lava burns fast; a tamed pet and a dropped
   const Entity *p = game.entities().find(*puppy);
   REQUIRE(p);
   CHECK(p->burning_ms == 0);
+  REQUIRE(game.entities().find(*pig));
+  CHECK(game.entities().find(*pig)->burning_ms == 0);
   REQUIRE(game.entities().find(*item));
 }
 

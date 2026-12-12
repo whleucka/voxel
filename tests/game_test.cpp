@@ -1776,9 +1776,53 @@ TEST_CASE_FIXTURE(FeedGame, "feeding needs reach and an animal") {
   CHECK(rejected(run(InteractEntity{424242})));
 }
 
-TEST_CASE_FIXTURE(FeedGame, "animals can't be hurt") {
-  CHECK(rejected(run(AttackEntity{woolly})));
+TEST_CASE_FIXTURE(FeedGame, "a hit animal flashes and runs from the hunter, faster than it walks") {
+  const glm::vec3 me = game.findPlayer(id)->position;
+  CHECK_FALSE(rejected(run(AttackEntity{woolly})));
   REQUIRE(animal());
+  CHECK(animal()->health == entityType(EntityKind::Woolly).max_health - attackDamage(ItemId::NONE));
+  CHECK(animal()->hurt_ms > 0);
+  CHECK(animal()->flee_ms == Game::kFleeMs);
+  const float before = glm::distance(glm::vec2(me.x, me.z),
+                                     glm::vec2(animal()->body.position.x, animal()->body.position.z));
+  game.advance(1.5f);
+  const float after = glm::distance(glm::vec2(me.x, me.z),
+                                    glm::vec2(animal()->body.position.x, animal()->body.position.z));
+  CHECK(after > before + 1.5f);
+  game.advance(Game::kFleeMs / 1000.0f);
+  CHECK(animal()->flee_ms == 0); // and then it calms down
+}
+
+TEST_CASE_FIXTURE(FeedGame, "a hunted animal drops raw meat when it falls") {
+  wield(ItemId::DIAMOND_SWORD);
+  int hits = 0;
+  while (animal() && hits < 10) {
+    run(AttackEntity{woolly});
+    ++hits;
+    game.advance(0.45f);
+    pollAll(conn);
+    if (Entity *e = animal()) {
+      e->body.position = spot;
+      e->body.velocity = glm::vec3(0.0f);
+    }
+  }
+  CHECK_FALSE(animal());
+  int meat = countOf(inventory(), ItemId::RAW_MEAT);
+  for (const auto &[eid, e] : game.entities().all())
+    if (e.kind == EntityKind::DroppedItem && e.item.id == ItemId::RAW_MEAT) meat += e.item.count;
+  CHECK(meat == entityType(EntityKind::Woolly).drops[0].count);
+  CHECK(countOf(inventory(), ItemId::WOOL) == 0); // meat only
+}
+
+TEST_CASE_FIXTURE(FeedGame, "pets, stray or tamed, and shell turtles can't be hunted") {
+  for (EntityKind k : {EntityKind::Puppy, EntityKind::Kitten, EntityKind::ShellTurtle}) {
+    CAPTURE(entityType(k).name);
+    auto e = game.entities().spawn(k, spot + glm::vec3(0.5f, 0, 0));
+    REQUIRE(e);
+    CHECK(rejected(run(AttackEntity{*e})));
+    CHECK(game.entities().find(*e)->flee_ms == 0);
+    game.entities().remove(*e);
+  }
 }
 
 TEST_CASE_FIXTURE(FeedGame, "snapshots show a happy animal") {

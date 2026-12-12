@@ -33,6 +33,7 @@ std::optional<ItemId> smeltResult(ItemId in) {
     case ItemId::RAW_COPPER: return ItemId::COPPER_INGOT;
     case ItemId::RAW_GOLD:   return ItemId::GOLD_INGOT;
     case ItemId::RAW_PEBBLEFISH: return ItemId::COOKED_PEBBLEFISH;
+    case ItemId::RAW_MEAT: return ItemId::COOKED_MEAT;
     case ItemId::RAW_SUNFIN:     return ItemId::COOKED_SUNFIN;
     case ItemId::RAW_GLOWFIN:    return ItemId::COOKED_GLOWFIN;
     case ItemId::EGG:            return ItemId::FRIED_EGG;

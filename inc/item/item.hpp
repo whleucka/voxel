@@ -99,11 +99,13 @@ enum class ItemId : uint16_t {
   FRIED_EGG,
   MILK,              // a Cow's thank-you
   PANCAKES,
+  RAW_MEAT,          // hunting: any hunted animal's
+  COOKED_MEAT,
   // Append only: the numeric value is persisted in inventory saves.
 };
 
 constexpr ItemId kFirstMaterialItem = ItemId::COAL;
-constexpr ItemId kLastMaterialItem = ItemId::PANCAKES;
+constexpr ItemId kLastMaterialItem = ItemId::COOKED_MEAT;
 
 struct ItemIcon {
   enum class Atlas : uint8_t { Block, Item };

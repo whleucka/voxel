@@ -9,6 +9,7 @@
 Intent WanderBrain::think(const Entity &self, const BrainContext &ctx) {
   const World &world = ctx.world;
   Rng &rng = ctx.rng;
+  if (self.flee_ms > 0) return flee(self, world);
   timer_ms -= EntityStore::kTickMs;
   if (timer_ms <= 0) {
     std::uniform_int_distribution<int> percent(0, 99);
@@ -46,6 +47,39 @@ Intent WanderBrain::think(const Entity &self, const BrainContext &ctx) {
     return in;
   }
   // Something solid just ahead at body height: hop over it.
+  glm::vec3 ahead = self.body.position +
+                    glm::vec3(dir.x, 0.0f, dir.y) * (self.body.half_width + 0.3f);
+  in.jump = self.body.on_ground && self.body.collidesAt(&world, ahead);
+  return in;
+}
+
+// Hit: run straight away from whoever did it, faster than a walk; along a
+// wall or cliff edge (whichever side is safe) when straight away isn't.
+// It stands for a moment once it's over it.
+Intent WanderBrain::flee(const Entity &self, const World &world) {
+  glm::vec2 away{self.body.position.x - self.flee_from.x, self.body.position.z - self.flee_from.z};
+  if (glm::length(away) < 1e-3f) away = {std::sin(glm::radians(self.yaw)), -std::cos(glm::radians(self.yaw))};
+  away = glm::normalize(away);
+  Intent in;
+  in.speed = kFleeSpeed;
+  bool found = false;
+  for (glm::vec2 d : {away, glm::vec2(-away.y, away.x), glm::vec2(away.y, -away.x)}) {
+    dir = d;
+    if (!opts.cautious || !self.body.on_ground || safeAhead(self, world)) {
+      found = true;
+      break;
+    }
+  }
+  yaw = glm::degrees(std::atan2(dir.x, -dir.y));
+  in.yaw = yaw;
+  walking = false; // when it calms down, a pause first
+  timer_ms = 1000;
+  if (!found) return in; // cornered: it stands its ground
+  in.move_dir = dir;
+  if (opts.hop && self.body.on_ground) {
+    in.jump = true;
+    return in;
+  }
   glm::vec3 ahead = self.body.position +
                     glm::vec3(dir.x, 0.0f, dir.y) * (self.body.half_width + 0.3f);
   in.jump = self.body.on_ground && self.body.collidesAt(&world, ahead);

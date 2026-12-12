@@ -39,6 +39,8 @@ struct Entity {
   int happy_ms = 0;         // showing a heart
   int product_delay_ms = 0; // until the product pops out
   bool product_pending = false;
+  int flee_ms = 0;          // hit: running from flee_from until this runs out
+  glm::vec3 flee_from{0.0f};
 
   // Pets only
   int treats = 0;                   // strays: toward taming

@@ -458,7 +458,8 @@ TEST_CASE("creatures that can be hit are hurt; pets and animals are only thrown"
   auto zombie = r.game.entities().spawn(EntityKind::TestCreature, {10.5f, kBase + 1.0f, 8.5f});
   auto puppy = r.game.entities().spawn(EntityKind::Puppy, {8.5f, kBase + 1.0f, 10.5f});
   auto item = r.game.entities().spawn(EntityKind::DroppedItem, {6.5f, kBase + 1.0f, 8.5f});
-  REQUIRE((zombie && puppy && item));
+  auto cow = r.game.entities().spawn(EntityKind::Cow, {8.5f, kBase + 1.0f, 6.5f}); // huntable
+  REQUIRE((zombie && puppy && item && cow));
   r.game.entities().find(*item)->item = {ItemId::RUBY, 1};
   r.game.entities().find(*puppy)->pet = PetOwner{};
   const int zombie_health = r.game.entities().find(*zombie)->health;
@@ -468,6 +469,8 @@ TEST_CASE("creatures that can be hit are hurt; pets and animals are only thrown"
   REQUIRE(r.game.entities().find(*puppy));
   r.game.entities().find(*zombie)->body.position = {10.5f, kBase + 1.0f, 8.5f};
   r.game.entities().find(*puppy)->body.position = {8.5f, kBase + 1.0f, 10.5f};
+  REQUIRE(r.game.entities().find(*cow));
+  r.game.entities().find(*cow)->body.position = {8.5f, kBase + 1.0f, 6.5f};
   r.ticks(1);
   const Entity *z = r.game.entities().find(*zombie);
   CHECK((!z || z->health < zombie_health)); // hurt, or killed
@@ -475,6 +478,10 @@ TEST_CASE("creatures that can be hit are hurt; pets and animals are only thrown"
   REQUIRE(p);
   CHECK(p->shoved_ms > 0);
   CHECK(p->hurt_ms == 0);
+  const Entity *c = r.game.entities().find(*cow); // only a hunter's hits hurt it
+  REQUIRE(c);
+  CHECK(c->shoved_ms > 0);
+  CHECK(c->health == entityType(EntityKind::Cow).max_health);
   // The dropped ruby is flung, not destroyed.
   CHECK(r.dropped(ItemId::RUBY) == 1);
 }

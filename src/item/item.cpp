@@ -95,6 +95,8 @@ constexpr std::array<Material, kMaterialCount> kMaterials = {{
     {"Fried Egg", 5},
     {"Milk", 4, 16},
     {"Pancakes", 6},
+    {"Raw Meat", 2},
+    {"Cooked Meat", 8},
 }};
 constexpr int kItemAtlasCols = 8;
 

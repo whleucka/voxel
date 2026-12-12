@@ -456,6 +456,25 @@ def pancakes():
     return img
 
 
+def meat(cooked):
+    def draw():
+        img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        flesh, dark, fat = (((150, 86, 46, 255), (92, 48, 22, 255), (214, 160, 100, 255)) if cooked
+                            else ((214, 82, 88, 255), (130, 36, 44, 255), (250, 214, 214, 255)))
+        d.rectangle([20, 21, 28, 25], fill=(246, 240, 226, 255), outline=(150, 140, 120, 255)) # bone
+        d.ellipse([25, 18, 30, 23], fill=(246, 240, 226, 255), outline=(150, 140, 120, 255))
+        d.ellipse([25, 23, 30, 28], fill=(246, 240, 226, 255), outline=(150, 140, 120, 255))
+        d.ellipse([3, 5, 25, 27], fill=flesh, outline=dark)                                   # the joint
+        d.arc([6, 8, 22, 24], 200, 320, fill=fat, width=2)                                     # fat
+        d.ellipse([9, 10, 13, 13], fill=fat)                                                   # shine
+        if cooked:
+            for x in (10, 15, 20):                                                             # grill marks
+                d.line([x, 12, x - 5, 22], fill=dark, width=2)
+        return img
+    return draw
+
+
 FISHING = [fishing_rod] + [fish(*c, cooked=cooked) for c in FISH for cooked in (False, True)] + [soggy_boot]
 
 # Animal products, crafted and smelted items, after the shape-based
@@ -465,7 +484,7 @@ DRAWN = [wool, berries, shell, petals, sticks,
          ingot((214, 120, 64), (120, 60, 28), (246, 170, 120)),     # copper
          ingot((240, 200, 60), (150, 110, 20), (255, 236, 140)),    # gold
          charcoal] + TOOLS + FISHING + [treasure_key, wooden_door] + [bed(c) for c in BED_COLOURS] + FARMING + [boat] + [
-         compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes]
+         compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)]
 
 
 def main():

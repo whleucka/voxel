@@ -13,7 +13,7 @@
 - **Wild plants:** every biome grows its own flowers, ferns, mushrooms, cactus, berry bushes or coral. Flowers make the dyes, and there are torches, stew, cookies and a cake to share ([more below](#wild-plants)).
 - **Survival:** break blocks to collect them and place them to build. Watch your health, stamina and breath, and dig for coal, iron, copper, gold, emerald, ruby and diamond.
 - **Creatures:**
-  - Friendly Woollies, Bunnies, Shell Turtles, Blossom Deer, Chickens, Pigs and Cows. Feed them and they give you something back: a Woolly eats any leaves and gives you wool, a Chicken eats wheat seeds and lays an egg (cook it in a furnace for a Fried Egg), a Pig eats a carrot and digs up a mushroom, and a Cow eats wheat and gives milk (with an egg and wheat, that makes Pancakes).
+  - Friendly Woollies, Bunnies, Shell Turtles, Blossom Deer, Chickens, Pigs and Cows. Feed them and they give you something back: a Woolly eats any leaves and gives you wool, a Chicken eats wheat seeds and lays an egg (cook it in a furnace for a Fried Egg), a Pig eats a carrot and digs up a mushroom, and a Cow eats wheat and gives milk (with an egg and wheat, that makes Pancakes). Or hunt them: a hit animal runs off, and one that falls drops **Raw Meat** (cook it in a furnace for Cooked Meat, a big meal). Pets and Shell Turtles are never hunted.
   - At night, Gloomlings, Thorn Crawlers and Zombies come out, Mummies shuffle through the desert (and stay after sunrise), and Cave Grumbles lurk in the dark underground.
   - Pebblefish, Sunfin and glowing Glowfin swim in lakes, the sea and cave pools.
 - **Journal:** press **J** for your own book of side quests, with a stamp and a gift for each one you finish, and a collection of every creature, fish, gem and plant, each a "???" with a clue until you find it ([more below](#journal)).
@@ -249,6 +249,7 @@ you're away, and glows while it burns.
 *   **Raw iron, copper and gold** → ingots
 *   **Sand** → glass, **cobblestone** → stone, **sandstone** → bricks
 *   **Logs** → charcoal
+*   **Raw meat** → cooked meat
 
 Fuel: coal or charcoal smelts 8 items, a log 2, planks 1½, sticks ½.
 Shift-click sends things to the right slot. Breaking a furnace drops
@@ -421,7 +422,7 @@ no blocks.
 
 It hurts anyone close by, up to 6 hearts right beside it and nothing past 7
 blocks, and throws everyone and everything back. From full health you'll
-survive one, but not two. Pets and friendly animals are only thrown, never
+survive one, but not two. Pets and animals are only thrown, never
 hurt. Other TNT caught in a blast lights and goes off a moment later, so a
 row goes off one after another. Save and quit with TNT lit and it'll be
 back as a TNT block, unlit.

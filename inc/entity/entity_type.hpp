@@ -61,7 +61,8 @@ glm::mat4 tailWag(const ModelBox &box, float angle);
 constexpr int kCollarColours = 8;
 glm::vec3 collarColour(uint8_t collar);
 
-// Friendly animals: fed, never hurt.
+// Friendly animals: fed, and (most of them) hunted for meat. Those with
+// max_health 0 can't be hit: pets, stray or tamed, and the Shell Turtle.
 struct AnimalDef {
   std::vector<ItemId> eats;        // block items it takes as food
   ItemStack product;               // what it gives when fed

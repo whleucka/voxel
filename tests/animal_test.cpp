@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "item/smelting.hpp"
 #include "block/block_data.hpp"
 #include "entity/entity_store.hpp"
 #include "test_util.hpp"
@@ -132,12 +133,43 @@ bool survivalFood(ItemId food) {
 
 } // namespace
 
-TEST_CASE("the animals are friendly, sized and fed") {
+TEST_CASE("most animals are hunted for raw meat; pets and the Shell Turtle can't be hit") {
+  for (EntityKind k : kAnimalKinds) {
+    const EntityTypeDef &d = entityType(k);
+    CAPTURE(d.name);
+    if (k == EntityKind::ShellTurtle) {
+      CHECK(d.max_health == 0);
+      CHECK(d.drops.empty());
+      continue;
+    }
+    CHECK(d.max_health > 0);
+    REQUIRE(d.drops.size() == 1); // meat only: feeding is how to get the rest
+    CHECK(d.drops[0].id == ItemId::RAW_MEAT);
+    CHECK(d.drops[0].count >= 1);
+    CHECK(d.chance_drops.empty());
+  }
+  for (EntityKind k : kPetKinds) {
+    CAPTURE(entityType(k).name);
+    CHECK(entityType(k).max_health == 0);
+  }
+  // Bigger animals take more hits and give more.
+  CHECK(entityType(EntityKind::Cow).max_health > entityType(EntityKind::Chicken).max_health);
+  CHECK(entityType(EntityKind::Cow).drops[0].count > entityType(EntityKind::Bunny).drops[0].count);
+}
+
+TEST_CASE("raw meat cooks into cooked meat, which is a good meal") {
+  CHECK(smeltResult(ItemId::RAW_MEAT) == ItemId::COOKED_MEAT);
+  CHECK_FALSE(smeltResult(ItemId::COOKED_MEAT));
+  CHECK(itemDef(ItemId::RAW_MEAT).food_heal > 0);
+  CHECK(itemDef(ItemId::COOKED_MEAT).food_heal > itemDef(ItemId::RAW_MEAT).food_heal);
+  CHECK(itemDef(ItemId::COOKED_MEAT).food_heal >= itemDef(ItemId::COOKED_SUNFIN).food_heal);
+}
+
+TEST_CASE("the animals are sized and fed") {
   for (EntityKind k : kAnimalKinds) {
     const EntityTypeDef &d = entityType(k);
     CAPTURE(d.name);
     REQUIRE(isAnimal(k));
-    CHECK(d.max_health == 0); // can't be hit
     CHECK(d.walk_speed > 0.0f);
     CHECK(d.brain);
     REQUIRE_FALSE(d.animal->eats.empty());

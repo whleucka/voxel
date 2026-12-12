@@ -646,8 +646,9 @@ void Game::burnEntities() {
   for (auto &[id, e] : entities_.all()) {
     // A creature in lava catches fire, and burns four times as fast while
     // it's in it. Not a tamed pet: it got there following its owner. Nor
-    // what can't be hurt (a dropped item, a boat, lit TNT).
-    const bool in_lava = entityType(e.kind).max_health > 0 && !e.pet &&
+    // what can't be hurt (a dropped item, a boat, lit TNT), nor an animal:
+    // only a hunter's hits hurt those.
+    const bool in_lava = entityType(e.kind).max_health > 0 && !e.pet && !isAnimal(e.kind) &&
                          touchesLava(e.body.position, e.body.half_width, e.body.height);
     if (in_lava && e.burning_ms < kBurnMs - kTickMs) // in it goes
       broadcast(SoundCue{Cue::Hiss, e.body.position});
@@ -2305,6 +2306,10 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   away = glm::normalize(away) * kKnockback;
   e->body.velocity = {away.x, kKnockUp, away.y};
   e->body.on_ground = false;
+  if (isAnimal(e->kind)) { // it runs for it
+    e->flee_ms = kFleeMs;
+    e->flee_from = ps->position;
+  }
 
   const Cue hit = e->health <= 0                          ? Cue::KnockOut
                   : toolOf(held).kind == ToolKind::Sword ? Cue::Slash
@@ -2900,9 +2905,10 @@ void Game::explode(const Blast &blast) {
     e.body.velocity += hit->second;
     e.body.on_ground = false;
     e.shoved_ms = kShovedMs;
-    // Only what can be hit is hurt: animals and pets are just thrown.
+    // Only what can be hit is hurt, and not an animal: only a hunter's hits
+    // hurt those. Animals and pets are just thrown.
     const int damage = static_cast<int>(std::lround(kBlastDamage * hit->first));
-    if (entityType(e.kind).max_health > 0 && damage > 0) {
+    if (entityType(e.kind).max_health > 0 && !isAnimal(e.kind) && damage > 0) {
       e.health -= damage;
       e.hurt_ms = kHurtFlashMs;
       if (e.health <= 0) dead.push_back(id);

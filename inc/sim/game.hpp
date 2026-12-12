@@ -41,6 +41,7 @@ public:
   static constexpr float kMergeRange = 1.0f;
   // Hitting entities
   static constexpr int kAttackCooldownMs = 400;
+  static constexpr int kFleeMs = 4000; // a hit animal runs this long
   static constexpr int kBurnMs = 3000;    // a ruby sword's fire: a point a second
   static constexpr int kHurtFlashMs = 300;
   static constexpr float kKnockback = 6.0f;

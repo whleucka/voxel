@@ -114,7 +114,7 @@ const EntityTypeDef kTestCreature{
 
 EntityTypeDef makeWoolly() {
   const glm::vec3 wool{0.95f, 0.95f, 0.92f}, face{0.25f, 0.22f, 0.22f};
-  EntityTypeDef d{"Woolly", 0.45f, 1.1f, 0, 0, 1.4f, {}, makeGrazer, {}, {}};
+  EntityTypeDef d{"Woolly", 0.45f, 1.1f, /*max_health=*/8, 0, 1.4f, {}, makeGrazer, {{ItemId::RAW_MEAT, 2}}, {}};
   d.model = {
       {{-0.45f, 0.30f, -0.40f}, {0.90f, 0.60f, 0.85f}, wool},       // fleece
       {{-0.20f, 0.55f, -0.68f}, {0.40f, 0.38f, 0.32f}, face},       // head
@@ -143,7 +143,7 @@ EntityTypeDef makeWoolly() {
 
 EntityTypeDef makeBunny() {
   const glm::vec3 fur{0.80f, 0.66f, 0.50f}, pink{0.95f, 0.65f, 0.72f};
-  EntityTypeDef d{"Bunny", 0.2f, 0.5f, 0, 0, 2.6f, {}, makeHopper, {}, {}};
+  EntityTypeDef d{"Bunny", 0.2f, 0.5f, /*max_health=*/3, 0, 2.6f, {}, makeHopper, {{ItemId::RAW_MEAT, 1}}, {}};
   d.model = {
       {{-0.17f, 0.08f, -0.15f}, {0.34f, 0.24f, 0.36f}, fur},          // body
       {{-0.12f, 0.20f, -0.33f}, {0.24f, 0.20f, 0.20f}, fur},          // head
@@ -190,7 +190,7 @@ EntityTypeDef makeShellTurtle() {
 EntityTypeDef makeBlossomDeer() {
   const glm::vec3 coat{0.72f, 0.46f, 0.32f}, leg{0.52f, 0.33f, 0.22f},
       blossom{0.96f, 0.62f, 0.78f}, pale{0.92f, 0.84f, 0.72f}, nose{0.16f, 0.11f, 0.10f};
-  EntityTypeDef d{"Blossom Deer", 0.4f, 1.5f, 0, 0, 2.2f, {}, makeGrazer, {}, {}};
+  EntityTypeDef d{"Blossom Deer", 0.4f, 1.5f, /*max_health=*/8, 0, 2.2f, {}, makeGrazer, {{ItemId::RAW_MEAT, 2}}, {}};
   d.model = {
       {{-0.28f, 0.70f, -0.45f}, {0.56f, 0.42f, 0.90f}, coat},          // body
       {{0.27f, 0.85f, -0.20f}, {0.02f, 0.16f, 0.16f}, blossom},        // spots
@@ -218,7 +218,7 @@ EntityTypeDef makeBlossomDeer() {
 EntityTypeDef makeChicken() {
   const glm::vec3 feather{0.97f, 0.96f, 0.92f}, wing{0.88f, 0.86f, 0.80f},
       red{0.88f, 0.18f, 0.16f}, beak{0.98f, 0.76f, 0.20f}, leg{0.95f, 0.58f, 0.18f};
-  EntityTypeDef d{"Chicken", 0.2f, 0.7f, 0, 0, 2.0f, {}, makeGrazer, {}, {}};
+  EntityTypeDef d{"Chicken", 0.2f, 0.7f, /*max_health=*/4, 0, 2.0f, {}, makeGrazer, {{ItemId::RAW_MEAT, 1}}, {}};
   d.model = {
       {{-0.16f, 0.22f, -0.18f}, {0.32f, 0.28f, 0.40f}, feather},      // body
       {{-0.11f, 0.42f, -0.32f}, {0.22f, 0.24f, 0.18f}, feather},      // head
@@ -243,7 +243,7 @@ EntityTypeDef makeChicken() {
 EntityTypeDef makePig() {
   const glm::vec3 pink{0.95f, 0.66f, 0.68f}, dark{0.84f, 0.52f, 0.56f},
       snout{0.98f, 0.78f, 0.78f}, nostril{0.45f, 0.22f, 0.25f};
-  EntityTypeDef d{"Pig", 0.4f, 0.9f, 0, 0, 1.6f, {}, makeGrazer, {}, {}};
+  EntityTypeDef d{"Pig", 0.4f, 0.9f, /*max_health=*/8, 0, 1.6f, {}, makeGrazer, {{ItemId::RAW_MEAT, 2}}, {}};
   d.model = {
       {{-0.32f, 0.28f, -0.44f}, {0.64f, 0.46f, 0.88f}, pink},          // body
       {{-0.24f, 0.36f, -0.74f}, {0.48f, 0.42f, 0.32f}, pink},          // head
@@ -268,7 +268,7 @@ EntityTypeDef makeCow() {
   const glm::vec3 white{0.96f, 0.95f, 0.92f}, black{0.12f, 0.11f, 0.11f},
       muzzle{0.95f, 0.70f, 0.70f}, nostril{0.45f, 0.24f, 0.26f}, horn{0.92f, 0.88f, 0.74f},
       udder{0.97f, 0.68f, 0.72f};
-  EntityTypeDef d{"Cow", 0.4f, 1.3f, 0, 0, 1.5f, {}, makeGrazer, {}, {}};
+  EntityTypeDef d{"Cow", 0.4f, 1.3f, /*max_health=*/10, 0, 1.5f, {}, makeGrazer, {{ItemId::RAW_MEAT, 3}}, {}};
   d.model = {
       {{-0.36f, 0.55f, -0.50f}, {0.72f, 0.56f, 1.00f}, white},         // body
       {{0.36f, 0.70f, -0.30f}, {0.02f, 0.30f, 0.34f}, black},          // patches
