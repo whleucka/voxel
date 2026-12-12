@@ -392,3 +392,60 @@ Intent MountBrain::think(const Entity &self, const BrainContext &ctx) {
   in.halt = true; // tamed: it waits where it was left
   return in;
 }
+
+// ─── Sharks ────────────────────────────────────────────────────────────
+
+SharkBrain::SharkBrain(float notice_range, float give_up_range)
+    : notice(notice_range), give_up(give_up_range) {}
+
+bool SharkBrain::swimming(const World &world, glm::vec3 feet) {
+  return isWater(world.getBlockAt(feet + glm::vec3(0.0f, 0.4f, 0.0f))) ||
+         isWater(world.getBlockAt(feet + glm::vec3(0.0f, 1.2f, 0.0f)));
+}
+
+Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
+  if (self.calm_ms > 0 || !SwimBrain::inWater(self, ctx.world)) {
+    engaged = false;
+    return swim.think(self, ctx);
+  }
+  const glm::vec3 mid = self.body.position + glm::vec3(0.0f, self.body.height * 0.5f, 0.0f);
+  const glm::vec3 *target = nullptr;
+  float nearest = std::numeric_limits<float>::max();
+  for (const glm::vec3 &t : ctx.targets) {
+    if (!swimming(ctx.world, t)) continue;
+    const float d = glm::distance(t, self.body.position);
+    if (d < nearest) {
+      nearest = d;
+      target = &t;
+    }
+  }
+  const bool angry = self.angry_ms > 0;
+  const float reach = engaged ? (angry ? std::max(give_up, kAngryRange) : give_up)
+                              : (angry ? kAngryRange : notice);
+  if (!target || nearest > reach) {
+    engaged = false;
+    return swim.think(self, ctx);
+  }
+  engaged = true;
+
+  Intent in;
+  in.attacking = true;
+  in.speed = kChargeSpeed;
+  in.yaw = self.yaw;
+  glm::vec3 to = *target + glm::vec3(0.0f, 0.9f, 0.0f) - mid;
+  if (glm::length(to) < 0.05f) return in;
+  glm::vec3 dir = glm::normalize(to);
+  // Never out of the water: along the level if it would break the surface
+  // (or touch bottom), else it waits where it is.
+  if (!SwimBrain::waterAhead(self, ctx.world, dir, 0.5f)) {
+    const glm::vec3 flat(dir.x, 0.0f, dir.z);
+    if (glm::length(flat) > 1e-3f && SwimBrain::waterAhead(self, ctx.world, glm::normalize(flat), 0.5f))
+      dir = glm::normalize(flat);
+    else
+      return in;
+  }
+  in.move_dir = {dir.x, dir.z};
+  in.rise = dir.y;
+  if (glm::length(in.move_dir) > 1e-3f) in.yaw = glm::degrees(std::atan2(dir.x, -dir.z));
+  return in;
+}

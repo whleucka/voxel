@@ -19,6 +19,7 @@
   - **Giraffes** tower over the plains. They nibble any leaves, and a heart is all the thanks you get.
   - **Grizzly Bears** roam the mountains. Get within about eight blocks, or hit one, and it charges; it gives up once you're well away. A handful of berries calms it down for a minute. On Peaceful they leave you be.
   - **Pandas** sit about in the cherry groves. They're grumpy rather than fierce: come within five blocks, or hit one, and it comes for you, but it's softer than a bear. Cherry leaves calm it.
+  - **Sharks** cruise the deep ocean, well out from shore. Swim within twelve blocks of one and it comes for you; climb into a boat or get out of the water and it gives up. Any raw fish calms it, and it's hunted for meat like the rest. On Peaceful they leave you be.
   - At night, Gloomlings, Thorn Crawlers and Zombies come out, Mummies shuffle through the desert (and stay after sunrise), and Cave Grumbles lurk in the dark underground.
   - Pebblefish, Sunfin and glowing Glowfin swim in lakes, the sea and cave pools.
 - **Journal:** press **J** for your own book of side quests, with a stamp and a gift for each one you finish, and a collection of every creature, fish, gem and plant, each a "???" with a clue until you find it ([more below](#journal)).

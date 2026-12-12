@@ -2782,9 +2782,12 @@ void Game::enemyAttacks() {
       if (boxGap(p_lo, p_hi, e_lo, e_hi) > kEnemyContactRange) continue;
 
       const EntityTypeDef &def = entityType(e.kind);
+      if (def.swims && ps->riding) continue; // safe in a boat
       const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
       ps->vitals.damage(scaledDamage(damage, g_settings.difficulty));
-      ps->hurt_by = (def.enemy ? "was beaten by a " : "was mauled by a ") + std::string(def.name);
+      ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)
+                              : "was " + std::string(def.aggressive->verb) + " by a " +
+                                    std::string(def.name);
       e.attack_cooldown_ms = kEnemyAttackCooldownMs;
 
       glm::vec2 away(ps->position.x - e.body.position.x, ps->position.z - e.body.position.z);

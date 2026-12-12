@@ -139,6 +139,28 @@ private:
   bool engaged_ = false;
 };
 
+// Sharks: aggressive swimmers (AggressiveDef). It drifts like a fish until
+// a player swimming (in the water, not in a boat or on the shore) comes
+// within `notice`, or kAngryRange for a while after it's hit; then it
+// swims straight at the nearest, up and down too, never out of the water,
+// until they're past `give_up` or out of the water. Fed, it leaves
+// everyone be.
+class SharkBrain : public Brain {
+public:
+  static constexpr float kAngryRange = 32.0f;
+  static constexpr float kChargeSpeed = 1.5f; // times its cruising speed
+
+  SharkBrain(float notice, float give_up);
+  Intent think(const Entity &self, const BrainContext &ctx) override;
+  // Someone with their feet at `feet` is in the water.
+  static bool swimming(const World &world, glm::vec3 feet);
+
+private:
+  float notice, give_up;
+  SwimBrain swim;
+  bool engaged = false;
+};
+
 // Mounts (horses). A wild one grazes like any animal (and runs when hit);
 // a tamed one stands where it was left, turning its head now and then.
 class MountBrain : public Brain {

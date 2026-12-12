@@ -120,6 +120,8 @@ namespace {
 // ripe crop gives (its produce and seeds; tilling grass turns up seeds too).
 bool survivalFood(ItemId food) {
   if (food == ItemId::BERRIES) return true; // picked off berry bushes
+  if (food == ItemId::RAW_PEBBLEFISH || food == ItemId::RAW_SUNFIN || food == ItemId::RAW_GLOWFIN)
+    return true; // caught on a rod
   if (auto b = itemDef(food).places) return dropFor(*b) == food;
   std::mt19937 rng{5};
   for (int v = 1; v < 256; ++v) {
@@ -186,7 +188,12 @@ TEST_CASE("the animals are sized and fed") {
     CHECK_FALSE(d.animal->ground.empty());
     int swinging = 0;
     for (const ModelBox &b : d.model) swinging += b.swing != 0;
-    // A chicken has two legs; hooves (socks) swing with their legs.
+    // A chicken has two legs; hooves (socks) swing with their legs. A
+    // shark has none: its tail wags.
+    if (entityType(k).swims) {
+      CHECK(swinging == 0);
+      continue;
+    }
     const int legs = k == EntityKind::Chicken ? 2 : 4;
     CHECK(swinging > 0);
     CHECK(swinging % legs == 0);
@@ -314,7 +321,8 @@ TEST_CASE("a grizzly bear is a wild animal that fights, hunted for meat and calm
   CHECK(d.animal->eats == std::vector<ItemId>{ItemId::BERRIES});
   CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::MOUNTAIN});
   for (EntityKind k : kAnimalKinds)
-    CHECK(isAggressive(k) == (k == EntityKind::GrizzlyBear || k == EntityKind::Panda));
+    CHECK(isAggressive(k) == (k == EntityKind::GrizzlyBear || k == EntityKind::Panda ||
+                              k == EntityKind::Shark));
 }
 
 TEST_CASE("a bear leaves you be until you come close, then gives up once you're far off") {

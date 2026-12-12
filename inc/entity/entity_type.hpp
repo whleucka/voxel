@@ -42,6 +42,7 @@ enum class EntityKind : uint16_t {
   Giraffe = 25,
   Camel = 26,       // a mount, in the desert, for two
   Panda = 27,       // grumpy: aggressive, like the bear
+  Shark = 28,       // aggressive, in the deep sea: goes for swimmers
 };
 
 // One cuboid of a box model, in blocks, relative to the entity's feet
@@ -91,6 +92,7 @@ struct AggressiveDef {
   int damage = 3;          // per contact hit, on Normal
   float notice = 8.0f;     // blocks
   float give_up = 20.0f;   // blocks
+  std::string_view verb = "mauled"; // "was <verb> by a <name>"
 };
 
 // Animals that are ridden once tamed (entity/horse.hpp): how fast and high
@@ -149,6 +151,9 @@ struct EntityTypeDef {
   // Tamed with treats like a pet (AnimalDef::tame_treats), but ridden, not
   // followed: a tamed one stays where it's left. See entity/horse.hpp.
   std::optional<MountDef> mount = std::nullopt;
+  // Lives in water like a fish (a swimming body, gone if stranded), but
+  // isn't one: it can be hurt, and isn't caught on a rod (the Shark).
+  bool swims = false;
 };
 
 const EntityTypeDef &entityType(EntityKind kind);
@@ -186,7 +191,8 @@ constexpr EntityKind kAnimalKinds[] = {EntityKind::Woolly,      EntityKind::Bunn
                                        EntityKind::Chicken,     EntityKind::Pig,
                                        EntityKind::Cow,         EntityKind::GrizzlyBear,
                                        EntityKind::Horse,       EntityKind::Giraffe,
-                                       EntityKind::Camel,       EntityKind::Panda};
+                                       EntityKind::Camel,       EntityKind::Panda,
+                                       EntityKind::Shark};
 constexpr EntityKind kEnemyKinds[] = {EntityKind::Gloomling, EntityKind::ThornCrawler,
                                       EntityKind::CaveGrumble, EntityKind::Zombie,
                                       EntityKind::Mummy};

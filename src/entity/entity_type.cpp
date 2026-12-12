@@ -474,6 +474,40 @@ EntityTypeDef makePanda() {
   return d;
 }
 
+std::unique_ptr<Brain> makeSharkBrain() {
+  return std::make_unique<SharkBrain>(12.0f, 20.0f);
+}
+
+EntityTypeDef makeShark() {
+  const glm::vec3 grey{0.45f, 0.52f, 0.58f}, dark{0.33f, 0.39f, 0.45f},
+      belly{0.92f, 0.93f, 0.92f}, mouth{0.20f, 0.12f, 0.14f};
+  EntityTypeDef d{"Shark", 0.5f, 0.8f, /*max_health=*/16, 0, 2.0f, {}, makeSharkBrain,
+                  {{ItemId::RAW_MEAT, 3}}, {}};
+  d.model = {
+      {{-0.30f, 0.10f, -0.90f}, {0.60f, 0.55f, 1.60f}, grey},          // body
+      {{-0.29f, 0.08f, -0.85f}, {0.58f, 0.10f, 1.50f}, belly},         // white belly
+      {{-0.22f, 0.16f, -1.20f}, {0.44f, 0.40f, 0.32f}, grey},          // snout
+      {{-0.18f, 0.20f, -1.205f}, {0.36f, 0.05f, 0.01f}, mouth},        // a grin
+      {{-0.14f, 0.25f, -1.21f}, {0.04f, 0.04f, 0.01f}, belly},         // teeth
+      {{-0.02f, 0.25f, -1.21f}, {0.04f, 0.04f, 0.01f}, belly},
+      {{0.10f, 0.25f, -1.21f}, {0.04f, 0.04f, 0.01f}, belly},
+      {{-0.225f, 0.42f, -1.10f}, {0.01f, 0.06f, 0.06f}, kEyeBlack},    // eyes
+      {{0.215f, 0.42f, -1.10f}, {0.01f, 0.06f, 0.06f}, kEyeBlack},
+      {{-0.04f, 0.65f, -0.40f}, {0.08f, 0.42f, 0.36f}, dark},          // the fin
+      {{-0.60f, 0.12f, -0.55f}, {0.30f, 0.04f, 0.26f}, dark},          // side fins
+      {{0.30f, 0.12f, -0.55f}, {0.30f, 0.04f, 0.26f}, dark},
+      {{-0.18f, 0.20f, 0.70f}, {0.36f, 0.35f, 0.40f}, grey},           // tail end
+      {{-0.04f, 0.02f, 1.05f}, {0.08f, 0.72f, 0.26f}, dark, 0, false, true}, // tail fin
+  };
+  // Any raw fish calms it; it gives nothing back. It's put in the sea by
+  // its own spawn rule, so `ground` is unused.
+  d.animal = AnimalDef{{ItemId::RAW_PEBBLEFISH, ItemId::RAW_SUNFIN, ItemId::RAW_GLOWFIN}, {},
+                       {BiomeType::OCEAN}, {BlockType::WATER}};
+  d.aggressive = AggressiveDef{/*damage=*/3, /*notice=*/12.0f, /*give_up=*/20.0f, "bitten"};
+  d.swims = true;
+  return d;
+}
+
 // ─── Pets ──────────────────────────────────────────────────────────────
 // Strays wander until tamed; then they follow their owner (PetBrain). The
 // collar box only shows once a pet has an owner.
@@ -785,6 +819,7 @@ const EntityTypeDef kHorse = makeHorse();
 const EntityTypeDef kCamel = makeCamel();
 const EntityTypeDef kGiraffe = makeGiraffe();
 const EntityTypeDef kPanda = makePanda();
+const EntityTypeDef kShark = makeShark();
 
 // White, red, orange, yellow, green, blue, purple, pink: the beds' colours.
 constexpr glm::vec3 kCollars[kCollarColours] = {
@@ -821,7 +856,8 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::Horse:
     case EntityKind::Giraffe:
     case EntityKind::Camel:
-    case EntityKind::Panda:        return true;
+    case EntityKind::Panda:
+    case EntityKind::Shark:        return true;
   }
   return false;
 }
@@ -866,6 +902,7 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Giraffe:      return kGiraffe;
     case EntityKind::Camel:        return kCamel;
     case EntityKind::Panda:        return kPanda;
+    case EntityKind::Shark:        return kShark;
   }
   return kTestCreature;
 }

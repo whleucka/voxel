@@ -26,7 +26,7 @@ std::optional<EntityId> EntityStore::spawn(EntityKind kind, glm::vec3 pos) {
   e.body.half_width = def.half_width;
   e.body.height = def.height;
   e.body.eye_height = def.height * 0.85f;
-  e.body.swims = def.fish.has_value();
+  e.body.swims = def.fish.has_value() || def.swims;
   e.health = def.max_health;
   if (def.brain) e.brain = def.brain();
 
@@ -85,7 +85,7 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
     // Unloaded ground: freeze rather than fall out of the world.
     if (!chunkLoaded(world, e.body.position)) continue;
 
-    if (def.fish) {
+    if (def.fish || def.swims) {
       e.stranded_ms = SwimBrain::inWater(e, world) ? 0 : e.stranded_ms + kTickMs;
       if (e.stranded_ms >= kStrandedMs) {
         gone.push_back(id);
