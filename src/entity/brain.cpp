@@ -217,7 +217,7 @@ Intent ChaseBrain::think(const Entity &self, const BrainContext &ctx) {
   float nearest = std::numeric_limits<float>::max();
   for (const glm::vec3 &t : ctx.targets) {
     float d = glm::distance(t, pos);
-    if (d <= kSenseRange && d < nearest) {
+    if (d <= opts.sense_range && d < nearest) {
       nearest = d;
       target = &t;
     }
@@ -331,4 +331,52 @@ Intent PetBrain::think(const Entity &self, const BrainContext &ctx) {
   }
   const glm::vec3 target[] = {owner};
   return walk.think(self, BrainContext{ctx.world, ctx.rng, target});
+}
+
+// ─── Wild animals that fight ───────────────────────────────────────────
+
+namespace {
+ChaseOptions wildChase() {
+  ChaseOptions o;
+  o.sense_range = std::numeric_limits<float>::max(); // WildBrain picks who
+  return o;
+}
+WanderOptions wildWander() {
+  WanderOptions o;
+  o.cautious = true;
+  return o;
+}
+} // namespace
+
+WildBrain::WildBrain(float notice_range, float give_up_range)
+    : notice(notice_range), give_up(give_up_range), wander(wildWander()), chase(wildChase()) {}
+
+Intent WildBrain::think(const Entity &self, const BrainContext &ctx) {
+  if (self.calm_ms > 0) {
+    engaged_ = false;
+    return wander.think(self, ctx);
+  }
+  const glm::vec3 *target = nullptr;
+  float nearest = std::numeric_limits<float>::max();
+  for (const glm::vec3 &t : ctx.targets) {
+    const float d = glm::distance(t, self.body.position);
+    if (d < nearest) {
+      nearest = d;
+      target = &t;
+    }
+  }
+  const bool angry = self.angry_ms > 0;
+  const float reach = engaged_ ? (angry ? std::max(give_up, kAngryRange) : give_up)
+                               : (angry ? kAngryRange : notice);
+  if (!target || nearest > reach) {
+    engaged_ = false;
+    return wander.think(self, ctx);
+  }
+  engaged_ = true;
+  const glm::vec3 only = *target;
+  const BrainContext one{ctx.world, ctx.rng, std::span<const glm::vec3>(&only, 1)};
+  Intent in = chase.think(self, one);
+  in.speed = kChargeSpeed;
+  in.attacking = true;
+  return in;
 }

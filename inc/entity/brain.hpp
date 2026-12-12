@@ -19,6 +19,7 @@ struct Intent {
   float yaw = 0.0f;         // degrees; 0 faces -Z
   bool halt = false;        // stop dead rather than coast (on the ground)
   float speed = 1.0f;       // times the creature's walk speed
+  bool attacking = false;   // aggressive animals: going for someone
 };
 
 // What a brain can see: the world, the Game's RNG and where the living
@@ -88,6 +89,7 @@ private:
 struct ChaseOptions {
   bool hop = false;  // bounce along while moving (Gloomlings)
   PathParams path;   // height_cells is taken from the creature's own height
+  float sense_range = 24.0f; // players further off are ignored
 };
 
 // Hunts the nearest living player within kSenseRange along an A* path,
@@ -114,6 +116,27 @@ private:
   bool have_path = false;
   glm::vec3 planned_for{0.0f};
   int replan_ms = 0;
+};
+
+// Wild animals that fight (AggressiveDef). It wanders like a grazer until a
+// living player comes within `notice` (or kAngryRange, for a while after
+// it's hit), then charges the nearest one along a path, a little faster
+// than it walks, until they're past `give_up` (or kAngryRange). Fed, it
+// leaves everyone be.
+class WildBrain : public Brain {
+public:
+  static constexpr float kAngryRange = 32.0f;
+  static constexpr float kChargeSpeed = 1.5f; // times the walk speed
+
+  WildBrain(float notice, float give_up);
+  Intent think(const Entity &self, const BrainContext &ctx) override;
+  bool engaged() const { return engaged_; }
+
+private:
+  float notice, give_up;
+  WanderBrain wander;
+  ChaseBrain chase;
+  bool engaged_ = false;
 };
 
 // Pets. A stray wanders cautiously. A pet that's sitting, or whose owner

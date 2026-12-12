@@ -299,6 +299,39 @@ EntityTypeDef makeCow() {
   return d;
 }
 
+// ─── Wild animals that fight ───────────────────────────────────────────
+
+std::unique_ptr<Brain> makeBearBrain() {
+  return std::make_unique<WildBrain>(8.0f, 20.0f);
+}
+
+EntityTypeDef makeGrizzlyBear() {
+  const glm::vec3 fur{0.45f, 0.29f, 0.16f}, dark{0.33f, 0.21f, 0.11f},
+      tip{0.62f, 0.48f, 0.32f}, muzzle{0.70f, 0.55f, 0.38f}, nose{0.10f, 0.08f, 0.07f},
+      claw{0.90f, 0.86f, 0.74f};
+  EntityTypeDef d{"Grizzly Bear", 0.55f, 1.3f, /*max_health=*/20, 0, 1.6f, {}, makeBearBrain,
+                  {{ItemId::RAW_MEAT, 4}}, {}};
+  d.model = {
+      {{-0.50f, 0.45f, -0.70f}, {1.00f, 0.75f, 1.40f}, fur},           // body
+      {{-0.36f, 1.18f, -0.62f}, {0.72f, 0.14f, 0.50f}, tip},           // the grizzled hump
+      {{-0.30f, 0.62f, -1.12f}, {0.60f, 0.54f, 0.46f}, fur},           // head
+      {{-0.16f, 0.64f, -1.30f}, {0.32f, 0.24f, 0.20f}, muzzle},
+      {{-0.07f, 0.78f, -1.315f}, {0.14f, 0.08f, 0.02f}, nose},
+      {{-0.20f, 0.96f, -1.125f}, {0.08f, 0.07f, 0.01f}, kEyeBlack},    // eyes
+      {{0.12f, 0.96f, -1.125f}, {0.08f, 0.07f, 0.01f}, kEyeBlack},
+      {{-0.31f, 1.14f, -0.98f}, {0.15f, 0.13f, 0.08f}, dark},          // round ears
+      {{0.16f, 1.14f, -0.98f}, {0.15f, 0.13f, 0.08f}, dark},
+      {{-0.08f, 0.80f, 0.68f}, {0.16f, 0.14f, 0.08f}, dark},           // stubby tail
+  };
+  addLegs(d.model, 0.48f, -0.66f, 0.66f, {0.28f, 0.48f, 0.30f}, dark);
+  addSocks(d.model, 0.48f, -0.66f, 0.66f, {0.28f, 0.48f, 0.30f}, 0.05f, claw); // claws
+  // Berries calm it; it gives nothing back.
+  d.animal = AnimalDef{{ItemId::BERRIES}, {}, {BiomeType::MOUNTAIN},
+                       {BlockType::GRASS, BlockType::SNOW, BlockType::SNOW_DIRT}};
+  d.aggressive = AggressiveDef{/*damage=*/3, /*notice=*/8.0f, /*give_up=*/20.0f};
+  return d;
+}
+
 // ─── Pets ──────────────────────────────────────────────────────────────
 // Strays wander until tamed; then they follow their owner (PetBrain). The
 // collar box only shows once a pet has an owner.
@@ -605,6 +638,7 @@ const EntityTypeDef kKitten = makeKitten();
 const EntityTypeDef kChicken = makeChicken();
 const EntityTypeDef kPig = makePig();
 const EntityTypeDef kCow = makeCow();
+const EntityTypeDef kGrizzlyBear = makeGrizzlyBear();
 
 // White, red, orange, yellow, green, blue, purple, pink: the beds' colours.
 constexpr glm::vec3 kCollars[kCollarColours] = {
@@ -636,7 +670,8 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::LitTnt:
     case EntityKind::Chicken:
     case EntityKind::Pig:
-    case EntityKind::Cow:          return true;
+    case EntityKind::Cow:
+    case EntityKind::GrizzlyBear:  return true;
   }
   return false;
 }
@@ -676,6 +711,7 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Chicken:      return kChicken;
     case EntityKind::Pig:          return kPig;
     case EntityKind::Cow:          return kCow;
+    case EntityKind::GrizzlyBear:  return kGrizzlyBear;
   }
   return kTestCreature;
 }

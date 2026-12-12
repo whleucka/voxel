@@ -119,6 +119,7 @@ namespace {
 // Something a survival player can get: a block that drops itself, or what a
 // ripe crop gives (its produce and seeds; tilling grass turns up seeds too).
 bool survivalFood(ItemId food) {
+  if (food == ItemId::BERRIES) return true; // picked off berry bushes
   if (auto b = itemDef(food).places) return dropFor(*b) == food;
   std::mt19937 rng{5};
   for (int v = 1; v < 256; ++v) {
@@ -177,7 +178,8 @@ TEST_CASE("the animals are sized and fed") {
       CAPTURE(itemDef(food).name);
       CHECK(survivalFood(food));
     }
-    CHECK(isValidItem(d.animal->product.id));
+    if (isAggressive(k)) CHECK(d.animal->product.empty()); // calmed, not grateful
+    else CHECK(isValidItem(d.animal->product.id));
     for (ItemId other : d.animal->other_products) CHECK(isValidItem(other));
     CHECK_FALSE(d.animal->biomes.empty());
     CHECK_FALSE(d.animal->ground.empty());
@@ -267,4 +269,91 @@ TEST_CASE("no animals spawn at night") {
   std::vector<glm::vec3> players{{8.0f, 100.0f, 8.0f}};
   for (int i = 0; i < 20 * 30; ++i) spawner.tick(store, world, rng, players, 0.0f);
   CHECK(store.size() == 0);
+}
+
+// ─── Wild animals that fight ───────────────────────────────────────────
+
+namespace {
+// A bear on a stone floor, held where it's put; the player's feet at `me`.
+struct BearRig {
+  BrainRig r;
+  BearRig(glm::vec3 bear, glm::vec3 me) {
+    fill(r.world, {0, kBase, 0}, {15, kBase, 15}, BlockType::STONE);
+    fill(r.world, {0, kBase + 1, 0}, {15, kBase + 4, 15}, BlockType::AIR);
+    auto e = r.store.spawn(EntityKind::GrizzlyBear, bear);
+    REQUIRE(e);
+    r.id = *e;
+    r.players = {me};
+  }
+  Entity &bear() { return *r.store.find(r.id); }
+  // A few ticks, the bear put back each time: is it going for them?
+  void tick() { r.store.tick(r.world, r.rng, r.players, r.players); }
+  bool attacking(int ticks = 5) {
+    const glm::vec3 at = bear().body.position;
+    for (int i = 0; i < ticks; ++i) {
+      tick();
+      bear().body.position = at;
+      bear().body.velocity = glm::vec3(0.0f);
+    }
+    return bear().attacking;
+  }
+};
+constexpr glm::vec3 kBearAt{8.0f, kBase + 1.0f, 8.0f};
+} // namespace
+
+TEST_CASE("a grizzly bear is a wild animal that fights, hunted for meat and calmed with berries") {
+  const EntityTypeDef &d = entityType(EntityKind::GrizzlyBear);
+  REQUIRE(isAnimal(EntityKind::GrizzlyBear));
+  REQUIRE(isAggressive(EntityKind::GrizzlyBear));
+  CHECK_FALSE(isEnemy(EntityKind::GrizzlyBear));
+  CHECK_FALSE(isPetKind(EntityKind::GrizzlyBear));
+  CHECK(d.max_health == 20);
+  CHECK(d.aggressive->damage == 3);
+  CHECK(d.drops[0].count == 4);
+  CHECK(d.animal->eats == std::vector<ItemId>{ItemId::BERRIES});
+  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::MOUNTAIN});
+  for (EntityKind k : kAnimalKinds)
+    if (k != EntityKind::GrizzlyBear) CHECK_FALSE(isAggressive(k));
+}
+
+TEST_CASE("a bear leaves you be until you come close, then gives up once you're far off") {
+  const float notice = entityType(EntityKind::GrizzlyBear).aggressive->notice;
+  const float give_up = entityType(EntityKind::GrizzlyBear).aggressive->give_up;
+  BearRig b(kBearAt, kBearAt + glm::vec3(notice + 2.0f, 0.0f, 0.0f));
+  CHECK_FALSE(b.attacking());
+  b.r.players = {kBearAt + glm::vec3(notice - 2.0f, 0.0f, 0.0f)};
+  CHECK(b.attacking());
+  // Backing off past where it noticed you isn't enough...
+  b.r.players = {kBearAt + glm::vec3(notice + 4.0f, 0.0f, 0.0f)};
+  CHECK(b.attacking());
+  // ...but past give_up it is.
+  b.r.players = {kBearAt + glm::vec3(give_up + 1.0f, 0.0f, 0.0f)};
+  CHECK_FALSE(b.attacking());
+}
+
+TEST_CASE("a hit bear charges from further off; a fed one leaves everyone be") {
+  BearRig b(kBearAt, kBearAt + glm::vec3(16.0f, 0.0f, 0.0f));
+  CHECK_FALSE(b.attacking());
+  b.bear().angry_ms = 10000;
+  CHECK(b.attacking());
+  b.bear().calm_ms = 10000;
+  CHECK_FALSE(b.attacking());
+  b.r.players = {kBearAt + glm::vec3(2.0f, 0.0f, 0.0f)}; // even right beside it
+  CHECK_FALSE(b.attacking());
+}
+
+TEST_CASE("a charging bear closes in, faster than it walks") {
+  BearRig b(kBearAt + glm::vec3(-4.0f, 0.0f, 0.0f), kBearAt + glm::vec3(3.0f, 0.0f, 0.0f));
+  const float start = b.bear().body.position.x;
+  for (int i = 0; i < 30; ++i) b.tick(); // a second and a half
+  CHECK(b.bear().attacking);
+  const float walk = entityType(EntityKind::GrizzlyBear).walk_speed;
+  CHECK(b.bear().body.position.x - start > walk * 1.5f * 1.1f); // further than a walk
+}
+
+TEST_CASE("with no one to chase (Peaceful), a bear just wanders") {
+  BearRig b(kBearAt, kBearAt + glm::vec3(1.0f, 0.0f, 0.0f));
+  b.r.players.clear();
+  b.bear().angry_ms = 10000;
+  CHECK_FALSE(b.attacking(40));
 }

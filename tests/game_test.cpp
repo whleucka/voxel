@@ -4065,6 +4065,52 @@ TEST_CASE_FIXTURE(ChatGame, "running out of breath is drowning") {
   CHECK(told == std::vector<std::string>{me().name + " drowned"});
 }
 
+namespace {
+// EnemyGame, with a Grizzly Bear right beside the player in place of the Grumble.
+struct BearGame : EnemyGame {
+  BearGame() {
+    game.entities().remove(enemy);
+    enemy = spawnEnemy(EntityKind::GrizzlyBear);
+    run(SetTimeOfDay{kNoonSeconds});
+    pollAll(conn);
+  }
+};
+} // namespace
+
+TEST_CASE_FIXTURE(BearGame, "a bear beside you mauls you, harder than a Grumble") {
+  tick();
+  CHECK(health() == Vitals::kMax - entityType(EntityKind::GrizzlyBear).aggressive->damage);
+  CHECK(game.findPlayer(id)->hurt_by == "was mauled by a Grizzly Bear");
+  CHECK(foe()); // not an enemy: daylight and Peaceful leave it be
+}
+
+TEST_CASE_FIXTURE(BearGame, "berries calm a bear: no mauling, and no gift") {
+  wield(ItemId::BERRIES);
+  CHECK(reason(run(InteractEntity{enemy})) == "");
+  CHECK(foe()->calm_ms == Game::kCalmMs);
+  for (int i = 0; i < 40; ++i) tick();
+  CHECK(health() == Vitals::kMax);
+  int dropped = 0;
+  for (const auto &[eid, e] : game.entities().all()) dropped += e.kind == EntityKind::DroppedItem;
+  CHECK(dropped == 0);
+}
+
+TEST_CASE_FIXTURE(BearGame, "a hit bear gets angry, not scared, and a calm one is angered again") {
+  foe()->calm_ms = Game::kCalmMs;
+  CHECK(reason(run(AttackEntity{enemy})) == "");
+  CHECK(foe()->angry_ms == Game::kAngryMs);
+  CHECK(foe()->calm_ms == 0);
+  CHECK(foe()->flee_ms == 0);
+}
+
+TEST_CASE_FIXTURE(BearGame, "on Peaceful a bear stays, but never hurts") {
+  g_settings.difficulty = Difficulty::Peaceful;
+  for (int i = 0; i < 40; ++i) tick();
+  CHECK(health() == Vitals::kMax);
+  REQUIRE(foe());
+  CHECK_FALSE(foe()->attacking);
+}
+
 TEST_CASE_FIXTURE(EnemyGame, "being beaten by an enemy is told with its name") {
   pollAll(conn);
   std::vector<std::string> told;

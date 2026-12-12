@@ -40,6 +40,9 @@ struct Entity {
   int product_delay_ms = 0; // until the product pops out
   bool product_pending = false;
   int flee_ms = 0;          // hit: running from flee_from until this runs out
+  int angry_ms = 0;         // aggressive ones, hit: they charge from further off
+  int calm_ms = 0;          // aggressive ones, fed: they leave everyone be
+  bool attacking = false;   // aggressive ones: on the attack (contact hurts)
   glm::vec3 flee_from{0.0f};
 
   // Pets only

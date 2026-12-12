@@ -2306,7 +2306,10 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   away = glm::normalize(away) * kKnockback;
   e->body.velocity = {away.x, kKnockUp, away.y};
   e->body.on_ground = false;
-  if (isAnimal(e->kind)) { // it runs for it
+  if (isAggressive(e->kind)) { // it fights back
+    e->angry_ms = kAngryMs;
+    e->calm_ms = 0;
+  } else if (isAnimal(e->kind)) { // it runs for it
     e->flee_ms = kFleeMs;
     e->flee_from = ps->position;
   }
@@ -2360,6 +2363,11 @@ void Game::apply(Client &client, const InteractEntity &cmd) {
   recordDeed(*ps, Deed::FedAnimal);
   e->happy_ms = kHappyMs;
   e->fed_cooldown_ms = kFedCooldownMs;
+  if (isAggressive(e->kind)) { // calmed, not grateful: no gift
+    e->calm_ms = kCalmMs;
+    e->angry_ms = 0;
+    return;
+  }
   e->product_delay_ms = kProductDelayMs;
   e->product_pending = true;
 }
@@ -2641,7 +2649,9 @@ void Game::removeEnemies() {
   bool peaceful = g_settings.difficulty == Difficulty::Peaceful;
   bool day = !isNight(clock_.fractionOfDay());
   std::vector<EntityId> gone;
-  for (const auto &[id, e] : entities_.all()) {
+  for (auto &[id, e] : entities_.all()) {
+    // Peaceful: wild animals that fight stay calm instead of going away.
+    if (peaceful && isAggressive(e.kind)) e.calm_ms = std::max(e.calm_ms, 2 * kTickMs);
     if (!isEnemy(e.kind)) continue;
     if (peaceful) {
       gone.push_back(id);
@@ -2733,14 +2743,18 @@ void Game::enemyAttacks() {
     glm::vec3 p_hi = ps->position + glm::vec3(kPlayerHalfWidth, ps->height(), kPlayerHalfWidth);
 
     for (auto &[id, e] : entities_.all()) {
-      if (!isEnemy(e.kind) || e.attack_cooldown_ms > 0) continue;
+      // Enemies hurt on contact; aggressive animals only while on the attack.
+      const bool fights = isEnemy(e.kind) || (isAggressive(e.kind) && e.attacking && e.calm_ms == 0);
+      if (!fights || e.attack_cooldown_ms > 0) continue;
       glm::vec3 half(e.body.half_width, 0.0f, e.body.half_width);
       glm::vec3 e_lo = e.body.position - half;
       glm::vec3 e_hi = e.body.position + half + glm::vec3(0.0f, e.body.height, 0.0f);
       if (boxGap(p_lo, p_hi, e_lo, e_hi) > kEnemyContactRange) continue;
 
-      ps->vitals.damage(scaledDamage(entityType(e.kind).enemy->damage, g_settings.difficulty));
-      ps->hurt_by = "was beaten by a " + std::string(entityType(e.kind).name);
+      const EntityTypeDef &def = entityType(e.kind);
+      const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
+      ps->vitals.damage(scaledDamage(damage, g_settings.difficulty));
+      ps->hurt_by = (def.enemy ? "was beaten by a " : "was mauled by a ") + std::string(def.name);
       e.attack_cooldown_ms = kEnemyAttackCooldownMs;
 
       glm::vec2 away(ps->position.x - e.body.position.x, ps->position.z - e.body.position.z);

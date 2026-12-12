@@ -36,6 +36,7 @@ enum class EntityKind : uint16_t {
   Chicken = 20,     // more friendly animals
   Pig = 21,
   Cow = 22,
+  GrizzlyBear = 23, // wild animals that fight (AggressiveDef)
 };
 
 // One cuboid of a box model, in blocks, relative to the entity's feet
@@ -76,6 +77,16 @@ struct AnimalDef {
   std::vector<ItemId> other_products = {};
 };
 
+// Wild animals that fight back: they go for a player who comes within
+// `notice`, or who hits them, and give up once the player is past `give_up`
+// (WildBrain). Contact hurts only while one is on the attack. Peaceful turns
+// them off: with no one to chase, they just wander.
+struct AggressiveDef {
+  int damage = 3;          // per contact hit, on Normal
+  float notice = 8.0f;     // blocks
+  float give_up = 20.0f;   // blocks
+};
+
 // Night and cave creatures: they chase players and hurt them on contact.
 struct EnemyDef {
   int damage = 1;                // per contact hit, on Normal
@@ -113,6 +124,7 @@ struct EntityTypeDef {
   std::vector<ChanceDrop> chance_drops = {};
   std::optional<EnemyDef> enemy = std::nullopt;
   std::optional<FishDef> fish = std::nullopt;
+  std::optional<AggressiveDef> aggressive = std::nullopt; // animals that fight
   // Boats: kept until picked up (never despawned) and moved only by the
   // Game, so the EntityStore leaves them where they are.
   bool vehicle = false;
@@ -133,6 +145,10 @@ inline bool isEnemy(EntityKind kind) {
   return isValidEntityKind(kind) && entityType(kind).enemy.has_value();
 }
 
+inline bool isAggressive(EntityKind kind) {
+  return isValidEntityKind(kind) && entityType(kind).aggressive.has_value();
+}
+
 inline bool isVehicle(EntityKind kind) {
   return isValidEntityKind(kind) && entityType(kind).vehicle;
 }
@@ -144,7 +160,7 @@ inline bool isFish(EntityKind kind) {
 constexpr EntityKind kAnimalKinds[] = {EntityKind::Woolly,      EntityKind::Bunny,
                                        EntityKind::ShellTurtle, EntityKind::BlossomDeer,
                                        EntityKind::Chicken,     EntityKind::Pig,
-                                       EntityKind::Cow};
+                                       EntityKind::Cow,         EntityKind::GrizzlyBear};
 constexpr EntityKind kEnemyKinds[] = {EntityKind::Gloomling, EntityKind::ThornCrawler,
                                       EntityKind::CaveGrumble, EntityKind::Zombie,
                                       EntityKind::Mummy};
