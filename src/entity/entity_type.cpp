@@ -265,8 +265,7 @@ EntityTypeDef makePig() {
   };
   addLegs(d.model, 0.30f, -0.38f, 0.38f, {0.16f, 0.28f, 0.16f}, dark);
   d.animal = AnimalDef{{ItemId::CARROT}, {itemForBlock(BlockType::BROWN_MUSHROOM), 1},
-                       {BiomeType::PLAINS, BiomeType::MOUNTAIN},
-                       {BlockType::GRASS, BlockType::SNOW, BlockType::SNOW_DIRT}};
+                       {BiomeType::PLAINS}, {BlockType::GRASS}}; // a farmyard animal, not a mountain one
   d.animal->other_products = {itemForBlock(BlockType::RED_MUSHROOM)}; // it digs one up
   return d;
 }
