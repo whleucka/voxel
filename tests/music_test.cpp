@@ -229,7 +229,7 @@ TEST_CASE("credits page: Esc goes back to settings") {
 TEST_CASE("music-volume: saved, loaded, clamped, and reset") {
   ScopedSettings restore;
   const auto path = std::filesystem::temp_directory_path() / "voxel_music_test.properties";
-  CHECK(Settings{}.music_volume == doctest::Approx(0.5f));
+  CHECK(Settings{}.music_volume == doctest::Approx(0.25f));
 
   g_settings.music_volume = 0.3f;
   REQUIRE(saveServerProperties(path.string()));
@@ -249,6 +249,6 @@ TEST_CASE("music-volume: saved, loaded, clamped, and reset") {
   CHECK(load("loud") == doctest::Approx(0.4f));
 
   g_settings.music_volume = 0.1f;
-  CHECK(defaultsKeepingIdentity(g_settings).music_volume == doctest::Approx(0.5f));
+  CHECK(defaultsKeepingIdentity(g_settings).music_volume == doctest::Approx(0.25f));
   std::filesystem::remove(path);
 }
