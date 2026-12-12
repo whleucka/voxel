@@ -649,6 +649,8 @@ void Game::burnEntities() {
     // what can't be hurt (a dropped item, a boat, lit TNT).
     const bool in_lava = entityType(e.kind).max_health > 0 && !e.pet &&
                          touchesLava(e.body.position, e.body.half_width, e.body.height);
+    if (in_lava && e.burning_ms < kBurnMs - kTickMs) // in it goes
+      broadcast(SoundCue{Cue::Hiss, e.body.position});
     if (in_lava) e.burning_ms = std::max(e.burning_ms, kBurnMs);
     if (e.burning_ms <= 0) continue;
     e.burning_ms -= kTickMs;
@@ -1885,8 +1887,10 @@ void Game::tickWater() {
     return a.first.y < b.first.y;
   });
   const size_t n = std::min(changes.size(), static_cast<size_t>(kWaterStepCells));
+  bool hissed = false;
   for (size_t i = 0; i < n; ++i) {
     const auto &[p, to] = changes[i];
+    hissHardening(p, to, hissed);
     world_.setBlockAt(p, to);
     broadcast(BlockChanged{p, to});
   }
@@ -1926,6 +1930,15 @@ std::optional<BlockType> Game::lavaChange(glm::ivec3 pos) const {
   return lavaChangeAt(flowAt(), pos);
 }
 
+// Lava at `p` about to turn to `to`: if it's hardening, a hiss, the first
+// time in a step (a whole waterfall landing on lava is one hiss, not fifty).
+void Game::hissHardening(glm::ivec3 p, BlockType to, bool &hissed) {
+  if (hissed || (to != BlockType::OBSIDIAN && to != BlockType::COBBLESTONE)) return;
+  if (!isLava(world_.getBlockAt(glm::vec3(p) + 0.5f))) return;
+  broadcast(SoundCue{Cue::Hiss, glm::vec3(p) + 0.5f});
+  hissed = true;
+}
+
 void Game::tickLava() {
   if (lava_queue_.empty() || tick_count % (kLavaFlowMs / kTickMs) != 0) return;
   // Judged as the world stood at the start of the step, like water.
@@ -1935,8 +1948,10 @@ void Game::tickLava() {
   lava_queue_.clear();
   lava_queued_.clear();
   const size_t n = std::min(changes.size(), static_cast<size_t>(kLavaStepCells));
+  bool hissed = false;
   for (size_t i = 0; i < n; ++i) {
     const auto &[p, to] = changes[i];
+    hissHardening(p, to, hissed);
     world_.setBlockAt(p, to);
     broadcast(BlockChanged{p, to});
   }
@@ -2675,6 +2690,7 @@ void Game::burnPlayers() {
       continue;
     }
     if (touchesLava(ps.position, kPlayerHalfWidth, ps.height())) {
+      if (ps.burning_ms < kLavaBurnMs) broadcast(SoundCue{Cue::Hiss, ps.position}); // in they go
       ps.burning_ms = kLavaBurnMs; // from when they get out
       ps.burn_tick_ms += kTickMs;
       if (ps.burn_tick_ms >= kLavaIntervalMs) {

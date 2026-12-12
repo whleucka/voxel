@@ -8,6 +8,7 @@
 #include "render/camera.hpp"
 #include "audio/audio.hpp"
 #include "audio/footstep_director.hpp"
+#include "audio/lava_bubbles.hpp"
 #include "core/frame_profile.hpp"
 #include "core/session.hpp"
 #include "ui/chat_view.hpp"
@@ -50,6 +51,7 @@ private:
   FootstepDirector footsteps;
   CueSounds cue_sounds; // the Game's SoundCues
   MiningSounds mining_sounds;
+  LavaBubbles lava_bubbles; // lava popping near you
   UiSounds ui_sounds; // the inventory's and journal's
   BlastEffects blast_effects; // explosions' puffs and camera shake
   LavaEmbers lava_embers;     // sparks off open lava near the camera

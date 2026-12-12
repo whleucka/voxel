@@ -491,9 +491,13 @@ void Engine::update() {
   updateMining(delta_time);
   updatePlacing(delta_time);
   blast_effects.update(delta_time);
-  lava_embers.update(delta_time, player->getCamera().getPosition(), [&](glm::ivec3 p) {
-    return world().getBlockAt(glm::vec3(p) + 0.5f);
-  });
+  {
+    const auto block_at = [&](glm::ivec3 p) { return world().getBlockAt(glm::vec3(p) + 0.5f); };
+    const glm::vec3 eye = player->getCamera().getPosition();
+    lava_embers.update(delta_time, eye, block_at);
+    if (auto pop = lava_bubbles.update(delta_time, eye, block_at))
+      audio.play(*pop, g_settings.sfx_volume);
+  }
   {
     std::optional<MiningNow> now;
     if (mining && mining->breaking) now = MiningNow{mining->pos, mining->block};

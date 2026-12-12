@@ -482,6 +482,7 @@ private:
   // Marks a deed done for this player (survival only).
   void recordDeed(PlayerState &ps, Deed deed);
   void noticeSights(PlayerState &ps);
+  void hissHardening(glm::ivec3 p, BlockType to, bool &hissed);
   static constexpr int kSightRange = 6;  // blocks, each way
   static constexpr int kUnderground = 10; // below the sea's surface
   // Once a second: creatures met, then new finds and full pages are told.

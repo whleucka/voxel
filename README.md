@@ -202,6 +202,7 @@ chain and it gets a **DONE!** stamp and a gift, once:
 | Green thumb | Till soil, grow wheat, bake bread, make a cake | 4 Compost |
 | Gone fishing | Make a rod, catch a fish, cook it, catch a Glowfin | a Treasure Key |
 | Deep down | Find a glow crystal, open a treasure chest, find a diamond | a Diamond |
+| Fire and water | Find a great cavern, see the lava sea, dig obsidian, find a waterfall underground | 4 Obsidian |
 
 The other chains show up once you've made your first Crafting Table. When
 someone finishes a chain, everyone playing sees it in chat.
@@ -531,7 +532,8 @@ In some stretches of the world the rock opens into a **cavern**: a huge
 hall tens of blocks across and up to thirty high, its roof held up by
 stone pillars. At the very bottom of the world is the **lava sea**: any
 cave that reaches down that far ends in a glowing lake of lava, so the
-deepest caverns are lit from below. Mind your step.
+deepest caverns are lit from below. Mind your step: lava bubbles and pops,
+embers rise off it, and it hisses when water hardens it or something falls in.
 
 Look out for **waterfalls** pouring from cavern walls into a pool where
 they land, and deep down, **lavafalls**. Where a waterfall reaches the lava

@@ -33,6 +33,8 @@ EffectPaths effectPaths(const std::string &dir) {
       case Effect::ChestClose: std::snprintf(name, sizeof name, "impact/impactWood_light_%03d.ogg", v); break;
       case Effect::Boom: std::snprintf(name, sizeof name, "tnt/boom_%03d.ogg", v); break;
       case Effect::Fuse: std::snprintf(name, sizeof name, "tnt/fuse_%03d.ogg", v); break;
+      case Effect::LavaPop: std::snprintf(name, sizeof name, "lava/pop_%03d.ogg", v); break;
+      case Effect::LavaHiss: std::snprintf(name, sizeof name, "lava/hiss_%03d.ogg", v); break;
       case Effect::Punch: std::snprintf(name, sizeof name, "impact/impactPunch_medium_%03d.ogg", v); break;
       case Effect::Slash: std::snprintf(name, sizeof name, v ? "rpg/knifeSlice2.ogg" : "rpg/knifeSlice.ogg"); break;
       case Effect::KnockOut: std::snprintf(name, sizeof name, "impact/impactPunch_heavy_%03d.ogg", v); break;

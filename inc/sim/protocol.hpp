@@ -342,8 +342,9 @@ struct ContainerView {
 enum class Cue : uint8_t { DoorOpen, DoorClose, GateOpen, GateClose, BlockBreak, BlockPlace,
                            BoatPlace, ChestOpen, ChestClose, TntFuse,
                            Punch, Slash, KnockOut, Hurt, Drop, Eat, FurnaceOpen, FurnaceClose,
-                           ToolSnap, Pickup, PickupShiny, Craft };
-inline constexpr Cue kLastCue = Cue::Craft;
+                           ToolSnap, Pickup, PickupShiny, Craft,
+                           Hiss }; // lava hardening, or something falling in
+inline constexpr Cue kLastCue = Cue::Hiss;
 struct SoundCue {
   Cue cue = Cue::DoorOpen;
   glm::vec3 position{0.0f};

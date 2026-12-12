@@ -113,6 +113,12 @@ std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listen
     return e;
   }
   if (cue.cue == Cue::TntFuse) return pick(Effect::Fuse);
+  if (cue.cue == Cue::Hiss) {
+    SoundEvent e = pick(Effect::LavaHiss);
+    e.volume = kHissVolume;
+    e.pitch = wobble();
+    return e;
+  }
   if (personal(cue.cue)) {
     SoundEvent e = pick(cue.cue == Cue::Pickup        ? Effect::Pickup
                         : cue.cue == Cue::PickupShiny ? Effect::PickupShiny

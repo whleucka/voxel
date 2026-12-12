@@ -593,3 +593,42 @@ TEST_CASE("a flow's rim runs down to the ground beside open air, and shows its s
       stone_face = true;
   CHECK(stone_face);
 }
+
+// ─── Its sounds ────────────────────────────────────────────────────────
+
+namespace {
+int hisses(const std::vector<Event> &evs) {
+  int n = 0;
+  for (const Event &e : evs)
+    if (auto *c = std::get_if<SoundCue>(&e)) n += c->cue == Cue::Hiss;
+  return n;
+}
+} // namespace
+
+TEST_CASE_FIXTURE(Pit, "lava hardening hisses, once a step however much hardens") {
+  stand({12.5f, kBase + 1.0f, 3.5f});
+  fill(game.world(), {6, kBase + 1, 11}, {6, kBase + 1, 13}, BlockType::WATER);
+  place({5, kBase + 1, 12}, BlockType::LAVA);
+  pollAll(a);
+  int heard = 0, most = 0;
+  for (int i = 0; i < 60 * 1000 / Game::kTickMs && game.lavaFlowing(); ++i) {
+    game.tick();
+    const int n = hisses(pollAll(a));
+    heard += n;
+    most = std::max(most, n);
+  }
+  CHECK(at({5, kBase + 1, 12}) == BlockType::OBSIDIAN);
+  CHECK(heard >= 1);
+  CHECK(most == 1);
+}
+
+TEST_CASE_FIXTURE(Pit, "falling in lava hisses, once") {
+  pollAll(a);
+  stand(kInLava);
+  int heard = 0;
+  for (int i = 0; i < 20; ++i) {
+    game.tick();
+    heard += hisses(pollAll(a));
+  }
+  CHECK(heard == 1);
+}
