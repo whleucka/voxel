@@ -63,8 +63,9 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
     e.attack_cooldown_ms = std::max(0, e.attack_cooldown_ms - kTickMs);
     e.shoved_ms = std::max(0, e.shoved_ms - kTickMs);
 
-    // Boats stay where they were left, and only the Game moves them.
-    if (def.vehicle) continue;
+    // Boats stay where they were left, and only the Game moves them (and
+    // ridden horses: their riders steer).
+    if (def.vehicle || e.ridden) continue;
     // Tamed pets are kept for good; strays come and go like other animals.
     if (!e.pet && def.despawn_age_ms > 0 && e.age_ms >= def.despawn_age_ms) {
       gone.push_back(id);

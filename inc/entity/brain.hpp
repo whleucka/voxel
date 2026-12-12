@@ -139,6 +139,17 @@ private:
   bool engaged_ = false;
 };
 
+// Mounts (horses). A wild one grazes like any animal (and runs when hit);
+// a tamed one stands where it was left, turning its head now and then.
+class MountBrain : public Brain {
+public:
+  MountBrain();
+  Intent think(const Entity &self, const BrainContext &ctx) override;
+
+private:
+  WanderBrain wander;
+};
+
 // Pets. A stray wanders cautiously. A pet that's sitting, or whose owner
 // isn't here, stays put. Otherwise it walks over to its owner (`follow`)
 // once they're more than kFollowFrom away, along a path, and stops within

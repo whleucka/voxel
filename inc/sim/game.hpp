@@ -245,6 +245,12 @@ private:
   // Where to stand after getting out of a boat at `boat` facing `yaw`: dry
   // land beside it, else the water beside it, else straight up.
   glm::vec3 besideBoat(glm::vec3 boat, float yaw) const;
+  glm::vec3 besideHorse(glm::vec3 horse, float yaw) const;
+  glm::vec3 beside(const Entity &mount) const; // whichever it is
+  // Onto a boat or a tamed horse: the checks and the seat (BoardBoat, or a
+  // right-click on a tamed horse).
+  void board(Client &client, PlayerState &ps, Entity &mount);
+  void markRidden();
   // Where a player stands, for saving: a rider stands beside their boat.
   glm::vec3 standingPosition(const PlayerState &ps) const;
   // Riders who died or lost their boat get out; the rest follow their seats.

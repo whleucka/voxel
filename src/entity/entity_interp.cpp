@@ -1,4 +1,5 @@
 #include "entity/entity_interp.hpp"
+#include "entity/horse.hpp"
 #include <cmath>
 #include "entity/boat.hpp"
 #include <algorithm>
@@ -75,7 +76,7 @@ void placeRiders(std::vector<PlayerView> &players, const std::vector<EntityView>
     if (p.riding == 0) continue;
     for (const EntityView &boat : entities)
       if (boat.id == p.riding) {
-        p.position = seatPosition(boat.position, boat.yaw, p.seat);
+        p.position = riderSeat(boat.kind, boat.position, boat.yaw, p.seat);
         p.yaw = boat.yaw - 90.0f; // a boat's yaw as a camera's
         p.moving = false;
         break;

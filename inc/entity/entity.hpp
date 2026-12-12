@@ -45,6 +45,8 @@ struct Entity {
   bool attacking = false;   // aggressive ones: on the attack (contact hurts)
   glm::vec3 flee_from{0.0f};
 
+  bool ridden = false; // horses: someone's on it, so only the Game moves it
+
   // Pets only
   int treats = 0;                   // strays: toward taming
   std::optional<PetOwner> pet;      // set once tamed

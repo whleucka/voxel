@@ -37,6 +37,7 @@ enum class EntityKind : uint16_t {
   Pig = 21,
   Cow = 22,
   GrizzlyBear = 23, // wild animals that fight (AggressiveDef)
+  Horse = 24,       // tamed with treats, then ridden (mount)
 };
 
 // One cuboid of a box model, in blocks, relative to the entity's feet
@@ -62,7 +63,8 @@ glm::mat4 tailWag(const ModelBox &box, float angle);
 constexpr int kCollarColours = 8;
 glm::vec3 collarColour(uint8_t collar);
 
-// Friendly animals: fed, and (most of them) hunted for meat. Those with
+// Friendly animals: fed, and (most of them) hunted for meat, though never
+// once tamed. Those with
 // max_health 0 can't be hit: pets, stray or tamed, and the Shell Turtle.
 struct AnimalDef {
   std::vector<ItemId> eats;        // block items it takes as food
@@ -129,6 +131,9 @@ struct EntityTypeDef {
   // Game, so the EntityStore leaves them where they are.
   bool vehicle = false;
   float sit_drop = 0.0f; // pets: how far the body lowers when sitting (legs hidden)
+  // Tamed with treats like a pet (AnimalDef::tame_treats), but ridden, not
+  // followed: a tamed one stays where it's left. See entity/horse.hpp.
+  bool mount = false;
 };
 
 const EntityTypeDef &entityType(EntityKind kind);
@@ -143,6 +148,10 @@ inline bool isPetKind(EntityKind kind) {
 
 inline bool isEnemy(EntityKind kind) {
   return isValidEntityKind(kind) && entityType(kind).enemy.has_value();
+}
+
+inline bool isMount(EntityKind kind) {
+  return isValidEntityKind(kind) && entityType(kind).mount;
 }
 
 inline bool isAggressive(EntityKind kind) {
@@ -160,7 +169,8 @@ inline bool isFish(EntityKind kind) {
 constexpr EntityKind kAnimalKinds[] = {EntityKind::Woolly,      EntityKind::Bunny,
                                        EntityKind::ShellTurtle, EntityKind::BlossomDeer,
                                        EntityKind::Chicken,     EntityKind::Pig,
-                                       EntityKind::Cow,         EntityKind::GrizzlyBear};
+                                       EntityKind::Cow,         EntityKind::GrizzlyBear,
+                                       EntityKind::Horse};
 constexpr EntityKind kEnemyKinds[] = {EntityKind::Gloomling, EntityKind::ThornCrawler,
                                       EntityKind::CaveGrumble, EntityKind::Zombie,
                                       EntityKind::Mummy};

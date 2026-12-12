@@ -178,7 +178,7 @@ TEST_CASE("the animals are sized and fed") {
       CAPTURE(itemDef(food).name);
       CHECK(survivalFood(food));
     }
-    if (isAggressive(k)) CHECK(d.animal->product.empty()); // calmed, not grateful
+    if (isAggressive(k) || isMount(k)) CHECK(d.animal->product.empty()); // no gift
     else CHECK(isValidItem(d.animal->product.id));
     for (ItemId other : d.animal->other_products) CHECK(isValidItem(other));
     CHECK_FALSE(d.animal->biomes.empty());

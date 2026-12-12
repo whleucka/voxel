@@ -18,6 +18,7 @@
 #include "ui/title_menu.hpp"
 #include "render/menu_scene.hpp"
 #include "entity/boat.hpp"
+#include "entity/horse.hpp"
 #include "entity/entity_interp.hpp"
 #include "render/block_outline.hpp"
 #include "render/entity_renderer.hpp"
@@ -81,6 +82,9 @@ private:
   bool boat_keys_released = false, leave_boat_sent = false;
   BoatState my_boat;
   BoatInput boat_input;
+  HorseState my_horse; // on a horse, steered here like the boat
+  HorseInput horse_input;
+  bool onHorse() const { return riding_view && isMount(riding_view->kind); }
   bool riding() const { return riding_view.has_value(); }
   bool driving() const { return riding_view && riding_view->seat == 0; }
   // The boat we're riding in, where it's drawn at `now`: our own steering

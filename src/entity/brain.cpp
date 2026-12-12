@@ -380,3 +380,15 @@ Intent WildBrain::think(const Entity &self, const BrainContext &ctx) {
   in.attacking = true;
   return in;
 }
+
+// ─── Mounts ────────────────────────────────────────────────────────────
+
+MountBrain::MountBrain() : wander(wildWander()) {}
+
+Intent MountBrain::think(const Entity &self, const BrainContext &ctx) {
+  if (!self.pet) return wander.think(self, ctx);
+  Intent in;
+  in.yaw = self.yaw;
+  in.halt = true; // tamed: it waits where it was left
+  return in;
+}

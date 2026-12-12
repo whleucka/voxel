@@ -118,7 +118,7 @@ struct Chat { std::string text; };
 // Drop a pin where the player stands, or pick up their own pin close by.
 struct TogglePin {};
 // Get into a boat in reach: the driver's seat if it's free, else the
-// passenger's. LeaveBoat gets out, beside it.
+// passenger's; or onto a tamed horse. LeaveBoat gets out (or off), beside it.
 struct BoardBoat { EntityId id = 0; };
 struct LeaveBoat {};
 
@@ -208,14 +208,16 @@ struct MapPlayer {
 };
 struct MapPlayers { std::vector<MapPlayer> players; };
 
-// The owner got into a boat (`boat`, in `seat`: 0 drives), or out of one
-// (boat 0). A driver starts steering from `position` and `yaw`; it's sent
-// again to put the boat back when the Game refuses a move.
+// The owner got into a boat or onto a horse (`boat`, of `kind`, in `seat`:
+// 0 drives), or out or off (boat 0). A driver starts steering from
+// `position` and `yaw`; it's sent again to put it back when the Game
+// refuses a move.
 struct Riding {
   EntityId boat = 0;
   uint8_t seat = 0;
   glm::vec3 position{0.0f};
   float yaw = 0.0f;
+  EntityKind kind = EntityKind::Boat;
 };
 
 // The host's clock, once a second, so every guest's sky matches.

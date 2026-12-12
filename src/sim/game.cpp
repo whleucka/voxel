@@ -1,5 +1,6 @@
 #include "sim/game.hpp"
 #include "biome/caves.hpp"
+#include "entity/horse.hpp"
 #include "block/block_data.hpp"
 #include "block/door.hpp"
 #include "block/flow.hpp"
@@ -489,6 +490,7 @@ void Game::tick() {
     if (!ps.vitals.dead() && rules().enemies_target) living.push_back(ps.position);
   }
   setPetTargets();
+  markRidden();
   entities_.tick(world_, rng_, positions, living, speedScale(g_settings.difficulty));
   catchUpPets();
   tickBoats();
@@ -546,7 +548,8 @@ void Game::sendEntitySnapshots() {
       snap.entities.push_back({id, e.kind, e.body.position, e.yaw, e.item.id,
                                e.hurt_ms > 0, e.happy_ms > 0, e.burning_ms > 0, e.owner,
                                e.biting, false, static_cast<uint8_t>(e.pet ? e.pet->collar : 0),
-                               e.pet && (e.pet->sitting || !e.follow), tntFlash(e)});
+                               e.pet && !isMount(e.kind) && (e.pet->sitting || !e.follow),
+                               tntFlash(e)});
     }
     for (const auto &[pid, other] : players) {
       if (pid == ps->id || other.vitals.dead()) continue;
@@ -850,12 +853,15 @@ void Game::apply(Client &client, const MovePlayer &cmd) {
     Entity *boat = entities_.find(ps->riding->boat);
     if (!boat) return;
     if (ps->riding->seat == 0 && cmd.boat == boat->id) {
-      if (boatMoveAllowed(world_, boat->body.position, cmd.boat_position)) {
+      const bool ok = isMount(boat->kind)
+                          ? horseMoveAllowed(world_, boat->body.position, cmd.boat_position)
+                          : boatMoveAllowed(world_, boat->body.position, cmd.boat_position);
+      if (ok) {
         boat->body.position = cmd.boat_position;
         boat->yaw = std::fmod(std::fmod(cmd.boat_yaw, 360.0f) + 360.0f, 360.0f);
       } else {
         // Back where the Game has it, so the two agree again.
-        client.link->deliver(Riding{boat->id, 0, boat->body.position, boat->yaw});
+        client.link->deliver(Riding{boat->id, 0, boat->body.position, boat->yaw, boat->kind});
       }
     }
     seatRiders(*boat);
@@ -2286,6 +2292,7 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   if (e->kind == EntityKind::Boat) return pickUpBoat(client, *ps, cmd.id);
   const EntityTypeDef &def = entityType(e->kind);
   if (def.max_health <= 0) return reject(client, "attack: can't hit that");
+  if (e->pet) return reject(client, "attack: that's " + e->pet->name + "'s");
   if (ps->attack_cooldown_ms > 0) return reject(client, "attack: too soon");
 
   if (!inReachOf(*ps, *e)) return reject(client, "attack: out of reach");
@@ -2381,7 +2388,8 @@ bool Game::ownsPet(const Client &client, const PlayerState &ps, const PetOwner &
 
 int Game::petsOf(const Client &client, const PlayerState &ps) const {
   int n = 0;
-  for (const auto &[id, e] : entities_.all()) n += e.pet && ownsPet(client, ps, *e.pet);
+  for (const auto &[id, e] : entities_.all())
+    n += e.pet && !isMount(e.kind) && ownsPet(client, ps, *e.pet);
   return n;
 }
 
@@ -2392,6 +2400,13 @@ void Game::interactPet(Client &client, PlayerState &ps, Entity &e) {
   const bool treat = !held.empty() && std::find(animal.eats.begin(), animal.eats.end(),
                                                 held.id) != animal.eats.end();
 
+  if (e.pet && def.mount) { // anyone may ride it; a treat is just a heart
+    if (!treat) return board(client, ps, e);
+    e.happy_ms = kHappyMs;
+    ps.inventory.take(ps.selected_slot, 1);
+    sendInventory(client, ps);
+    return;
+  }
   if (e.pet) {
     e.happy_ms = kHappyMs;
     if (!ownsPet(client, ps, *e.pet))
@@ -2409,7 +2424,7 @@ void Game::interactPet(Client &client, PlayerState &ps, Entity &e) {
   if (!treat) return reject(client, "feed: it doesn't want that");
   if (e.fed_cooldown_ms > 0) return reject(client, "feed: not so fast");
   const bool last = e.treats + 1 >= animal.tame_treats;
-  if (last && petsOf(client, ps) >= kMaxPets)
+  if (last && !def.mount && petsOf(client, ps) >= kMaxPets)
     return reject(client, "pet: you have lots of pets already");
 
   ps.inventory.take(ps.selected_slot, 1);
@@ -2421,13 +2436,26 @@ void Game::interactPet(Client &client, PlayerState &ps, Entity &e) {
   std::uniform_int_distribution<int> colour(1, kCollarColours);
   e.pet = PetOwner{client.role == Role::Host, ps.name, static_cast<uint8_t>(colour(rng_)),
                    false};
+  e.flee_ms = 0;
+  if (def.mount) {
+    client.link->deliver(Notice{"The " + std::string(def.name) + " is yours! Right-click to ride"});
+    return;
+  }
   recordDeed(ps, Deed::TamedPet);
   client.link->deliver(Notice{"The " + std::string(def.name) + " is your pet now!"});
 }
 
+// Ridden horses are moved by their riders' reports, not by their brains.
+void Game::markRidden() {
+  for (auto &[id, e] : entities_.all()) e.ridden = false;
+  for (const auto &[pid, ps] : players)
+    if (ps.riding)
+      if (Entity *e = entities_.find(ps.riding->boat)) e->ridden = true;
+}
+
 void Game::setPetTargets() {
   for (auto &[id, e] : entities_.all()) {
-    if (!e.pet) continue;
+    if (!e.pet || isMount(e.kind)) continue; // a horse stays where it's left
     e.follow.reset();
     for (const Client &client : clients) {
       const PlayerState *ps = client.player ? findPlayer(*client.player) : nullptr;
@@ -3040,30 +3068,42 @@ bool Game::overlapsCreature(const glm::ivec3 &block) const {
 void Game::seatRiders(const Entity &boat) {
   for (auto &[pid, ps] : players)
     if (ps.riding && ps.riding->boat == boat.id)
-      ps.position = seatPosition(boat.body.position, boat.yaw, ps.riding->seat);
+      ps.position = riderSeat(boat.kind, boat.body.position, boat.yaw, ps.riding->seat);
 }
 
 void Game::apply(Client &client, const BoardBoat &cmd) {
   PlayerState *ps = playerFor(client);
-  if (!ps || ps->vitals.dead() || ps->sleeping_in) return;
+  if (!ps) return;
+  Entity *e = entities_.find(cmd.id);
+  if (!e) return reject(client, "board: that isn't a boat");
+  board(client, *ps, *e);
+}
+
+void Game::board(Client &client, PlayerState &player, Entity &mount) {
+  PlayerState *ps = &player;
+  const Entity *boat = &mount;
+  if (ps->vitals.dead() || ps->sleeping_in) return;
   if (ps->riding) return reject(client, "board: already in a boat");
-  const Entity *boat = entities_.find(cmd.id);
-  if (!boat || boat->kind != EntityKind::Boat) return reject(client, "board: that isn't a boat");
+  const bool horse = isMount(boat->kind);
+  if (horse && !boat->pet) return reject(client, "board: it isn't tame");
+  if (!horse && boat->kind != EntityKind::Boat) return reject(client, "board: that isn't a boat");
   if (!inReachOf(*ps, *boat)) return reject(client, "board: out of reach");
+  const int seats = horse ? 1 : kBoatSeats;
   // The first one in drives; the driver's seat is free again once they leave.
   int seat = 0;
-  while (seat < kBoatSeats && riderIn(cmd.id, seat)) ++seat;
-  if (seat == kBoatSeats) return reject(client, "board: the boat is full");
+  while (seat < seats && riderIn(boat->id, seat)) ++seat;
+  if (seat == seats) return reject(client, horse ? "board: someone's riding it" : "board: the boat is full");
 
-  ps->riding = PlayerState::Riding{cmd.id, seat};
-  recordDeed(*ps, Deed::Sailed);
+  ps->riding = PlayerState::Riding{boat->id, seat};
+  if (!horse) recordDeed(*ps, Deed::Sailed);
   ps->breaking.reset();
   ps->crouch = false;
   ps->fall.reset();
-  ps->position = seatPosition(boat->body.position, boat->yaw, seat);
+  ps->position = riderSeat(boat->kind, boat->body.position, boat->yaw, seat);
   // Moves sent before they sat down are stale.
   ++ps->respawn;
-  client.link->deliver(Riding{cmd.id, static_cast<uint8_t>(seat), boat->body.position, boat->yaw});
+  client.link->deliver(Riding{boat->id, static_cast<uint8_t>(seat), boat->body.position, boat->yaw,
+                              boat->kind});
   client.link->deliver(Respawned{ps->position, ps->respawn});
 }
 
@@ -3075,7 +3115,7 @@ void Game::apply(Client &client, const LeaveBoat &) {
 void Game::unseat(Client &client, PlayerState &ps) {
   const Entity *boat = entities_.find(ps.riding->boat);
   ps.riding.reset();
-  ps.position = boat ? besideBoat(boat->body.position, boat->yaw) : ps.position;
+  ps.position = boat ? beside(*boat) : ps.position;
   ps.fall.reset();
   ++ps.respawn;
   client.link->deliver(Riding{});
@@ -3123,7 +3163,30 @@ glm::vec3 Game::besideBoat(glm::vec3 boat, float yaw) const {
 glm::vec3 Game::standingPosition(const PlayerState &ps) const {
   if (!ps.riding) return ps.position;
   const Entity *boat = entities_.find(ps.riding->boat);
-  return boat ? besideBoat(boat->body.position, boat->yaw) : ps.position;
+  return boat ? beside(*boat) : ps.position;
+}
+
+glm::vec3 Game::beside(const Entity &mount) const {
+  return isMount(mount.kind) ? besideHorse(mount.body.position, mount.yaw)
+                             : besideBoat(mount.body.position, mount.yaw);
+}
+
+// Where a rider gets off a horse: the ground at its side (either side, then
+// front or back), a step up or down; else where it stands (creatures don't
+// push players about).
+glm::vec3 Game::besideHorse(glm::vec3 horse, float yaw) const {
+  auto blocks = [&](glm::ivec3 c) { return blocksMovement(world_.getBlockAt(glm::vec3(c) + 0.5f)); };
+  auto liquid = [&](glm::ivec3 c) { return isLiquid(world_.getBlockAt(glm::vec3(c) + 0.5f)); };
+  const glm::ivec3 up(0, 1, 0);
+  const glm::vec3 ahead = boatForward(yaw), side(-ahead.z, 0.0f, ahead.x);
+  const int feet = static_cast<int>(std::floor(horse.y + 0.05f));
+  for (glm::vec3 o : {side * 1.1f, -side * 1.1f, ahead * 1.6f, -ahead * 1.6f})
+    for (int dy : {0, 1, -1}) {
+      const glm::ivec3 c(std::floor(horse.x + o.x), feet + dy, std::floor(horse.z + o.z));
+      if (!blocks(c) && !blocks(c + up) && !liquid(c) && blocks(c - up))
+        return {c.x + 0.5f, static_cast<float>(c.y), c.z + 0.5f};
+    }
+  return horse;
 }
 
 void Game::tickBoats() {
@@ -3141,7 +3204,7 @@ void Game::tickBoats() {
       client.link->deliver(Riding{});
       continue;
     }
-    ps->position = seatPosition(boat->body.position, boat->yaw, ps->riding->seat);
+    ps->position = riderSeat(boat->kind, boat->body.position, boat->yaw, ps->riding->seat);
   }
 }
 

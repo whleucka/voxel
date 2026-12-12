@@ -429,6 +429,10 @@ void Engine::processInput(GLFWwindow *window) {
     boat_input.forward = glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS;
     boat_input.back = glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;
     boat_input.look_yaw = boatYawFor(player->getCamera().yaw);
+    horse_input.forward = boat_input.forward;
+    horse_input.back = boat_input.back;
+    horse_input.jump = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
+    horse_input.look_yaw = boat_input.look_yaw;
     return;
   }
 
@@ -473,11 +477,13 @@ void Engine::update() {
   // boat, the driver steers it here and everyone sits in their seat.
   std::optional<EntityView> boat;
   if (riding()) {
-    if (driving()) steerBoat(my_boat, boat_input, world(), delta_time);
+    if (driving() && onHorse()) steerHorse(my_horse, horse_input, world(), delta_time);
+    else if (driving()) steerBoat(my_boat, boat_input, world(), delta_time);
     boat = rideView(glfwGetTime());
   }
   if (boat)
-    player->sitAt(seatPosition(boat->position, boat->yaw, riding_view->seat), kSeatedEyeHeight);
+    player->sitAt(riderSeat(boat->kind, boat->position, boat->yaw, riding_view->seat),
+                  kSeatedEyeHeight);
   else
     player->update(delta_time, &world());
   if (inBed()) {
@@ -517,8 +523,8 @@ void Engine::update() {
   move.respawn = respawn_count;
   if (boat && driving()) {
     move.boat = riding_view->boat;
-    move.boat_position = my_boat.position;
-    move.boat_yaw = my_boat.yaw;
+    move.boat_position = onHorse() ? my_horse.position : my_boat.position;
+    move.boat_yaw = onHorse() ? my_horse.yaw : my_boat.yaw;
   }
   if (move_rate.due(glfwGetTime())) connection().send(move);
   session->follow(player->getPosition());
@@ -609,11 +615,13 @@ void Engine::handleEvents() {
         if (!riding()) {
           boat_keys_released = false;
           leave_boat_sent = false;
-          hud.notice("Press Shift to get out", glfwGetTime());
+          hud.notice(isMount(ride->kind) ? "Press Shift to get off" : "Press Shift to get out",
+                     glfwGetTime());
         }
         riding_view = *ride;
         // Driving starts (or starts again) from where the Game has the boat.
         my_boat = BoatState{ride->position, ride->yaw};
+        my_horse = HorseState{ride->position, ride->yaw};
       }
     }
     else if (const auto *sleep = std::get_if<SleepState>(&ev)) {
@@ -695,9 +703,9 @@ std::optional<EntityView> Engine::rideView(double now) const {
   if (driving()) {
     EntityView v;
     v.id = riding_view->boat;
-    v.kind = EntityKind::Boat;
-    v.position = my_boat.position;
-    v.yaw = my_boat.yaw;
+    v.kind = riding_view->kind;
+    v.position = onHorse() ? my_horse.position : my_boat.position;
+    v.yaw = onHorse() ? my_horse.yaw : my_boat.yaw;
     return v;
   }
   float alpha = static_cast<float>((now - last_snapshot_time) / Game::kTickSeconds);
@@ -706,7 +714,7 @@ std::optional<EntityView> Engine::rideView(double now) const {
   // Not in a snapshot yet (just got in): where the Game said it was.
   EntityView v;
   v.id = riding_view->boat;
-  v.kind = EntityKind::Boat;
+  v.kind = riding_view->kind;
   v.position = riding_view->position;
   v.yaw = riding_view->yaw;
   return v;
@@ -749,8 +757,9 @@ void Engine::render() {
   if (driving())
     for (EntityView &v : entity_views)
       if (v.id == riding_view->boat) {
-        v.position = my_boat.position;
-        v.yaw = my_boat.yaw;
+        v.position = onHorse() ? my_horse.position : my_boat.position;
+        v.yaw = onHorse() ? my_horse.yaw : my_boat.yaw;
+        if (onHorse()) v.moving = std::abs(my_horse.speed) > 0.5f; // legs going
       }
   placeRiders(player_views, entity_views);
   // From outside we're in the picture too, unless a wall has pushed the camera

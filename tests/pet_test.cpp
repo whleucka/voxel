@@ -146,7 +146,8 @@ TEST_CASE("puppies and kittens are pinned, friendly pets with one collar") {
     CHECK(std::count_if(def.model.begin(), def.model.end(),
                         [](const ModelBox &b) { return b.collar; }) == 1);
   }
-  for (EntityKind k : kAnimalKinds) CHECK_FALSE(isPetKind(k));
+  // Of the other animals, only a horse is tamed with treats, and it's ridden.
+  for (EntityKind k : kAnimalKinds) CHECK(isPetKind(k) == isMount(k));
   CHECK(collarColour(1) != collarColour(2));
 }
 
@@ -181,7 +182,7 @@ TEST_CASE("strays spawn in their biomes by day, one of each kind per player") {
   registerAnimalSpawns(s);
   int pets = 0;
   for (const SpawnRule &r : s.rules())
-    if (isPetKind(r.kind)) {
+    if (isPetKind(r.kind) && !isMount(r.kind)) {
       ++pets;
       CHECK(r.max_per_player == kStraysPerPlayer);
       CHECK(r.interval_ms == kStraySpawnIntervalMs);

@@ -332,6 +332,44 @@ EntityTypeDef makeGrizzlyBear() {
   return d;
 }
 
+// ─── Mounts ────────────────────────────────────────────────────────────
+
+std::unique_ptr<Brain> makeMountBrain() { return std::make_unique<MountBrain>(); }
+
+EntityTypeDef makeHorse() {
+  const glm::vec3 coat{0.55f, 0.36f, 0.22f}, mane{0.20f, 0.13f, 0.09f},
+      blaze{0.95f, 0.93f, 0.88f}, hoof{0.22f, 0.18f, 0.15f}, leather{0.42f, 0.24f, 0.12f},
+      nostril{0.15f, 0.10f, 0.08f};
+  EntityTypeDef d{"Horse", 0.5f, 1.6f, /*max_health=*/12, 0, 2.0f, {}, makeMountBrain,
+                  {{ItemId::RAW_MEAT, 3}}, {}};
+  d.model = {
+      {{-0.32f, 0.80f, -0.62f}, {0.64f, 0.56f, 1.24f}, coat},          // body
+      {{-0.15f, 1.10f, -0.92f}, {0.30f, 0.62f, 0.34f}, coat},          // neck
+      {{-0.16f, 1.48f, -1.30f}, {0.32f, 0.30f, 0.52f}, coat},          // head
+      {{-0.12f, 1.40f, -1.32f}, {0.24f, 0.10f, 0.30f}, coat},          // muzzle
+      {{-0.04f, 1.56f, -1.305f}, {0.08f, 0.20f, 0.02f}, blaze},        // white blaze
+      {{-0.10f, 1.43f, -1.325f}, {0.05f, 0.05f, 0.01f}, nostril},
+      {{0.05f, 1.43f, -1.325f}, {0.05f, 0.05f, 0.01f}, nostril},
+      {{-0.165f, 1.64f, -1.12f}, {0.01f, 0.07f, 0.07f}, kEyeBlack},    // eyes, on the sides
+      {{0.155f, 1.64f, -1.12f}, {0.01f, 0.07f, 0.07f}, kEyeBlack},
+      {{-0.14f, 1.78f, -0.94f}, {0.08f, 0.14f, 0.06f}, coat},          // ears
+      {{0.06f, 1.78f, -0.94f}, {0.08f, 0.14f, 0.06f}, coat},
+      {{-0.05f, 1.08f, -0.62f}, {0.10f, 0.74f, 0.36f}, mane},          // mane, down the neck
+      {{-0.05f, 1.64f, -0.92f}, {0.10f, 0.14f, 0.20f}, mane},          // forelock
+      {{-0.06f, 0.62f, 0.60f}, {0.12f, 0.70f, 0.10f}, mane, 0, false, true}, // tail
+      // Tamed: a saddle (brown leather) on a blanket in its colour.
+      {{-0.34f, 1.30f, -0.30f}, {0.68f, 0.04f, 0.56f}, coat, 0, false, false, true},
+      {{-0.22f, 1.34f, -0.22f}, {0.44f, 0.08f, 0.40f}, leather, 0, false, false, false, true},
+      {{-0.22f, 1.34f, 0.12f}, {0.44f, 0.16f, 0.06f}, leather, 0, false, false, false, true},
+  };
+  addLegs(d.model, 0.30f, -0.58f, 0.58f, {0.16f, 0.80f, 0.16f}, coat);
+  addSocks(d.model, 0.30f, -0.58f, 0.58f, {0.16f, 0.80f, 0.16f}, 0.10f, hoof);
+  d.animal = AnimalDef{{ItemId::WHEAT, ItemId::CARROT}, {}, {BiomeType::PLAINS},
+                       {BlockType::GRASS}, /*tame_treats=*/5};
+  d.mount = true;
+  return d;
+}
+
 // ─── Pets ──────────────────────────────────────────────────────────────
 // Strays wander until tamed; then they follow their owner (PetBrain). The
 // collar box only shows once a pet has an owner.
@@ -639,6 +677,7 @@ const EntityTypeDef kChicken = makeChicken();
 const EntityTypeDef kPig = makePig();
 const EntityTypeDef kCow = makeCow();
 const EntityTypeDef kGrizzlyBear = makeGrizzlyBear();
+const EntityTypeDef kHorse = makeHorse();
 
 // White, red, orange, yellow, green, blue, purple, pink: the beds' colours.
 constexpr glm::vec3 kCollars[kCollarColours] = {
@@ -671,7 +710,8 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::Chicken:
     case EntityKind::Pig:
     case EntityKind::Cow:
-    case EntityKind::GrizzlyBear:  return true;
+    case EntityKind::GrizzlyBear:
+    case EntityKind::Horse:        return true;
   }
   return false;
 }
@@ -712,6 +752,7 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Pig:          return kPig;
     case EntityKind::Cow:          return kCow;
     case EntityKind::GrizzlyBear:  return kGrizzlyBear;
+    case EntityKind::Horse:        return kHorse;
   }
   return kTestCreature;
 }
