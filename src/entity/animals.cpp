@@ -50,6 +50,12 @@ void registerAnimalSpawns(Spawner &spawner) {
                    canSpawn<EntityKind::GrizzlyBear>});
   spawner.addRule({EntityKind::Horse, kHorsesPerPlayer, kAnimalSpawnIntervalMs,
                    canSpawn<EntityKind::Horse>});
+  spawner.addRule({EntityKind::Camel, kHorsesPerPlayer, kAnimalSpawnIntervalMs,
+                   canSpawn<EntityKind::Camel>});
+  spawner.addRule({EntityKind::Giraffe, kGiraffesPerPlayer, kAnimalSpawnIntervalMs,
+                   canSpawn<EntityKind::Giraffe>});
+  spawner.addRule({EntityKind::Panda, kBearsPerPlayer, kAnimalSpawnIntervalMs,
+                   canSpawn<EntityKind::Panda>});
   spawner.addRule({EntityKind::Puppy, kStraysPerPlayer, kStraySpawnIntervalMs,
                    canSpawn<EntityKind::Puppy>});
   spawner.addRule({EntityKind::Kitten, kStraysPerPlayer, kStraySpawnIntervalMs,

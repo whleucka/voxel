@@ -54,7 +54,7 @@ TEST_CASE("a horse is a plains animal tamed with five treats of wheat or carrots
   CHECK(d.max_health > 0); // a wild one can be hunted
   CHECK(d.drops[0].id == ItemId::RAW_MEAT);
   for (EntityKind k : kAnimalKinds)
-    if (k != EntityKind::Horse) CHECK_FALSE(isMount(k));
+    CHECK(isMount(k) == (k == EntityKind::Horse || k == EntityKind::Camel));
   // A saddle shows once tamed.
   int saddle = 0;
   for (const ModelBox &b : d.model) saddle += b.collar || b.collar_tag;
@@ -375,4 +375,91 @@ TEST_CASE_FIXTURE(Ranch, "horses don't count toward the pet limit, and riding on
   hold(ida, ItemId::NONE, 0);
   REQUIRE_FALSE(rejected(run(a, InteractEntity{horse})));
   CHECK_FALSE(ps(ida).journal.did(Deed::Sailed));
+}
+
+// ─── Camels ────────────────────────────────────────────────────────────
+
+TEST_CASE("a camel lives in the desert, is tamed with five cactus, and carries two") {
+  const EntityTypeDef &d = entityType(EntityKind::Camel);
+  REQUIRE(isMount(EntityKind::Camel));
+  CHECK(d.animal->tame_treats == 5);
+  CHECK(d.animal->eats == std::vector<ItemId>{itemForBlock(BlockType::CACTUS)});
+  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::DESERT});
+  CHECK(d.animal->ground == std::vector<BlockType>{BlockType::SAND});
+  CHECK(d.mount->seats == 2);
+  CHECK(d.mount->gallop < entityType(EntityKind::Horse).mount->gallop);
+  CHECK(d.mount->jump_height < entityType(EntityKind::Horse).mount->jump_height);
+  CHECK(d.drops[0].id == ItemId::RAW_MEAT);
+  // The driver on the front hump, the passenger behind.
+  const glm::vec3 front = mountSeat(EntityKind::Camel, {0, 0, 0}, 0.0f, 0);
+  const glm::vec3 back = mountSeat(EntityKind::Camel, {0, 0, 0}, 0.0f, 1);
+  CHECK(front.z < back.z); // yaw 0 faces -Z
+  CHECK(front.y == doctest::Approx(kCamelSeatHeight));
+}
+
+TEST_CASE_FIXTURE(Paddock, "a camel plods at 6 blocks a second and hops a block") {
+  horse.kind = EntityKind::Camel;
+  ride(2.0f, ahead());
+  CHECK(horse.speed == doctest::Approx(kCamelGallop));
+  ride(2.0f, {});
+  float top = horse.position.y;
+  for (int i = 0; i < 60; ++i) {
+    ride(1.0f / 60.0f, {false, false, true, 90.0f});
+    top = std::max(top, horse.position.y);
+  }
+  CHECK(top - kGround == doctest::Approx(kCamelJumpHeight).epsilon(0.1));
+}
+
+TEST_CASE_FIXTURE(Ranch, "two can ride a tamed camel: the first drives, the second sits behind") {
+  game.entities().remove(horse);
+  auto c = game.entities().spawn(EntityKind::Camel, kHorseAt);
+  REQUIRE(c);
+  horse = *c;
+  // Not until it's tamed.
+  CHECK(rejected(run(a, BoardBoat{horse})));
+  hold(ida, itemForBlock(BlockType::CACTUS), 5);
+  for (int i = 0; i < 5; ++i) REQUIRE_FALSE(rejected(treat(a)));
+  REQUIRE(h()->pet);
+
+  hold(ida, ItemId::NONE, 0);
+  hold(idb, ItemId::NONE, 0);
+  auto ra = find<Riding>(run(a, InteractEntity{horse}));
+  auto rb = find<Riding>(run(b, InteractEntity{horse}));
+  REQUIRE((ra && rb));
+  CHECK(ra->seat == 0);
+  CHECK(rb->seat == 1);
+  CHECK(rb->kind == EntityKind::Camel);
+  CHECK(ps(idb).position == mountSeat(EntityKind::Camel, h()->body.position, h()->yaw, 1));
+
+  // The driver steers, and the passenger goes along.
+  MovePlayer m = move(ida, {0, 0, 0});
+  m.boat = horse;
+  m.boat_position = h()->body.position + glm::vec3(0.0f, 0.0f, 1.0f);
+  m.boat_yaw = 180.0f;
+  run(a, m);
+  CHECK(h()->body.position == m.boat_position);
+  CHECK(ps(idb).position == mountSeat(EntityKind::Camel, m.boat_position, 180.0f, 1));
+  // The passenger's say doesn't move it.
+  MovePlayer p = move(idb, {0, 0, 0});
+  p.boat = horse;
+  p.boat_position = m.boat_position + glm::vec3(1.0f, 0.0f, 0.0f);
+  run(b, p);
+  CHECK(h()->body.position == m.boat_position);
+}
+
+// ─── Giraffes ──────────────────────────────────────────────────────────
+
+TEST_CASE_FIXTURE(Ranch, "a giraffe eats leaves, and a heart is all it gives") {
+  game.entities().remove(horse);
+  auto g = game.entities().spawn(EntityKind::Giraffe, kHorseAt);
+  REQUIRE(g);
+  CHECK(entityType(EntityKind::Giraffe).height > 2.5f);
+  CHECK(entityType(EntityKind::Giraffe).animal->biomes == std::vector<BiomeType>{BiomeType::PLAINS});
+  hold(ida, itemForBlock(BlockType::OAK_LEAF), 1);
+  CHECK_FALSE(rejected(run(a, InteractEntity{*g})));
+  CHECK(game.entities().find(*g)->happy_ms > 0);
+  game.advance(2.0f);
+  for (const auto &[id, e] : game.entities().all()) CHECK(e.kind != EntityKind::DroppedItem);
+  // A wild one can be hunted.
+  CHECK_FALSE(rejected(run(b, AttackEntity{*g})));
 }

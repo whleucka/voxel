@@ -622,6 +622,7 @@ void Engine::handleEvents() {
         // Driving starts (or starts again) from where the Game has the boat.
         my_boat = BoatState{ride->position, ride->yaw};
         my_horse = HorseState{ride->position, ride->yaw};
+        my_horse.kind = ride->kind;
       }
     }
     else if (const auto *sleep = std::get_if<SleepState>(&ev)) {

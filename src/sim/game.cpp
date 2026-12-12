@@ -854,7 +854,8 @@ void Game::apply(Client &client, const MovePlayer &cmd) {
     if (!boat) return;
     if (ps->riding->seat == 0 && cmd.boat == boat->id) {
       const bool ok = isMount(boat->kind)
-                          ? horseMoveAllowed(world_, boat->body.position, cmd.boat_position)
+                          ? horseMoveAllowed(world_, boat->body.position, cmd.boat_position,
+                                             boat->kind)
                           : boatMoveAllowed(world_, boat->body.position, cmd.boat_position);
       if (ok) {
         boat->body.position = cmd.boat_position;
@@ -2375,6 +2376,7 @@ void Game::apply(Client &client, const InteractEntity &cmd) {
     e->angry_ms = 0;
     return;
   }
+  if (animal.product.empty()) return; // a heart is thanks enough (a Giraffe)
   e->product_delay_ms = kProductDelayMs;
   e->product_pending = true;
 }
@@ -3088,7 +3090,7 @@ void Game::board(Client &client, PlayerState &player, Entity &mount) {
   if (horse && !boat->pet) return reject(client, "board: it isn't tame");
   if (!horse && boat->kind != EntityKind::Boat) return reject(client, "board: that isn't a boat");
   if (!inReachOf(*ps, *boat)) return reject(client, "board: out of reach");
-  const int seats = horse ? 1 : kBoatSeats;
+  const int seats = horse ? entityType(boat->kind).mount->seats : kBoatSeats;
   // The first one in drives; the driver's seat is free again once they leave.
   int seat = 0;
   while (seat < seats && riderIn(boat->id, seat)) ++seat;

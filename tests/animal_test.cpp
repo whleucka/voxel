@@ -178,7 +178,8 @@ TEST_CASE("the animals are sized and fed") {
       CAPTURE(itemDef(food).name);
       CHECK(survivalFood(food));
     }
-    if (isAggressive(k) || isMount(k)) CHECK(d.animal->product.empty()); // no gift
+    if (isAggressive(k) || isMount(k) || k == EntityKind::Giraffe)
+      CHECK(d.animal->product.empty()); // no gift: a heart's thanks enough
     else CHECK(isValidItem(d.animal->product.id));
     for (ItemId other : d.animal->other_products) CHECK(isValidItem(other));
     CHECK_FALSE(d.animal->biomes.empty());
@@ -313,7 +314,7 @@ TEST_CASE("a grizzly bear is a wild animal that fights, hunted for meat and calm
   CHECK(d.animal->eats == std::vector<ItemId>{ItemId::BERRIES});
   CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::MOUNTAIN});
   for (EntityKind k : kAnimalKinds)
-    if (k != EntityKind::GrizzlyBear) CHECK_FALSE(isAggressive(k));
+    CHECK(isAggressive(k) == (k == EntityKind::GrizzlyBear || k == EntityKind::Panda));
 }
 
 TEST_CASE("a bear leaves you be until you come close, then gives up once you're far off") {
@@ -356,4 +357,25 @@ TEST_CASE("with no one to chase (Peaceful), a bear just wanders") {
   b.r.players.clear();
   b.bear().angry_ms = 10000;
   CHECK_FALSE(b.attacking(40));
+}
+
+TEST_CASE("a panda is grumpy: closer before it charges, softer than a bear, calmed by cherry leaves") {
+  const EntityTypeDef &p = entityType(EntityKind::Panda), &b = entityType(EntityKind::GrizzlyBear);
+  REQUIRE(isAggressive(EntityKind::Panda));
+  CHECK(p.aggressive->notice == 5.0f);
+  CHECK(p.aggressive->damage == 2);
+  CHECK(p.max_health == 16);
+  CHECK(p.aggressive->notice < b.aggressive->notice);
+  CHECK(p.drops[0].count == 3);
+  CHECK(p.animal->eats == std::vector<ItemId>{itemForBlock(BlockType::CHERRY_LEAF)});
+  CHECK(p.animal->biomes == std::vector<BiomeType>{BiomeType::CHERRY});
+
+  BearRig r(kBearAt, kBearAt + glm::vec3(6.5f, 0.0f, 0.0f));
+  r.r.store.remove(r.r.id);
+  auto panda = r.r.store.spawn(EntityKind::Panda, kBearAt);
+  REQUIRE(panda);
+  r.r.id = *panda;
+  CHECK_FALSE(r.attacking()); // a bear would come for you here
+  r.r.players = {kBearAt + glm::vec3(4.0f, 0.0f, 0.0f)};
+  CHECK(r.attacking());
 }

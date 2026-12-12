@@ -22,21 +22,22 @@ float approach(float v, float target, float step) {
   return v < target ? std::min(target, v + step) : std::max(target, v - step);
 }
 
-PhysicsBody bodyAt(glm::vec3 pos) {
-  const EntityTypeDef &def = entityType(EntityKind::Horse);
+PhysicsBody bodyAt(glm::vec3 pos, EntityKind kind) {
+  const EntityTypeDef &def = entityType(kind);
   PhysicsBody body;
   body.position = pos;
   body.half_width = def.half_width;
   body.height = def.height;
-  body.step_height = kHorseStepHeight;
+  body.step_height = def.mount->step_height;
   return body;
 }
 
 void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
-  PhysicsBody body = bodyAt(h.position);
+  const MountDef &m = *entityType(h.kind).mount;
+  PhysicsBody body = bodyAt(h.position, h.kind);
   body.on_ground = h.on_ground; // so it can step up
   body.updateWater(&world);
-  const float top = body.inWater() ? kHorseSwim : kHorseGallop;
+  const float top = body.inWater() ? std::min(kHorseSwim, m.gallop) : m.gallop;
   if (in.forward) {
     h.yaw = turnToward(h.yaw, in.look_yaw, kHorseTurnSpeed * dt);
     h.speed = approach(h.speed, top, kHorseAccel * dt);
@@ -50,7 +51,7 @@ void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
   const glm::vec3 ahead = boatForward(h.yaw) * h.speed;
   body.velocity = {ahead.x, h.vertical, ahead.z};
   if (in.jump && h.on_ground && !body.inWater())
-    body.velocity.y = std::sqrt(2.0f * -kGravityForce * kHorseJumpHeight);
+    body.velocity.y = std::sqrt(2.0f * -kGravityForce * m.jump_height);
   body.move(dt, &world);
   h.position = body.position;
   h.vertical = body.velocity.y;
@@ -60,7 +61,7 @@ void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
 } // namespace
 
 void steerHorse(HorseState &horse, const HorseInput &input, const World &world, float dt) {
-  if (!loaded(world, horse.position)) return;
+  if (!isMount(horse.kind) || !loaded(world, horse.position)) return;
   // Short steps, so a long frame doesn't carry it through a wall.
   for (float left = dt; left > 1e-5f;) {
     const float d = std::min(left, 0.05f);
@@ -69,17 +70,24 @@ void steerHorse(HorseState &horse, const HorseInput &input, const World &world, 
   }
 }
 
-bool horseMoveAllowed(const World &world, glm::vec3 from, glm::vec3 to) {
+bool horseMoveAllowed(const World &world, glm::vec3 from, glm::vec3 to, EntityKind kind) {
+  if (!isMount(kind)) return false;
   if (!std::isfinite(to.x) || !std::isfinite(to.y) || !std::isfinite(to.z)) return false;
   const float across = glm::length(glm::vec2(to.x - from.x, to.z - from.z));
   if (across > kHorseMaxStep || to.y > from.y + kHorseMaxRise) return false;
-  return !bodyAt(to).collidesAt(&world, to);
+  return !bodyAt(to, kind).collidesAt(&world, to);
+}
+
+glm::vec3 mountSeat(EntityKind kind, glm::vec3 at, float yaw, int seat) {
+  const MountDef &m = *entityType(kind).mount;
+  const float along = m.seat_along[std::clamp(seat, 0, m.seats - 1)];
+  return at + boatForward(yaw) * along + glm::vec3(0.0f, m.seat_height, 0.0f);
 }
 
 glm::vec3 saddlePosition(glm::vec3 horse, float yaw) {
-  return horse - boatForward(yaw) * kHorseSeatBack + glm::vec3(0.0f, kHorseSeatHeight, 0.0f);
+  return mountSeat(EntityKind::Horse, horse, yaw, 0);
 }
 
 glm::vec3 riderSeat(EntityKind kind, glm::vec3 at, float yaw, int seat) {
-  return kind == EntityKind::Horse ? saddlePosition(at, yaw) : seatPosition(at, yaw, seat);
+  return isMount(kind) ? mountSeat(kind, at, yaw, seat) : seatPosition(at, yaw, seat);
 }

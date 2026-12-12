@@ -1,4 +1,5 @@
 #include "entity/entity_type.hpp"
+#include "entity/horse.hpp"
 #include "entity/brain.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -366,7 +367,110 @@ EntityTypeDef makeHorse() {
   addSocks(d.model, 0.30f, -0.58f, 0.58f, {0.16f, 0.80f, 0.16f}, 0.10f, hoof);
   d.animal = AnimalDef{{ItemId::WHEAT, ItemId::CARROT}, {}, {BiomeType::PLAINS},
                        {BlockType::GRASS}, /*tame_treats=*/5};
-  d.mount = true;
+  d.mount = MountDef{kHorseGallop, kHorseJumpHeight, 1.05f, 1, kHorseSeatHeight,
+                     {-kHorseSeatBack, 0.0f}};
+  return d;
+}
+
+EntityTypeDef makeCamel() {
+  const glm::vec3 coat{0.80f, 0.64f, 0.40f}, dark{0.62f, 0.47f, 0.28f},
+      pad{0.45f, 0.34f, 0.22f}, leather{0.42f, 0.24f, 0.12f}, nostril{0.25f, 0.18f, 0.12f};
+  EntityTypeDef d{"Camel", 0.55f, 2.0f, /*max_health=*/14, 0, 1.6f, {}, makeMountBrain,
+                  {{ItemId::RAW_MEAT, 3}}, {}};
+  d.model = {
+      {{-0.40f, 1.00f, -0.70f}, {0.80f, 0.60f, 1.40f}, coat},          // body
+      {{-0.28f, 1.58f, -0.45f}, {0.56f, 0.34f, 0.40f}, coat},          // front hump
+      {{-0.28f, 1.58f, 0.15f}, {0.56f, 0.34f, 0.40f}, coat},           // back hump
+      {{-0.13f, 0.95f, -1.08f}, {0.26f, 0.52f, 0.40f}, coat},          // neck, low...
+      {{-0.12f, 1.40f, -1.22f}, {0.24f, 0.50f, 0.26f}, coat},          // ...and rising
+      {{-0.15f, 1.80f, -1.52f}, {0.30f, 0.28f, 0.50f}, coat},          // head
+      {{-0.08f, 1.86f, -1.525f}, {0.04f, 0.04f, 0.01f}, nostril},
+      {{0.04f, 1.86f, -1.525f}, {0.04f, 0.04f, 0.01f}, nostril},
+      {{-0.155f, 1.98f, -1.30f}, {0.01f, 0.06f, 0.07f}, kEyeBlack},    // eyes
+      {{0.145f, 1.98f, -1.30f}, {0.01f, 0.06f, 0.07f}, kEyeBlack},
+      {{-0.16f, 2.06f, -1.12f}, {0.07f, 0.08f, 0.05f}, dark},          // little ears
+      {{0.09f, 2.06f, -1.12f}, {0.07f, 0.08f, 0.05f}, dark},
+      {{-0.04f, 0.90f, 0.70f}, {0.08f, 0.50f, 0.06f}, dark, 0, false, true}, // tail
+      // Tamed: a blanket in its colour between the humps, and a pad on each.
+      {{-0.42f, 1.58f, -0.06f}, {0.84f, 0.06f, 0.22f}, coat, 0, false, false, true},
+      {{-0.20f, 1.92f, -0.38f}, {0.40f, 0.05f, 0.26f}, leather, 0, false, false, false, true},
+      {{-0.20f, 1.92f, 0.22f}, {0.40f, 0.05f, 0.26f}, leather, 0, false, false, false, true},
+  };
+  addLegs(d.model, 0.36f, -0.62f, 0.62f, {0.18f, 1.00f, 0.18f}, coat);
+  addSocks(d.model, 0.36f, -0.62f, 0.62f, {0.18f, 1.00f, 0.18f}, 0.08f, pad);
+  d.animal = AnimalDef{{itemForBlock(BlockType::CACTUS)}, {}, {BiomeType::DESERT},
+                       {BlockType::SAND}, /*tame_treats=*/5};
+  // The driver on the front hump, a passenger on the back one.
+  d.mount = MountDef{kCamelGallop, kCamelJumpHeight, 1.05f, 2, kCamelSeatHeight, {0.25f, -0.35f}};
+  return d;
+}
+
+// ─── More wild animals ─────────────────────────────────────────────────
+
+EntityTypeDef makeGiraffe() {
+  const glm::vec3 coat{0.94f, 0.78f, 0.42f}, patch{0.62f, 0.38f, 0.17f},
+      pale{0.98f, 0.92f, 0.76f}, hoof{0.30f, 0.22f, 0.16f};
+  EntityTypeDef d{"Giraffe", 0.45f, 2.9f, /*max_health=*/14, 0, 1.6f, {}, makeGrazer,
+                  {{ItemId::RAW_MEAT, 3}}, {}};
+  d.model = {
+      {{-0.30f, 1.30f, -0.55f}, {0.60f, 0.60f, 1.10f}, coat},          // body
+      {{-0.12f, 1.75f, -0.66f}, {0.24f, 0.95f, 0.26f}, coat},          // the long neck
+      {{-0.14f, 2.58f, -1.00f}, {0.28f, 0.26f, 0.48f}, coat},          // head
+      {{-0.11f, 2.56f, -1.10f}, {0.22f, 0.18f, 0.14f}, pale},          // muzzle
+      {{-0.10f, 2.84f, -0.74f}, {0.05f, 0.14f, 0.05f}, patch},         // ossicones
+      {{0.05f, 2.84f, -0.74f}, {0.05f, 0.14f, 0.05f}, patch},
+      {{-0.145f, 2.72f, -0.92f}, {0.01f, 0.06f, 0.07f}, kEyeBlack},    // eyes
+      {{0.135f, 2.72f, -0.92f}, {0.01f, 0.06f, 0.07f}, kEyeBlack},
+      {{-0.22f, 2.74f, -0.66f}, {0.08f, 0.05f, 0.10f}, coat},          // ears
+      {{0.14f, 2.74f, -0.66f}, {0.08f, 0.05f, 0.10f}, coat},
+      {{-0.03f, 1.85f, -0.41f}, {0.06f, 0.80f, 0.05f}, patch},         // mane
+      {{-0.03f, 1.40f, 0.55f}, {0.06f, 0.50f, 0.05f}, patch, 0, false, true}, // tail
+  };
+  // Patches on both flanks and up the neck.
+  for (float side : {-1.0f, 1.0f}) {
+    const float x = side < 0 ? -0.305f : 0.295f;
+    for (glm::vec2 p : {glm::vec2(1.45f, -0.40f), glm::vec2(1.60f, -0.05f), glm::vec2(1.42f, 0.25f),
+                        glm::vec2(1.68f, 0.30f)})
+      d.model.push_back({{x, p.x, p.y}, {0.01f, 0.14f, 0.16f}, patch});
+    const float nx = side < 0 ? -0.125f : 0.115f;
+    for (float y : {1.95f, 2.25f})
+      d.model.push_back({{nx, y, -0.58f}, {0.01f, 0.14f, 0.12f}, patch});
+  }
+  addLegs(d.model, 0.28f, -0.50f, 0.50f, {0.13f, 1.30f, 0.13f}, coat);
+  addSocks(d.model, 0.28f, -0.50f, 0.50f, {0.13f, 1.30f, 0.13f}, 0.10f, hoof);
+  // Any leaves; fed, just a heart.
+  d.animal = AnimalDef{{itemForBlock(BlockType::OAK_LEAF), itemForBlock(BlockType::PINE_LEAF),
+                        itemForBlock(BlockType::PALM_LEAF), itemForBlock(BlockType::CHERRY_LEAF)},
+                       {}, {BiomeType::PLAINS}, {BlockType::GRASS}};
+  return d;
+}
+
+std::unique_ptr<Brain> makePandaBrain() {
+  return std::make_unique<WildBrain>(5.0f, 20.0f);
+}
+
+EntityTypeDef makePanda() {
+  const glm::vec3 white{0.95f, 0.95f, 0.93f}, black{0.12f, 0.12f, 0.13f};
+  EntityTypeDef d{"Panda", 0.5f, 1.2f, /*max_health=*/16, 0, 1.2f, {}, makePandaBrain,
+                  {{ItemId::RAW_MEAT, 3}}, {}};
+  d.model = {
+      {{-0.45f, 0.40f, -0.65f}, {0.90f, 0.70f, 1.30f}, white},         // body
+      {{-0.46f, 0.55f, -0.38f}, {0.92f, 0.56f, 0.28f}, black},         // the black band
+      {{-0.30f, 0.55f, -1.05f}, {0.60f, 0.55f, 0.45f}, white},         // head
+      {{-0.22f, 0.78f, -1.055f}, {0.15f, 0.14f, 0.01f}, black},        // eye patches
+      {{0.07f, 0.78f, -1.055f}, {0.15f, 0.14f, 0.01f}, black},
+      {{-0.17f, 0.84f, -1.06f}, {0.05f, 0.05f, 0.01f}, {1, 1, 1}},     // eyes in them
+      {{0.12f, 0.84f, -1.06f}, {0.05f, 0.05f, 0.01f}, {1, 1, 1}},
+      {{-0.07f, 0.64f, -1.065f}, {0.14f, 0.08f, 0.02f}, black},        // nose
+      {{-0.34f, 1.05f, -0.92f}, {0.16f, 0.14f, 0.08f}, black},         // ears
+      {{0.18f, 1.05f, -0.92f}, {0.16f, 0.14f, 0.08f}, black},
+      {{-0.08f, 0.82f, 0.65f}, {0.16f, 0.14f, 0.06f}, white},          // stubby tail
+  };
+  addLegs(d.model, 0.42f, -0.60f, 0.60f, {0.26f, 0.42f, 0.28f}, black);
+  // Cherry leaves calm it; it gives nothing back.
+  d.animal = AnimalDef{{itemForBlock(BlockType::CHERRY_LEAF)}, {}, {BiomeType::CHERRY},
+                       {BlockType::GRASS}};
+  d.aggressive = AggressiveDef{/*damage=*/2, /*notice=*/5.0f, /*give_up=*/20.0f};
   return d;
 }
 
@@ -678,6 +782,9 @@ const EntityTypeDef kPig = makePig();
 const EntityTypeDef kCow = makeCow();
 const EntityTypeDef kGrizzlyBear = makeGrizzlyBear();
 const EntityTypeDef kHorse = makeHorse();
+const EntityTypeDef kCamel = makeCamel();
+const EntityTypeDef kGiraffe = makeGiraffe();
+const EntityTypeDef kPanda = makePanda();
 
 // White, red, orange, yellow, green, blue, purple, pink: the beds' colours.
 constexpr glm::vec3 kCollars[kCollarColours] = {
@@ -711,7 +818,10 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::Pig:
     case EntityKind::Cow:
     case EntityKind::GrizzlyBear:
-    case EntityKind::Horse:        return true;
+    case EntityKind::Horse:
+    case EntityKind::Giraffe:
+    case EntityKind::Camel:
+    case EntityKind::Panda:        return true;
   }
   return false;
 }
@@ -753,6 +863,9 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Cow:          return kCow;
     case EntityKind::GrizzlyBear:  return kGrizzlyBear;
     case EntityKind::Horse:        return kHorse;
+    case EntityKind::Giraffe:      return kGiraffe;
+    case EntityKind::Camel:        return kCamel;
+    case EntityKind::Panda:        return kPanda;
   }
   return kTestCreature;
 }

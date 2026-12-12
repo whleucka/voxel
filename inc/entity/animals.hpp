@@ -11,8 +11,9 @@ constexpr float kDaylightStart = 0.25f;
 constexpr float kDaylightEnd = 0.75f;
 constexpr int kAnimalsPerPlayer = 3;     // of each kind
 constexpr int kAnimalSpawnIntervalMs = 4000;
-constexpr int kBearsPerPlayer = 1;       // they roam alone
-constexpr int kHorsesPerPlayer = 2;      // wild ones
+constexpr int kBearsPerPlayer = 1;       // bears and pandas roam alone
+constexpr int kHorsesPerPlayer = 2;      // wild horses, and camels
+constexpr int kGiraffesPerPlayer = 2;
 constexpr int kStraysPerPlayer = 1;      // of each pet kind
 constexpr int kStraySpawnIntervalMs = 8000;
 
