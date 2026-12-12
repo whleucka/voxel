@@ -20,6 +20,7 @@
 #include "entity/entity_interp.hpp"
 #include "render/block_outline.hpp"
 #include "render/entity_renderer.hpp"
+#include "render/lava_embers.hpp"
 #include "render/gpu_timer.hpp"
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -51,6 +52,7 @@ private:
   MiningSounds mining_sounds;
   UiSounds ui_sounds; // the inventory's and journal's
   BlastEffects blast_effects; // explosions' puffs and camera shake
+  LavaEmbers lava_embers;     // sparks off open lava near the camera
   void updateMusic();
   // Our steps and other players' nearby, from this frame's positions.
   void updateFootsteps();

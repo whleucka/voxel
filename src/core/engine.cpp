@@ -491,6 +491,9 @@ void Engine::update() {
   updateMining(delta_time);
   updatePlacing(delta_time);
   blast_effects.update(delta_time);
+  lava_embers.update(delta_time, player->getCamera().getPosition(), [&](glm::ivec3 p) {
+    return world().getBlockAt(glm::vec3(p) + 0.5f);
+  });
   {
     std::optional<MiningNow> now;
     if (mining && mining->breaking) now = MiningNow{mining->pos, mining->block};
@@ -778,6 +781,9 @@ void Engine::render() {
                                         view_pos, player->viewUnderwater(),
                                         session->clock().fractionOfDay(), now, player_id, hand);
                    entity_renderer.drawPuff(blast_effects.cubes(), world(), view, proj, view_pos,
+                                            player->viewUnderwater(),
+                                            session->clock().fractionOfDay());
+                   entity_renderer.drawPuff(lava_embers.cubes(), world(), view, proj, view_pos,
                                             player->viewUnderwater(),
                                             session->clock().fractionOfDay());
                  });
