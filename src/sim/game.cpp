@@ -1,4 +1,5 @@
 #include "sim/game.hpp"
+#include "biome/caves.hpp"
 #include "block/block_data.hpp"
 #include "block/door.hpp"
 #include "block/flow.hpp"
@@ -1485,6 +1486,27 @@ void Game::recordDeed(PlayerState &ps, Deed deed) {
   ps.journal.set(deed);
 }
 
+// Sights the journal asks for: a great cavern (standing in one), the lava
+// sea (lava at its level within kSightRange) and a waterfall underground
+// (falling water within kSightRange, well under the sea's surface).
+void Game::noticeSights(PlayerState &ps) {
+  const glm::ivec3 at = glm::ivec3(glm::floor(ps.position));
+  if (!ps.journal.did(Deed::FoundCavern) && g_settings.worldgen >= worldgen::kCaverns &&
+      at.y < caves::kCavernTop && caves::isCavern(at))
+    recordDeed(ps, Deed::FoundCavern);
+  const bool lava_sea = !ps.journal.did(Deed::SawLavaSea);
+  const bool waterfall = !ps.journal.did(Deed::SawWaterfall) && at.y < kSeaLevel - kUnderground;
+  if (!lava_sea && !waterfall) return;
+  for (int dy = -kSightRange; dy <= kSightRange; ++dy)
+    for (int dz = -kSightRange; dz <= kSightRange; ++dz)
+      for (int dx = -kSightRange; dx <= kSightRange; ++dx) {
+        const glm::ivec3 p = at + glm::ivec3(dx, dy, dz);
+        const BlockType b = world_.getBlockAt(glm::vec3(p) + 0.5f);
+        if (lava_sea && p.y <= caves::kLavaSea && isLava(b)) recordDeed(ps, Deed::SawLavaSea);
+        if (waterfall && b == BlockType::WATER_FALL) recordDeed(ps, Deed::SawWaterfall);
+      }
+}
+
 void Game::tickJournal() {
   if (mode_ != GameMode::Survival) return;
   std::vector<std::string> lines;
@@ -1508,6 +1530,7 @@ void Game::tickJournal() {
         lines.push_back(ps.name + " finished " + std::string(chain.title) + "!");
       }
 
+    if (!ps.vitals.dead()) noticeSights(ps);
     if (!ps.vitals.dead())
       for (const auto &[eid, e] : entities_.all()) {
         if (!isJournalCreature(e.kind) || ps.journal.hasMet(e.kind)) continue;

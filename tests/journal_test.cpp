@@ -90,8 +90,8 @@ TEST_CASE("deeds and meetings set and test") {
   CHECK_FALSE(j.hasMet(EntityKind::Puppy));
 }
 
-TEST_CASE("six chains, each with steps, notes and a gift") {
-  REQUIRE(chains().size() == 6);
+TEST_CASE("seven chains, each with steps, notes and a gift") {
+  REQUIRE(chains().size() == 7);
   CHECK(chains()[0].starts_open);
   for (size_t i = 1; i < chains().size(); ++i) CHECK_FALSE(chains()[i].starts_open);
   for (const Chain &c : chains()) {

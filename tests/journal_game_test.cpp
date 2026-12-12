@@ -1,5 +1,8 @@
 // The journal in the Game: deeds, creatures met, new finds, saving.
 #include "doctest/doctest.h"
+#include "biome/caves.hpp"
+#include "core/seed.hpp"
+#include "core/settings.hpp"
 #include "block/block_data.hpp"
 #include "entity/entity_store.hpp"
 #include "sim/game.hpp"
@@ -135,6 +138,65 @@ TEST_CASE_FIXTURE(JournalGame, "opening a treasure chest with a key is a deed") 
   hold(hid, ItemId::TREASURE_KEY);
   REQUIRE_FALSE(rejected(run(host, OpenContainer{chest})));
   CHECK(ps(hid).journal.did(Deed::OpenedTreasure));
+}
+
+TEST_CASE_FIXTURE(JournalGame, "lava at the sea's level nearby is seeing the lava sea") {
+  constexpr int kDeep = caves::kLavaSea - 4;
+  fill(game.world(), {0, kDeep - 2, 0}, {15, kDeep, 15}, BlockType::STONE);
+  fill(game.world(), {0, kDeep + 1, 0}, {15, kDeep + 6, 15}, BlockType::AIR);
+  stand(host, hid, {4.5f, kDeep + 1.0f, 8.5f});
+  game.world().setBlockAt({12, kDeep, 8}, BlockType::LAVA); // too far
+  second(host);
+  CHECK_FALSE(ps(hid).journal.did(Deed::SawLavaSea));
+  game.world().setBlockAt({9, kDeep, 8}, BlockType::LAVA);
+  second(host);
+  CHECK(ps(hid).journal.did(Deed::SawLavaSea));
+  CHECK_FALSE(ps(hid).journal.did(Deed::SawWaterfall));
+}
+
+TEST_CASE_FIXTURE(JournalGame, "lava up high isn't the lava sea, and a waterfall must be underground") {
+  game.world().setBlockAt({7, kBase + 1, 8}, BlockType::LAVA);
+  game.world().setBlockAt({4, kBase + 3, 10}, BlockType::WATER_FALL);
+  second(host);
+  CHECK_FALSE(ps(hid).journal.did(Deed::SawLavaSea));
+  CHECK_FALSE(ps(hid).journal.did(Deed::SawWaterfall));
+}
+
+TEST_CASE_FIXTURE(JournalGame, "falling water nearby, deep down, is finding a waterfall") {
+  constexpr int kDeep = 30;
+  fill(game.world(), {0, kDeep - 2, 0}, {15, kDeep, 15}, BlockType::STONE);
+  fill(game.world(), {0, kDeep + 1, 0}, {15, kDeep + 8, 15}, BlockType::AIR);
+  stand(host, hid, {4.5f, kDeep + 1.0f, 8.5f});
+  game.world().setBlockAt({6, kDeep + 4, 10}, BlockType::WATER_FALL);
+  second(host);
+  CHECK(ps(hid).journal.did(Deed::SawWaterfall));
+}
+
+TEST_CASE_FIXTURE(JournalGame, "standing in a great cavern is finding one, in worlds that have them") {
+  const auto seed = g_settings.world_seed;
+  const auto offset = g_settings.noise_offset;
+  const auto version = g_settings.worldgen;
+  g_settings.world_seed = 12345;
+  g_settings.noise_offset = noiseOffsetFor(12345);
+  // The first cavern cell on a line out from the origin.
+  std::optional<glm::ivec3> spot;
+  for (int x = 0; x < 4096 && !spot; x += 4)
+    for (int y = caves::kCavernBottom + 4; y < caves::kCavernTop && !spot; y += 4)
+      if (caves::isCavern({x, y, 0})) spot = glm::ivec3(x, y, 0);
+  REQUIRE(spot);
+  const glm::vec3 at = glm::vec3(*spot) + glm::vec3(0.5f, 0.0f, 0.5f);
+
+  g_settings.worldgen = worldgen::kPlants; // before caverns
+  stand(host, hid, at);
+  second(host);
+  CHECK_FALSE(ps(hid).journal.did(Deed::FoundCavern));
+  g_settings.worldgen = worldgen::kCaverns;
+  second(host);
+  CHECK(ps(hid).journal.did(Deed::FoundCavern));
+
+  g_settings.world_seed = seed;
+  g_settings.noise_offset = offset;
+  g_settings.worldgen = version;
 }
 
 TEST_CASE_FIXTURE(JournalGame, "creatures within 16 blocks are met, once a second") {

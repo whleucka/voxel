@@ -481,6 +481,9 @@ private:
   static constexpr float kMeetRange = 16.0f;
   // Marks a deed done for this player (survival only).
   void recordDeed(PlayerState &ps, Deed deed);
+  void noticeSights(PlayerState &ps);
+  static constexpr int kSightRange = 6;  // blocks, each way
+  static constexpr int kUnderground = 10; // below the sea's surface
   // Once a second: creatures met, then new finds and full pages are told.
   void tickJournal();
   // Send JournalState to every owner whose journal changed.

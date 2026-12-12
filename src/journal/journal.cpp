@@ -215,6 +215,20 @@ const std::vector<Chain> &chains() {
          "The deepest gem of all is a diamond. I'll need an iron pick.",
          "I found a diamond!"}},
        {ItemId::DIAMOND, 1}, "a Diamond"},
+      {"Fire and water",
+       {{{}, Deed::FoundCavern,
+         "Some caves open into caverns so big they need stone pillars to hold them up.",
+         "I found a great cavern!"},
+        {{}, Deed::SawLavaSea,
+         "At the very bottom of the deepest caves there's a sea of lava. I'll look, not touch!",
+         "I saw the lava sea. It's so hot down there!"},
+        {{block(BlockType::OBSIDIAN)}, {},
+         "Where lava meets water it turns to obsidian. Only an iron pick can dig it.",
+         "I dug some obsidian!"},
+        {{}, Deed::SawWaterfall,
+         "I heard there are waterfalls pouring out of cavern walls...",
+         "I found a waterfall underground!"}},
+       {block(BlockType::OBSIDIAN), 4}, "4 Obsidian"},
   };
   return list;
 }
