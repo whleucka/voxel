@@ -856,7 +856,8 @@ void Engine::render() {
   } else {
     hud.drawHotbar(layout, inventory_view, player->getSelectedHotbarSlot(),
                    glfwGetTime());
-    hud.drawVitals(layout, vitals_view, glfwGetTime());
+    if (rulesFor(game_mode).damage) // creative: nothing hurts or runs down
+      hud.drawVitals(layout, vitals_view, glfwGetTime());
     if (g_settings.show_minimap && !vitals_view.dead)
       hud.drawMinimap(layout, minimap, player->getPosition(), player->getCamera().yaw,
                       waypoints ? &*waypoints : nullptr, mapPlayers(map_players, player_views));
