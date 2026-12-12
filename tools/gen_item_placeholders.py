@@ -9,6 +9,7 @@ nothing in the code depends on what they look like.
 Requires Pillow. Usage: python3 tools/gen_item_placeholders.py
 """
 
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -457,20 +458,29 @@ def pancakes():
 
 
 def meat(cooked):
+    """A drumstick: a meaty teardrop leaning to the top left, a bone out the bottom right."""
     def draw():
         img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        flesh, dark, fat = (((150, 86, 46, 255), (92, 48, 22, 255), (214, 160, 100, 255)) if cooked
-                            else ((214, 82, 88, 255), (130, 36, 44, 255), (250, 214, 214, 255)))
-        d.rectangle([20, 21, 28, 25], fill=(246, 240, 226, 255), outline=(150, 140, 120, 255)) # bone
-        d.ellipse([25, 18, 30, 23], fill=(246, 240, 226, 255), outline=(150, 140, 120, 255))
-        d.ellipse([25, 23, 30, 28], fill=(246, 240, 226, 255), outline=(150, 140, 120, 255))
-        d.ellipse([3, 5, 25, 27], fill=flesh, outline=dark)                                   # the joint
-        d.arc([6, 8, 22, 24], 200, 320, fill=fat, width=2)                                     # fat
-        d.ellipse([9, 10, 13, 13], fill=fat)                                                   # shine
+        flesh, dark, light = (((156, 88, 44, 255), (86, 44, 18, 255), (200, 136, 80, 255)) if cooked
+                              else ((214, 70, 78, 255), (120, 28, 38, 255), (246, 150, 150, 255)))
+        bone, bone_dark = (246, 240, 226, 255), (140, 128, 108, 255)
+        d.line([17, 17, 26, 26], fill=bone_dark, width=6)                          # bone
+        d.line([17, 17, 26, 26], fill=bone, width=4)
+        for x, y in ((28, 24), (24, 28)):                                          # its knuckle
+            d.ellipse([x - 3, y - 3, x + 2, y + 2], fill=bone, outline=bone_dark)
+        meat_outline = []                                                          # a teardrop on the diagonal
+        for i in range(24):
+            t = 2 * math.pi * i / 24
+            u = 10.5 * math.cos(t)                                                 # along the bone
+            v = 7.5 * math.sin(t) * (1 - 0.45 * max(0.0, math.cos(t)))             # across, thinner at the bone end
+            meat_outline.append((12.5 + (u - v) * 0.7071, 12.5 + (u + v) * 0.7071))
+        d.polygon(meat_outline, fill=flesh, outline=dark)                         # the meat
+        d.line([(6, 15), (9, 19), (14, 20)], fill=dark, width=1)                   # shading
+        d.line([(6, 9), (8, 6), (11, 5)], fill=light, width=2)                      # shine
         if cooked:
-            for x in (10, 15, 20):                                                             # grill marks
-                d.line([x, 12, x - 5, 22], fill=dark, width=2)
+            d.line([(13, 7), (8, 12)], fill=dark, width=1)                         # crisp skin
+            d.line([(17, 10), (11, 16)], fill=dark, width=1)
         return img
     return draw
 
