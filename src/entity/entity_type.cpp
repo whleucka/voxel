@@ -48,17 +48,23 @@ void addLegs(std::vector<ModelBox> &model, float half_x, float z_front, float z_
 }
 
 // A sock on each leg from addLegs (same arguments), `height` tall, a hair
-// bigger than the leg so it shows.
+// bigger than the leg so it shows. Each swings about its leg's top, not its
+// own, so it stays on the end of the leg.
 void addSocks(std::vector<ModelBox> &model, float half_x, float z_front, float z_back,
               glm::vec3 size, float height, glm::vec3 color) {
   constexpr float kOver = 0.005f;
   const glm::vec3 sock{size.x + 2 * kOver, height, size.z + 2 * kOver};
   float left = -half_x - kOver, right = half_x - size.x - kOver;
   float front = z_front - kOver, back = z_back - size.z - kOver;
-  model.push_back({{left, 0.0f, front}, sock, color, +1});
-  model.push_back({{right, 0.0f, front}, sock, color, -1});
-  model.push_back({{left, 0.0f, back}, sock, color, -1});
-  model.push_back({{right, 0.0f, back}, sock, color, +1});
+  auto add = [&](float x, float z, int swing) {
+    ModelBox box{{x, 0.0f, z}, sock, color, swing};
+    box.pivot_y = size.y;
+    model.push_back(box);
+  };
+  add(left, front, +1);
+  add(right, front, -1);
+  add(left, back, -1);
+  add(right, back, +1);
 }
 
 // A pet's collar, a band `half_x` either side of the neck, and its gold tag

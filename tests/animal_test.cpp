@@ -387,3 +387,24 @@ TEST_CASE("a panda is grumpy: closer before it charges, softer than a bear, calm
   r.r.players = {kBearAt + glm::vec3(4.0f, 0.0f, 0.0f)};
   CHECK(r.attacking());
 }
+
+TEST_CASE("hooves and paws swing with the legs they sit on") {
+  // A sock (a hoof, a paw) at a leg's foot, both swinging: it must pivot
+  // about the leg's top as the leg does, or it slides off the leg's end.
+  for (EntityKind k : {EntityKind::Cow, EntityKind::Horse, EntityKind::Panda,
+                       EntityKind::GrizzlyBear}) {
+    const EntityTypeDef &d = entityType(k);
+    int socks = 0;
+    for (const ModelBox &sock : d.model) {
+      if (sock.swing == 0 || sock.pivot_y >= 0.0f) continue;
+      for (const ModelBox &leg : d.model) {
+        if (&leg == &sock || leg.swing != sock.swing || leg.size.y <= sock.size.y) continue;
+        bool inside = leg.offset.x >= sock.offset.x && leg.offset.z >= sock.offset.z &&
+                      leg.offset.x + leg.size.x <= sock.offset.x + sock.size.x &&
+                      leg.offset.z + leg.size.z <= sock.offset.z + sock.size.z;
+        if (inside) ++socks; // a sock swinging about its own top
+      }
+    }
+    CHECK_MESSAGE(socks == 0, d.name);
+  }
+}
