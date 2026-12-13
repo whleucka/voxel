@@ -132,8 +132,11 @@ enum class BlockType : uint8_t {
   // The savanna (worldgen v11): its sun-dried grass, and the flat crowns of
   // its acacias (on oak logs).
   DRY_GRASS, ACACIA_LEAF,
+  // Bamboo stalks (a plant that stacks, in the bamboo forest), and lily pads
+  // lying on the still water of a swamp (worldgen v11).
+  BAMBOO, LILY_PAD,
 };
 
 // The highest BlockType value. Update it when appending a type; a test in
 // tests/item_test.cpp fails if a named type exists past it.
-constexpr BlockType kLastBlockType = BlockType::ACACIA_LEAF;
+constexpr BlockType kLastBlockType = BlockType::LILY_PAD;

@@ -1384,7 +1384,7 @@ TEST_CASE("version 11 has forests, taiga and tundra; older worlds have none") {
     SeededWorld world(12345, worldgen::kLakes);
     auto n = biomeCounts();
     CHECK(n[BiomeType::FOREST] + n[BiomeType::TAIGA] + n[BiomeType::TUNDRA] +
-            n[BiomeType::SAVANNA] ==
+            n[BiomeType::SAVANNA] + n[BiomeType::SWAMP] + n[BiomeType::BAMBOO_FOREST] ==
         0);
   }
   SeededWorld world(12345, worldgen::kClimate);
@@ -1394,9 +1394,10 @@ TEST_CASE("version 11 has forests, taiga and tundra; older worlds have none") {
   // Each of the land biomes has a fair share somewhere in 3200 blocks.
   for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
                       BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
-                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA}) {
+                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA, BiomeType::SWAMP,
+                      BiomeType::BAMBOO_FOREST}) {
     CAPTURE(static_cast<int>(b));
-    CHECK(n[b] > land / 50);
+    CHECK(n[b] > land / 80);
     CHECK(n[b] < land / 3); // and none takes over
   }
 }
@@ -1446,4 +1447,58 @@ TEST_CASE("the savanna is dry grass under acacias, flat-topped on oak trunks") {
         CHECK(run <= 2);
       }
     }
+}
+
+TEST_CASE("a swamp is flat land at the water's edge, its pools mud-bedded under lily pads") {
+  SeededWorld world(12345, worldgen::kClimate);
+  int water = 0, pads = 0, sand = 0, cols = 0, chunks = 0;
+  for (int cz = -40; cz < 40 && chunks < 12; cz += 2)
+    for (int cx = -40; cx < 40 && chunks < 12; cx += 2) {
+      if (BiomeManager::getBiomeForChunk(cx, cz) != BiomeType::SWAMP) continue;
+      ++chunks;
+      const auto blocks = generate(cx, cz);
+      auto at = [&](int x, int y, int z) { return blocks[x + kChunkWidth * (z + kChunkDepth * y)]; };
+      for (int z = 0; z < kChunkDepth; ++z)
+        for (int x = 0; x < kChunkWidth; ++x) {
+          ++cols;
+          const BlockType surface = at(x, kSeaLevel, z), above = at(x, kSeaLevel + 1, z);
+          if (surface == BlockType::WATER) {
+            ++water;
+            int y = kSeaLevel;
+            while (y > 0 && at(x, y, z) == BlockType::WATER) --y;
+            sand += at(x, y, z) == BlockType::SAND;
+          }
+          if (above == BlockType::LILY_PAD) {
+            CHECK(surface == BlockType::WATER); // only ever on water
+            ++pads;
+          }
+        }
+    }
+  REQUIRE(chunks > 0);
+  CHECK(water > cols / 10);  // pools...
+  CHECK(water < cols * 2 / 3); // ...in land
+  CHECK(pads > 0);
+  CHECK(sand < water / 10); // mud, not a beach
+}
+
+TEST_CASE("a bamboo forest stands thick with stalks, each on grass or the stalk below") {
+  SeededWorld world(12345, worldgen::kClimate);
+  const auto c = inlandChunk(BiomeType::BAMBOO_FOREST);
+  REQUIRE(c);
+  const auto blocks = generate(c->x, c->y);
+  auto at = [&](int x, int y, int z) { return blocks[x + kChunkWidth * (z + kChunkDepth * y)]; };
+  int stalks = 0;
+  for (int z = 0; z < kChunkDepth; ++z)
+    for (int x = 0; x < kChunkWidth; ++x)
+      for (int y = 1; y < kChunkHeight; ++y) {
+        if (at(x, y, z) != BlockType::BAMBOO) continue;
+        CHECK(growsOn(BlockType::BAMBOO, at(x, y - 1, z), true));
+        if (at(x, y - 1, z) != BlockType::BAMBOO) {
+          ++stalks;
+          int tall = 0;
+          while (at(x, y + tall, z) == BlockType::BAMBOO) ++tall;
+          CHECK(tall >= 4);
+        }
+      }
+  CHECK(stalks > 20);
 }

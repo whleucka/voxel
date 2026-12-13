@@ -63,7 +63,7 @@ Toughness toughness(BlockType b) {
       if (isLadder(b)) return {true, 600, ToolKind::Axe};
       if (isHalfShape(b)) return toughness(shapeMaterial(b));
       // Picked at once.
-      if (isCrop(b) || isPlant(b) || isTorch(b) || isCake(b)) return {true, 0};
+      if (isCrop(b) || isPlant(b) || isTorch(b) || isCake(b) || isLilyPad(b)) return {true, 0};
       return {true, 1000};
   }
 }

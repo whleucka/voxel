@@ -71,7 +71,7 @@ const std::vector<Entry> &entries() {
       {Creatures, EntityKind::Horse, "Galloping on the plains and savanna. Five treats and it's yours to ride!", 15},
       {Creatures, EntityKind::Giraffe, "Towers over the savanna. Nibbles leaves.", 16},
       {Creatures, EntityKind::Camel, "Plods across the desert and savanna. Five cactus and two can ride!", 17},
-      {Creatures, EntityKind::Panda, "Cherry groves. Grumpy up close; cherry leaves help.", 18},
+      {Creatures, EntityKind::Panda, "Bamboo forests. Grumpy up close; bamboo helps.", 18},
       {Creatures, EntityKind::Shark, "Out in the deep sea. Don't swim too far out!", 19},
       {Creatures, EntityKind::GrizzlyBear, "Roams the mountains and pine woods. Keep back, or bring berries!", 14},
       {Creatures, EntityKind::Puppy, "A stray on the plains, mountains or in the pine woods.", 4},

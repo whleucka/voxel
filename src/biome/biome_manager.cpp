@@ -7,6 +7,8 @@
 #include "biome/mountain_biome.hpp"
 #include "biome/ocean_biome.hpp"
 #include "biome/plains_biome.hpp"
+#include "biome/bamboo_biome.hpp"
+#include "biome/swamp_biome.hpp"
 #include "biome/savanna_biome.hpp"
 #include "biome/taiga_biome.hpp"
 #include "biome/tropical_biome.hpp"
@@ -25,20 +27,24 @@ constexpr int kMountainHeight = 150;
 constexpr float kMountainNoise = 0.62f;
 constexpr int kMountainRise = 25;
 // The climate's bands below the mountains, from v11 (see landBiomeV11).
-constexpr float kHotWarmth = 0.64f;
 constexpr float kDesertWetness = 0.35f;
 constexpr float kTropicalWetness = 0.6f;
 constexpr float kForestWetness = 0.55f;
 constexpr float kGroveFreq = 0.007f;
 constexpr float kGroveNoise = 0.25f;
 constexpr float kGroveWetness = 0.35f;
+constexpr float kBambooWarmth = 0.5f;
+constexpr float kBambooWetness = 0.5f;
+constexpr float kBambooNoise = 0.15f;
+constexpr float kSwampBiome = 0.5f; // swampness at a chunk's middle for a swamp
 
 // The land below the mountains from v11, by climate:
 //
 //   cold ............................................. hot
 //   tundra | taiga | plains / forest (wet) / cherry   | desert (dry)
 //          |       |   groves dotted about            | savanna
-//          |       |                                  | tropical (wet)
+//          |       |   swamp (wettest, see climate)   | tropical (wet)
+//          |       |               bamboo groves (warm, wet)
 //
 // Cherry groves are blobs of their own noise in the temperate land, so they
 // come as groves rather than a band round the tropics.
@@ -47,7 +53,13 @@ BiomeType landBiomeV11(float wx, float wz, bool below_snow) {
   const float wetness = climate::wetness(wx, wz);
   if (warmth < climate::kTundraWarmth) return BiomeType::TUNDRA;
   if (warmth < climate::kTaigaWarmth) return BiomeType::TAIGA;
-  if (warmth > kHotWarmth) {
+  // Bamboo forests: groves of their own noise in the warm, wet land.
+  const float bamboo = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x - 4000.0f) * kGroveFreq,
+                                             (wz + g_settings.noise_offset.y - 4000.0f) * kGroveFreq));
+  if (warmth > kBambooWarmth && warmth < climate::kHotWarmth + 0.06f &&
+      wetness > kBambooWetness && bamboo > kBambooNoise)
+    return BiomeType::BAMBOO_FOREST;
+  if (warmth > climate::kHotWarmth) {
     if (wetness < kDesertWetness) return BiomeType::DESERT;
     if (wetness > kTropicalWetness) return BiomeType::TROPICAL;
     return BiomeType::SAVANNA;
@@ -82,6 +94,10 @@ std::unique_ptr<Biome> BiomeManager::createBiome(BiomeType type) {
     return std::make_unique<TundraBiome>();
   case BiomeType::SAVANNA:
     return std::make_unique<SavannaBiome>();
+  case BiomeType::SWAMP:
+    return std::make_unique<SwampBiome>();
+  case BiomeType::BAMBOO_FOREST:
+    return std::make_unique<BambooBiome>();
   default:
     return std::make_unique<PlainsBiome>();
   };
@@ -94,6 +110,11 @@ BiomeType BiomeManager::getBiomeForChunk(int cx, int cz) {
   float biome_noise;
   int center_height =
       Biome::getHeight({chunk_center_x, chunk_center_z}, &biome_noise);
+
+  // A swamp's middle may sit in its own shallow water: still a swamp (v11).
+  if (climate::swampness(chunk_center_x, chunk_center_z) > kSwampBiome &&
+      center_height >= kSeaLevel - 4 && biome_noise <= kMountainNoise)
+    return BiomeType::SWAMP;
 
   // --- Ocean: anything below sea level ---
   if (center_height < kSeaLevel) {

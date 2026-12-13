@@ -19,6 +19,8 @@ const Wild &wildFor(BiomeType biome) {
   static const Wild kTaiga{{FERN}, {LAVENDER}, {SHELLS}};
   static const Wild kTundra{{TALL_GRASS}, {}, {}};
   static const Wild kSavanna{{TALL_GRASS, TALL_GRASS, DEAD_BUSH}, {BUTTERCUP}, {SHELLS}};
+  static const Wild kSwamp{{TALL_GRASS, FERN, FERN}, {CORNFLOWER}, {}};
+  static const Wild kBamboo{{FERN, TALL_GRASS}, {}, {SHELLS}};
   switch (biome) {
     case BiomeType::CHERRY:   return kCherry;
     case BiomeType::MOUNTAIN: return kMountain;
@@ -28,6 +30,8 @@ const Wild &wildFor(BiomeType biome) {
     case BiomeType::TAIGA:    return kTaiga;
     case BiomeType::TUNDRA:   return kTundra;
     case BiomeType::SAVANNA:  return kSavanna;
+    case BiomeType::SWAMP:    return kSwamp;
+    case BiomeType::BAMBOO_FOREST: return kBamboo;
     default:                  return kPlains; // and the ocean's shores
   }
 }
@@ -90,7 +94,8 @@ void place(Chunk &chunk, BiomeType biome, const caves::Surfaces &surfaces) {
           under_pine = chunk.at(x, y, z) == BlockType::PINE_LEAF;
           under_leaves = under_leaves || isLeaf(chunk.at(x, y, z));
         }
-        const bool woods = biome == BiomeType::FOREST || biome == BiomeType::TAIGA;
+        const bool woods = biome == BiomeType::FOREST || biome == BiomeType::TAIGA ||
+                           biome == BiomeType::SWAMP;
         BlockType plant = BlockType::AIR;
         if (biome == BiomeType::MOUNTAIN && under_pine && oneIn(kForestMushroomOdds))
           plant = oneIn(2) ? BlockType::RED_MUSHROOM : BlockType::BROWN_MUSHROOM;

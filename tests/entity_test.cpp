@@ -190,12 +190,14 @@ TEST_CASE("spawns land 24..64 blocks away, standing on loaded ground") {
     glm::vec2 d(e.body.position.x - 8.0f, e.body.position.z - 8.0f);
     CHECK(glm::length(d) >= Spawner::kMinDistance - 1.5f);
     CHECK(glm::length(d) <= Spawner::kMaxDistance + 1.5f);
-    // Standing on solid ground with air at feet and head.
+    // Standing on solid ground with room at feet and head (air, or a plant
+    // it stands in, like grass or bamboo).
     glm::vec3 p = e.body.position;
     BlockType below = r.world.getBlockAt(p - glm::vec3(0, 0.5f, 0));
     CHECK(below != BlockType::AIR);
     CHECK_FALSE(isLiquid(below));
-    CHECK(r.world.getBlockAt(p + glm::vec3(0, 0.5f, 0)) == BlockType::AIR);
+    CHECK(isPassable(r.world.getBlockAt(p + glm::vec3(0, 0.5f, 0))));
+    CHECK(isPassable(r.world.getBlockAt(p + glm::vec3(0, 1.5f, 0))));
   }
 }
 

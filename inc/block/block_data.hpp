@@ -93,7 +93,7 @@ inline bool isLiquid(BlockType type) { return isWater(type) || isLava(type); }
 inline bool blocksMovement(BlockType type) {
   return type != BlockType::AIR && !isLiquid(type) && !(isDoor(type) && doorOpen(type)) &&
          !isCrop(type) && !isPlant(type) && !isTorch(type) && !(isGate(type) && gateOpen(type)) &&
-         !isLadder(type);
+         !isLadder(type) && !isLilyPad(type);
 }
 
 // Open to walk through, like air: bodies, paths and spawns pass these.
@@ -186,7 +186,7 @@ inline bool hasOwnShape(BlockType type) {
   return isDoor(type) || isBed(type) || isCrop(type) || isPlant(type) || isTorch(type) ||
          isCake(type) || type == BlockType::CACTUS || isHalfShape(type) || isFence(type) ||
          isGate(type) || isLadder(type) || isLava(type) || isFlowingWater(type) ||
-         type == BlockType::GLOW_CRYSTAL;
+         type == BlockType::GLOW_CRYSTAL || isLilyPad(type);
 }
 
 // Cutout blocks discard the faint texels of their tile instead of drawing them,
@@ -223,7 +223,7 @@ inline uint8_t cutoutClass(BlockType type) {
       // A door's top half has a window in it, and a crop, a plant or a
       // torch is leaves (or a stick) on air.
       return (isDoor(type) && doorTop(type)) || isCrop(type) || isPlant(type) || isTorch(type) ||
-                     isLadder(type)
+                     isLadder(type) || isLilyPad(type)
                  ? kCutoutLow
                  : kCutoutNone;
   }
@@ -282,7 +282,7 @@ inline uint8_t skyLightOpacityOf(BlockType type) {
       // (and round a cactus, a slab or a stair, which don't fill their
       // cells either)
       return isDoor(type) || isBed(type) || isCrop(type) || isPlant(type) || isTorch(type) ||
-                     isCake(type) || type == BlockType::CACTUS || isHalfShape(type) ||
+                     isLilyPad(type) || isCake(type) || type == BlockType::CACTUS || isHalfShape(type) ||
                      isFence(type) || isGate(type) || isLadder(type)
                  ? 0
                  : 15;
@@ -383,6 +383,8 @@ inline std::string_view blockName(BlockType type) {
     case BlockType::SNOW_DIRT:    return "Snow Dirt";
     case BlockType::DRY_GRASS:    return "Dry Grass";
     case BlockType::ACACIA_LEAF:  return "Acacia Leaf";
+    case BlockType::BAMBOO:       return "Bamboo";
+    case BlockType::LILY_PAD:     return "Lily Pad";
     case BlockType::SNOW_STONE:   return "Snow Stone";
     case BlockType::STONE:        return "Stone";
     case BlockType::OAK_LOG:      return "Oak Log";
@@ -524,9 +526,13 @@ inline const glm::ivec2 kWaterFallTile = tileAfterCrops(32);
 inline const glm::ivec2 kDryGrassTopTile = tileAfterCrops(33);
 inline const glm::ivec2 kDryGrassSideTile = tileAfterCrops(34);
 inline const glm::ivec2 kAcaciaLeafTile = tileAfterCrops(35);
+inline const glm::ivec2 kBambooTile = tileAfterCrops(36);
+inline const glm::ivec2 kLilyPadTile = tileAfterCrops(37);
 
 // Shown flat in a slot (the plant's own picture), not as a little cube.
-inline bool hasFlatIcon(BlockType type) { return isPlant(type) || isTorch(type) || isLadder(type); }
+inline bool hasFlatIcon(BlockType type) {
+  return isPlant(type) || isTorch(type) || isLadder(type) || isLilyPad(type);
+}
 
 static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
   robin_hood::unordered_map<BlockType, BlockTexture> d = {
@@ -638,6 +644,8 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
   d[BlockType::WATER_FALL].side = kWaterFallTile;
   d[BlockType::DRY_GRASS] = {kDryGrassTopTile, glm::ivec2{2, 0}, kDryGrassSideTile}; // dirt below
   d[BlockType::ACACIA_LEAF] = {kAcaciaLeafTile, kAcaciaLeafTile, kAcaciaLeafTile};
+  d[BlockType::BAMBOO] = {kCropTopTile, kCropTopTile, kBambooTile};
+  d[BlockType::LILY_PAD] = {kLilyPadTile, kLilyPadTile, kLilyPadTile};
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

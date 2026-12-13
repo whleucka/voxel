@@ -17,6 +17,7 @@ float field(float wx, float wz, float offset, float old_freq, float new_freq) {
 }
 
 constexpr float kZoneFreq = 0.0016f;
+constexpr float kSwampWetFrom = 0.68f, kSwampWetTo = 0.8f; // swamp from the wet to the wettest
 
 } // namespace
 
@@ -39,6 +40,16 @@ float warmth(float wx, float wz) {
 
 float wetness(float wx, float wz) {
   return glm::clamp((moisture(wx, wz) - 0.5f) * 1.6f + 0.5f, 0.0f, 1.0f);
+}
+
+float swampness(float wx, float wz) {
+  if (g_settings.worldgen < worldgen::kClimate) return 0.0f;
+  const float wet = wetness(wx, wz);
+  if (wet < kSwampWetFrom) return 0.0f; // most of the world: skip the rest
+  const float warm = warmth(wx, wz);
+  return glm::smoothstep(kSwampWetFrom, kSwampWetTo, wet) *
+         glm::smoothstep(kTaigaWarmth, kTaigaWarmth + 0.08f, warm) *
+         (1.0f - glm::smoothstep(kHotWarmth - 0.08f, kHotWarmth, warm));
 }
 
 int snowLine(float wx, float wz) {

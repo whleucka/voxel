@@ -7,7 +7,7 @@
 
 // Thick oak woods (worldgen v11), a pine standing among them now and then.
 ForestBiome::ForestBiome()
-    : oak_tree_spawner(0.66, std::make_unique<OakTreeGenerator>()),
+    : oak_tree_spawner(0.56, std::make_unique<OakTreeGenerator>()),
       pine_tree_spawner(0.9, std::make_unique<PineTreeGenerator>()) {}
 
 BlockType ForestBiome::generateTopBlock(int) { return BlockType::GRASS; }

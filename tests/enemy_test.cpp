@@ -154,7 +154,7 @@ TEST_CASE("the enemies match the enemy table") {
     for (const ModelBox &b : d.model) glowing += b.glow;
     CHECK(glowing == 2); // a pair of eyes
   }
-  CHECK(entityType(EntityKind::ThornCrawler).enemy->biomes.size() == 6);
+  CHECK(entityType(EntityKind::ThornCrawler).enemy->biomes.size() == 8);
   CHECK(entityType(EntityKind::Gloomling).enemy->biomes.empty());
 }
 
@@ -173,7 +173,7 @@ TEST_CASE("zombies roam the grassy lands, mummies only the desert") {
   using B = BiomeType;
   CHECK(entityType(EntityKind::Zombie).enemy->biomes ==
         std::vector<B>{B::PLAINS, B::MOUNTAIN, B::CHERRY, B::TROPICAL, B::FOREST, B::TAIGA,
-                       B::TUNDRA, B::SAVANNA});
+                       B::TUNDRA, B::SAVANNA, B::SWAMP, B::BAMBOO_FOREST});
   CHECK(entityType(EntityKind::Mummy).enemy->biomes == std::vector<B>{B::DESERT});
 }
 

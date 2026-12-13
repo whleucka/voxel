@@ -376,8 +376,8 @@ TEST_CASE("a panda is grumpy: closer before it charges, softer than a bear, calm
   CHECK(p.max_health == 16);
   CHECK(p.aggressive->notice < b.aggressive->notice);
   CHECK(p.drops[0].count == 3);
-  CHECK(p.animal->eats == std::vector<ItemId>{itemForBlock(BlockType::CHERRY_LEAF)});
-  CHECK(p.animal->biomes == std::vector<BiomeType>{BiomeType::CHERRY});
+  CHECK(p.animal->eats == std::vector<ItemId>{itemForBlock(BlockType::BAMBOO)});
+  CHECK(p.animal->biomes == std::vector<BiomeType>{BiomeType::BAMBOO_FOREST});
 
   BearRig r(kBearAt, kBearAt + glm::vec3(6.5f, 0.0f, 0.0f));
   r.r.store.remove(r.r.id);
@@ -413,7 +413,8 @@ TEST_CASE("hooves and paws swing with the legs they sit on") {
 TEST_CASE("every land biome has animals, and fish in its water") {
   for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
                       BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
-                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA}) {
+                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA, BiomeType::SWAMP,
+                      BiomeType::BAMBOO_FOREST}) {
     CAPTURE(static_cast<int>(b));
     int animals = 0, fish = 0;
     for (EntityKind k : kAnimalKinds) {

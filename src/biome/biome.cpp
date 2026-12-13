@@ -51,7 +51,10 @@ void Biome::generateTerrain(Chunk &chunk) {
                 top = BlockType::SNOW_DIRT;
               }
             }
-            if (y <= kSeaLevel) {
+            if (y <= kSeaLevel && !hasBeaches()) {
+              // A swamp's edge is grass, its pools' beds mud (dirt).
+              if (y < kSeaLevel) top = BlockType::DIRT;
+            } else if (y <= kSeaLevel) {
               if (y > kSeaLevel - 3) {
                 top = BlockType::SAND;
               } else {
@@ -206,6 +209,10 @@ int Biome::getHeight(glm::vec2 pos, float *biome_noise_out) {
     const float ridge = 1.0f - std::abs(glm::perlin(spos * 0.007f));    // sharp crests
     const float range = glm::smoothstep(0.55f, 0.80f, biome_n);         // where ranges rise
     float land = SEA + 3.0f + hills * 24.0f + float(n - 0.5) * 28.0f;
+    // A swamp lies flat at the water's edge, its hollows a block or two under
+    // it, so they fill with shallow water (fillWater). Not up a range.
+    const float swamp = climate::swampness(pos.x, pos.y) * (1.0f - range);
+    if (swamp > 0.0f) land = glm::mix(land, SEA + 0.5f + float(n - 0.5) * 14.0f, swamp);
     land += range * (18.0f + 80.0f * ridge * ridge * (0.6f + 0.4f * hills));
     const float coast = glm::smoothstep(0.23f, 0.58f, c);
     const float h = glm::mix(ocean_floor * HMAX, land, coast);

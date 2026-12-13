@@ -747,6 +747,18 @@ void addCactus(MeshBuffers &buffers, int x, int y, int z, BlockType type,
          chunkWorldZ, skyLight, blockLight);
 }
 
+// A lily pad: a leaf lying flat just over the water's surface (the top of
+// the cell below), seen from above and from under the water.
+void addLilyPad(MeshBuffers &buffers, int x, int y, int z, BlockType type,
+                int16_t chunkWorldX, int16_t chunkWorldZ, uint8_t skyLight, uint8_t blockLight) {
+  const glm::ivec2 pad = block_data.at(type).top;
+  const BoxLight lit(skyLight, blockLight);
+  const glm::vec3 lo(x, y + kLilyPadLift, z), hi(x + 1, y + kLilyPadLift, z + 1);
+  for (Face f : {Face::Top, Face::Bottom})
+    addBoxFace(buffers, f, pad, boxFace(f, lo, hi), cutoutClass(type), chunkWorldX, chunkWorldZ,
+               lit);
+}
+
 // A cake: a low round of sponge, with the eaten slices gone from its +X
 // end, which shows the inside where it's been cut.
 void addCake(MeshBuffers &buffers, int x, int y, int z, BlockType type,
@@ -1295,6 +1307,9 @@ void ChunkMesh::generateCPU(World *world, const Chunk &chunk,
         else if (isTorch(type))
           addTorch(buffers, x, y, z, type, chunkWorldX, chunkWorldZ,
                    area.skyLight(x, y, z), area.blockLight(x, y, z));
+        else if (isLilyPad(type))
+          addLilyPad(buffers, x, y, z, type, chunkWorldX, chunkWorldZ, area.skyLight(x, y, z),
+                     area.blockLight(x, y, z));
         else if (type == BlockType::CACTUS)
           addCactus(buffers, x, y, z, type, chunkWorldX, chunkWorldZ,
                     area.skyLight(x, y, z), area.blockLight(x, y, z));

@@ -11,6 +11,8 @@ public:
     virtual void generateMinerals(Chunk& chunk);
     virtual BlockType generateTopBlock(int y) = 0;
     virtual void spawnDecorations(Chunk& chunk) = 0;
+    // Whether ground at the water's edge turns to sand (not in a swamp).
+    virtual bool hasBeaches() const { return true; }
     virtual ~Biome() {}
 };
 

@@ -10,7 +10,15 @@
 // torches and cake. Each needs its support (the block under it, or for a wall
 // torch the block it's on) and pops off when that goes.
 
-inline bool isPlant(BlockType b) { return b >= BlockType::TALL_GRASS && b <= BlockType::SHELLS; }
+// Bamboo too: drawn and walked through like the rest, only it stacks, each
+// stalk held up by the one below.
+inline bool isPlant(BlockType b) {
+  return (b >= BlockType::TALL_GRASS && b <= BlockType::SHELLS) || b == BlockType::BAMBOO;
+}
+
+// A lily pad lies flat on still water, in the cell above it, this far up.
+inline bool isLilyPad(BlockType b) { return b == BlockType::LILY_PAD; }
+constexpr float kLilyPadLift = 1.0f / 64.0f;
 
 inline bool isFlower(BlockType b) { return b >= BlockType::POPPY && b <= BlockType::HIBISCUS; }
 
@@ -72,7 +80,8 @@ inline glm::ivec3 supportOf(BlockType b) {
 
 // Whatever pops off when its support goes.
 inline bool needsSupport(BlockType b) {
-  return isPlant(b) || b == BlockType::CACTUS || isTorch(b) || isCake(b) || isLadder(b);
+  return isPlant(b) || b == BlockType::CACTUS || isTorch(b) || isCake(b) || isLadder(b) ||
+         isLilyPad(b);
 }
 
 // Whether `plant` (or cactus, a torch, cake or a ladder) can stand on `ground`.
@@ -86,6 +95,10 @@ inline bool growsOn(BlockType plant, BlockType ground, bool solid) {
       return ground == SAND;
     case CACTUS:
       return ground == SAND || ground == CACTUS;
+    case BAMBOO:
+      return ground == GRASS || ground == DIRT || ground == BAMBOO;
+    case LILY_PAD:
+      return ground == WATER;
     case RED_MUSHROOM:
     case BROWN_MUSHROOM:
       return solid;

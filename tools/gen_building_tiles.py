@@ -919,6 +919,46 @@ def water_fall(rng):
 
 
 # (file name, drawing) in row-2 order, matching block_data.hpp.
+def bamboo(rng):
+    """A stalk of bamboo up the middle, ringed at its nodes, a leaf off one.
+    Drawn as a plant (four planes in a #), one makes a little clump."""
+    img = new_tile()
+    d = ImageDraw.Draw(img)
+    green, dark, light = (118, 168, 58), (74, 116, 36), (170, 210, 100)
+    x0, x1 = 13, 18
+    d.rectangle([x0, 0, x1, TILE - 1], fill=green + (255,))
+    d.line([(x0, 0), (x0, TILE - 1)], fill=dark + (255,))           # shaded edge
+    d.line([(x0 + 2, 0), (x0 + 2, TILE - 1)], fill=light + (255,))   # shine
+    for y in (3, 13, 23):                                            # nodes
+        d.rectangle([x0 - 1, y, x1 + 1, y + 1], fill=dark + (255,))
+    # A leaf or two off the nodes, this way and that.
+    for y, side in ((13, 1), (23, -1)):
+        if rng.random() < 0.8:
+            tip = (16 + side * 12, y - 6)
+            base = (x1 + 1 if side > 0 else x0 - 1, y)
+            d.polygon([base, tip, (base[0] + side * 4, y + 1)],
+                      fill=shade((84, 150, 50), rng.randint(-10, 10)) + (255,))
+    return img
+
+
+def lily_pad(rng):
+    """A round leaf seen from above, a wedge cut out to its middle, veined."""
+    import math
+    img = new_tile()
+    d = ImageDraw.Draw(img)
+    green, dark = (64, 136, 52), (40, 96, 34)
+    d.ellipse([3, 3, 28, 28], fill=green + (255,), outline=dark + (255,))
+    for a in range(30, 360, 45):                                     # veins
+        r = math.radians(a)
+        d.line([(16, 16), (16 + 11 * math.cos(r), 16 + 11 * math.sin(r))],
+               fill=shade(green, 22) + (255,))
+    for _ in range(6):                                               # mottling
+        x, y = rng.randint(7, 24), rng.randint(9, 24)
+        d.point((x, y), fill=shade(green, rng.randint(-24, -10)) + (255,))
+    d.polygon([(16, 16), (13, 0), (27, 3)], fill=(0, 0, 0, 0))       # the notch
+    return img
+
+
 def recoloured(col, row, hue, sat=1.0, val=1.0):
     """Atlas cell (col, row) with its greens turned to `hue` (degrees), so
     a new tile keeps a hand-painted one's pixels. Other colours (a grass
@@ -1033,6 +1073,9 @@ TILES = [
     ("dry_grass_top",       recoloured(0, 0, 52, sat=1.25, val=1.0)),
     ("dry_grass_side",      recoloured(1, 0, 52, sat=1.25, val=1.0)),
     ("acacia_leaf",         recoloured(12, 0, 78, sat=0.8, val=1.0)),
+    # The bamboo forest and the swamp.
+    ("bamboo",              bamboo),
+    ("lily_pad",            lily_pad),
 ]
 
 

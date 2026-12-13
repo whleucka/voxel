@@ -171,7 +171,7 @@ EntityTypeDef makeBunny() {
   };
   d.animal = AnimalDef{{itemForBlock(BlockType::CHERRY_LEAF)}, {ItemId::BERRIES, 1},
                        {BiomeType::PLAINS, BiomeType::CHERRY, BiomeType::FOREST,
-                        BiomeType::TUNDRA},
+                        BiomeType::TUNDRA, BiomeType::SWAMP},
                        {BlockType::GRASS, BlockType::SNOW_DIRT}};
   return d;
 }
@@ -245,7 +245,7 @@ EntityTypeDef makeChicken() {
   };
   // Seeds: tilling grass turns them up, and wheat gives them back.
   d.animal = AnimalDef{{ItemId::WHEAT_SEEDS}, {ItemId::EGG, 1},
-                       {BiomeType::PLAINS, BiomeType::TROPICAL},
+                       {BiomeType::PLAINS, BiomeType::TROPICAL, BiomeType::BAMBOO_FOREST},
                        {BlockType::GRASS, BlockType::SAND}};
   return d;
 }
@@ -268,8 +268,8 @@ EntityTypeDef makePig() {
   };
   addLegs(d.model, 0.30f, -0.38f, 0.38f, {0.16f, 0.28f, 0.16f}, dark);
   d.animal = AnimalDef{{ItemId::CARROT}, {itemForBlock(BlockType::BROWN_MUSHROOM), 1},
-                       {BiomeType::PLAINS, BiomeType::FOREST},
-                       {BlockType::GRASS}}; // the farmyard and the woods, not the mountains
+                       {BiomeType::PLAINS, BiomeType::FOREST, BiomeType::SWAMP},
+                       {BlockType::GRASS}}; // the farmyard, the woods and the mud
   d.animal->other_products = {itemForBlock(BlockType::RED_MUSHROOM)}; // it digs one up
   return d;
 }
@@ -480,7 +480,7 @@ EntityTypeDef makePanda() {
   };
   addLegs(d.model, 0.42f, -0.60f, 0.60f, {0.26f, 0.42f, 0.28f}, black);
   // Cherry leaves calm it; it gives nothing back.
-  d.animal = AnimalDef{{itemForBlock(BlockType::CHERRY_LEAF)}, {}, {BiomeType::CHERRY},
+  d.animal = AnimalDef{{itemForBlock(BlockType::BAMBOO)}, {}, {BiomeType::BAMBOO_FOREST},
                        {BlockType::GRASS}};
   d.aggressive = AggressiveDef{/*damage=*/2, /*notice=*/5.0f, /*give_up=*/20.0f};
   return d;
@@ -638,7 +638,8 @@ EntityTypeDef makeThornCrawler() {
   d.chance_drops = {kSometimesCoal};
   d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
                      {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
-                      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::SAVANNA}};
+                      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::SAVANNA, BiomeType::SWAMP,
+                      BiomeType::BAMBOO_FOREST}};
   return d;
 }
 
@@ -703,7 +704,8 @@ EntityTypeDef makeZombie() {
   d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
                      {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
                       BiomeType::TROPICAL, BiomeType::FOREST, BiomeType::TAIGA,
-                      BiomeType::TUNDRA, BiomeType::SAVANNA}};
+                      BiomeType::TUNDRA, BiomeType::SAVANNA, BiomeType::SWAMP,
+                      BiomeType::BAMBOO_FOREST}};
   return d;
 }
 
@@ -773,7 +775,8 @@ const EntityTypeDef kPebblefish = makeFish(
     "Pebblefish", 0.2f, 0.3f,
     {{0.49f, 0.59f, 0.47f}, {0.25f, 0.31f, 0.24f}, {0.67f, 0.73f, 0.59f}, {0.36f, 0.42f, 0.34f}},
     {{BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY, BiomeType::DESERT,
-      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA}, false,
+      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA,
+      BiomeType::SWAMP, BiomeType::BAMBOO_FOREST}, false,
      ItemId::RAW_PEBBLEFISH});
 const EntityTypeDef kSunfin = makeFish(
     "Sunfin", 0.25f, 0.4f,

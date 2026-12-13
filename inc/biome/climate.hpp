@@ -23,6 +23,13 @@ float wetness(float wx, float wz);
 constexpr float kTundraWarmth = 0.2f;
 // And colder than this, taiga.
 constexpr float kTaigaWarmth = 0.36f;
+// Warmer than this is hot: desert, savanna or the tropics.
+constexpr float kHotWarmth = 0.64f;
+
+// How much of a swamp the land is (v11), 0..1: very wet, and neither cold
+// nor hot. getHeight() flattens the land to the water's edge as this rises,
+// so a swamp's hollows fill with shallow water.
+float swampness(float wx, float wz);
 
 // The lowest y at which the surface is snow.
 int snowLine(float wx, float wz);

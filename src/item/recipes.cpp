@@ -148,6 +148,9 @@ const std::vector<Recipe> &recipes() {
     list.push_back(atTable({block(BlockType::FENCE_GATE_X_CLOSED), 1},
                            {{anyPlanks(), 2}, {{ItemId::STICKS}, 4}}));
     list.push_back(atTable({block(BlockType::LADDER_N), 3}, {{{ItemId::STICKS}, 7}}));
+    // A stalk of bamboo's as good as sticks. (Recipes go by their place in
+    // this list, over the network too: new ones go on the end.)
+    list.push_back(anywhere({ItemId::STICKS, 2}, {{{block(BlockType::BAMBOO)}, 1}}));
     return list;
   }();
   return all;

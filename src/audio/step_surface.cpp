@@ -14,7 +14,7 @@ std::optional<StepSet> listedStepSurface(BlockType b) {
   if (isFarmland(b) || isCrop(b)) return StepSet::Dirt;
   if (isTorch(b)) return StepSet::Silent;
   if (b == BlockType::SHELLS || b == BlockType::DEAD_BUSH) return StepSet::Dirt;
-  if (isPlant(b)) return StepSet::Grass;
+  if (isPlant(b) || isLilyPad(b)) return StepSet::Grass;
 
   switch (b) {
   case BlockType::AIR:

@@ -86,6 +86,7 @@ std::vector<DoorBox> BlockOutline::boxes(const World &world, glm::ivec3 pos) {
     return {{{s, 0, s}, {end, kCakeHeight, 1 - s}}};
   }
   if (isCrop(b) || isPlant(b)) return {{{2 * s, 0, 2 * s}, {14 * s, 14 * s, 14 * s}}};
+  if (isLilyPad(b)) return {{{s, 0, s}, {15 * s, s, 15 * s}}};
   if (b == BlockType::CACTUS) return {{{s, 0, s}, {1 - s, 1, 1 - s}}};
   if (CellBoxes cell = blockBoxes(b); cell.count > 0) return {bounds(cell)};
   return {{{0, 0, 0}, {1, 1, 1}}};

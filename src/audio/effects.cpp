@@ -45,7 +45,7 @@ Effect breakEffect(MineSet m) {
   }
 }
 
-bool quietBreak(BlockType b) { return isPlant(b) || isCrop(b) || isTorch(b); }
+bool quietBreak(BlockType b) { return isPlant(b) || isCrop(b) || isTorch(b) || isLilyPad(b); }
 
 namespace {
 // Played as if at the listener: only the player who did it gets these.

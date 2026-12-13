@@ -86,6 +86,8 @@ glm::u8vec4 mapColour(BlockType type) {
     case B::PALM_LEAF: return rgb(76, 150, 44);
     case B::CHERRY_LEAF: return rgb(236, 162, 196);
     case B::ACACIA_LEAF: return rgb(110, 140, 46);
+    case B::BAMBOO: return rgb(120, 170, 60);
+    case B::LILY_PAD: return rgb(60, 130, 50);
     case B::OAK_LOG: case B::PINE_LOG: case B::PALM_LOG: case B::CHERRY_LOG:
       return rgb(110, 82, 52);
     case B::OAK_PLANKS: case B::PINE_PLANKS: case B::PALM_PLANKS: case B::CHERRY_PLANKS:

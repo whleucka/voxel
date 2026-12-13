@@ -274,3 +274,25 @@ TEST_CASE("every flower colour grows wild somewhere") {
   for (int v = static_cast<int>(BlockType::POPPY); v <= static_cast<int>(BlockType::HIBISCUS); ++v)
     CHECK(flowers.count(static_cast<BlockType>(v)) == 1);
 }
+
+TEST_CASE("bamboo stacks on grass, dirt or bamboo; a lily pad lies only on water") {
+  using enum BlockType;
+  CHECK(isPlant(BAMBOO)); // drawn and walked through like one
+  CHECK(growsOn(BAMBOO, GRASS, true));
+  CHECK(growsOn(BAMBOO, DIRT, true));
+  CHECK(growsOn(BAMBOO, BAMBOO, false)); // each stalk on the one below
+  CHECK_FALSE(growsOn(BAMBOO, SAND, true));
+  CHECK_FALSE(growsOn(BAMBOO, STONE, true));
+
+  CHECK_FALSE(isPlant(LILY_PAD));
+  CHECK(needsSupport(LILY_PAD));
+  CHECK(growsOn(LILY_PAD, WATER, false));
+  CHECK_FALSE(growsOn(LILY_PAD, GRASS, true));
+  CHECK_FALSE(growsOn(LILY_PAD, WATER_FLOW_1, false)); // still water only
+  CHECK_FALSE(blocksMovement(LILY_PAD));
+  CHECK(hasOwnShape(LILY_PAD));
+  CHECK(breakMs(LILY_PAD, ItemId::NONE) == 0);
+  CHECK(breakMs(BAMBOO, ItemId::NONE) == 0);
+  CHECK(dropFor(BAMBOO) == itemForBlock(BAMBOO));
+  CHECK(dropFor(LILY_PAD) == itemForBlock(LILY_PAD));
+}
