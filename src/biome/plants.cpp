@@ -18,6 +18,7 @@ const Wild &wildFor(BiomeType biome) {
   static const Wild kForest{{TALL_GRASS, FERN}, {POPPY, CORNFLOWER}, {SHELLS}};
   static const Wild kTaiga{{FERN}, {LAVENDER}, {SHELLS}};
   static const Wild kTundra{{TALL_GRASS}, {}, {}};
+  static const Wild kSavanna{{TALL_GRASS, TALL_GRASS, DEAD_BUSH}, {BUTTERCUP}, {SHELLS}};
   switch (biome) {
     case BiomeType::CHERRY:   return kCherry;
     case BiomeType::MOUNTAIN: return kMountain;
@@ -26,6 +27,7 @@ const Wild &wildFor(BiomeType biome) {
     case BiomeType::FOREST:   return kForest;
     case BiomeType::TAIGA:    return kTaiga;
     case BiomeType::TUNDRA:   return kTundra;
+    case BiomeType::SAVANNA:  return kSavanna;
     default:                  return kPlains; // and the ocean's shores
   }
 }
@@ -37,7 +39,7 @@ std::optional<BlockType> sprout(BiomeType biome, BlockType ground, std::mt19937 
     return from[std::uniform_int_distribution<size_t>(0, from.size() - 1)(rng)];
   };
   if (ground == BlockType::SAND) return pick(wild.sand);
-  if (ground != BlockType::GRASS) return std::nullopt;
+  if (ground != BlockType::GRASS && ground != BlockType::DRY_GRASS) return std::nullopt;
   // Greens two times in three; a biome without any always flowers.
   if (wild.greens.empty() || std::uniform_int_distribution<int>(0, 2)(rng) == 0)
     if (auto flower = pick(wild.flowers)) return flower;
@@ -48,7 +50,7 @@ namespace {
 
 bool isLeaf(BlockType b) {
   return b == BlockType::OAK_LEAF || b == BlockType::PINE_LEAF || b == BlockType::PALM_LEAF ||
-         b == BlockType::CHERRY_LEAF;
+         b == BlockType::CHERRY_LEAF || b == BlockType::ACACIA_LEAF;
 }
 
 // Smooth noise in 0..1 at a world column, `salt` keeping fields apart.
@@ -81,7 +83,8 @@ void place(Chunk &chunk, BiomeType biome, const caves::Surfaces &surfaces) {
       const BlockType ground = chunk.at(x, g, z);
       const BlockType above = chunk.at(x, top, z);
 
-      if (ground == BlockType::GRASS && above == BlockType::AIR) {
+      if ((ground == BlockType::GRASS || ground == BlockType::DRY_GRASS) &&
+          above == BlockType::AIR) {
         bool under_pine = false, under_leaves = false;
         for (int y = top + 1; y < std::min(top + 24, kChunkHeight) && !under_pine; ++y) {
           under_pine = chunk.at(x, y, z) == BlockType::PINE_LEAF;

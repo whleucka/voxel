@@ -187,6 +187,7 @@ std::optional<ItemId> dropFor(BlockType b) {
     case BlockType::BEDROCK:
     case BlockType::TREASURE_CHEST: return std::nullopt;
     case BlockType::GRASS:
+    case BlockType::DRY_GRASS:
     case BlockType::SNOW_DIRT:
     case BlockType::FARMLAND_DRY:
     case BlockType::FARMLAND_WET: return itemForBlock(BlockType::DIRT);

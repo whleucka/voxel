@@ -70,6 +70,7 @@ glm::u8vec4 mapColour(BlockType type) {
   switch (type) {
     case B::AIR: return kNothing;
     case B::GRASS: return rgb(96, 160, 60);
+    case B::DRY_GRASS: return rgb(190, 170, 84);
     case B::DIRT: return rgb(134, 96, 62);
     case B::SAND: return rgb(222, 206, 150);
     case B::SANDSTONE: return rgb(206, 186, 128);
@@ -84,6 +85,7 @@ glm::u8vec4 mapColour(BlockType type) {
     case B::PINE_LEAF: return rgb(40, 92, 52);
     case B::PALM_LEAF: return rgb(76, 150, 44);
     case B::CHERRY_LEAF: return rgb(236, 162, 196);
+    case B::ACACIA_LEAF: return rgb(110, 140, 46);
     case B::OAK_LOG: case B::PINE_LOG: case B::PALM_LOG: case B::CHERRY_LOG:
       return rgb(110, 82, 52);
     case B::OAK_PLANKS: case B::PINE_PLANKS: case B::PALM_PLANKS: case B::CHERRY_PLANKS:

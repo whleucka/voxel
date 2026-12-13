@@ -81,6 +81,7 @@ inline bool growsOn(BlockType plant, BlockType ground, bool solid) {
   using enum BlockType;
   switch (plant) {
     case DEAD_BUSH:
+      return ground == SAND || ground == DRY_GRASS;
     case SHELLS:
       return ground == SAND;
     case CACTUS:
@@ -89,7 +90,7 @@ inline bool growsOn(BlockType plant, BlockType ground, bool solid) {
     case BROWN_MUSHROOM:
       return solid;
     default:
-      if (isPlant(plant)) return ground == GRASS || ground == DIRT;
+      if (isPlant(plant)) return ground == GRASS || ground == DRY_GRASS || ground == DIRT;
       return solid; // torches, cake and ladders
   }
 }

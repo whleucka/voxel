@@ -141,7 +141,8 @@ EntityTypeDef makeWoolly() {
   // Any leaves: whatever tree is nearest. (Not grass: breaking grass gives
   // dirt, so survival players never have any.)
   d.animal = AnimalDef{{itemForBlock(BlockType::OAK_LEAF), itemForBlock(BlockType::PINE_LEAF),
-                        itemForBlock(BlockType::PALM_LEAF), itemForBlock(BlockType::CHERRY_LEAF)},
+                        itemForBlock(BlockType::PALM_LEAF), itemForBlock(BlockType::CHERRY_LEAF),
+                        itemForBlock(BlockType::ACACIA_LEAF)},
                        {ItemId::WOOL, 1},
                        {BiomeType::MOUNTAIN, BiomeType::PLAINS, BiomeType::TAIGA,
                         BiomeType::TUNDRA},
@@ -373,8 +374,9 @@ EntityTypeDef makeHorse() {
   };
   addLegs(d.model, 0.30f, -0.58f, 0.58f, {0.16f, 0.80f, 0.16f}, coat);
   addSocks(d.model, 0.30f, -0.58f, 0.58f, {0.16f, 0.80f, 0.16f}, 0.10f, hoof);
-  d.animal = AnimalDef{{ItemId::WHEAT, ItemId::CARROT}, {}, {BiomeType::PLAINS},
-                       {BlockType::GRASS}, /*tame_treats=*/5};
+  d.animal = AnimalDef{{ItemId::WHEAT, ItemId::CARROT}, {},
+                       {BiomeType::PLAINS, BiomeType::SAVANNA},
+                       {BlockType::GRASS, BlockType::DRY_GRASS}, /*tame_treats=*/5};
   d.mount = MountDef{kHorseGallop, kHorseJumpHeight, 1.05f, 1, kHorseSeatHeight,
                      {-kHorseSeatBack, 0.0f}};
   return d;
@@ -406,8 +408,9 @@ EntityTypeDef makeCamel() {
   };
   addLegs(d.model, 0.36f, -0.62f, 0.62f, {0.18f, 1.00f, 0.18f}, coat);
   addSocks(d.model, 0.36f, -0.62f, 0.62f, {0.18f, 1.00f, 0.18f}, 0.08f, pad);
-  d.animal = AnimalDef{{itemForBlock(BlockType::CACTUS)}, {}, {BiomeType::DESERT},
-                       {BlockType::SAND}, /*tame_treats=*/5};
+  d.animal = AnimalDef{{itemForBlock(BlockType::CACTUS)}, {},
+                       {BiomeType::DESERT, BiomeType::SAVANNA},
+                       {BlockType::SAND, BlockType::DRY_GRASS}, /*tame_treats=*/5};
   // The driver on the front hump, a passenger on the back one.
   d.mount = MountDef{kCamelGallop, kCamelJumpHeight, 1.05f, 2, kCamelSeatHeight, {0.25f, -0.35f}};
   return d;
@@ -448,8 +451,9 @@ EntityTypeDef makeGiraffe() {
   addSocks(d.model, 0.28f, -0.50f, 0.50f, {0.13f, 1.30f, 0.13f}, 0.10f, hoof);
   // Any leaves; fed, just a heart.
   d.animal = AnimalDef{{itemForBlock(BlockType::OAK_LEAF), itemForBlock(BlockType::PINE_LEAF),
-                        itemForBlock(BlockType::PALM_LEAF), itemForBlock(BlockType::CHERRY_LEAF)},
-                       {}, {BiomeType::PLAINS}, {BlockType::GRASS}};
+                        itemForBlock(BlockType::PALM_LEAF), itemForBlock(BlockType::CHERRY_LEAF),
+                        itemForBlock(BlockType::ACACIA_LEAF)},
+                       {}, {BiomeType::SAVANNA}, {BlockType::DRY_GRASS, BlockType::GRASS}};
   return d;
 }
 
@@ -570,8 +574,8 @@ EntityTypeDef makeKitten() {
   d.animal = AnimalDef{{ItemId::RAW_PEBBLEFISH, ItemId::RAW_SUNFIN, ItemId::RAW_GLOWFIN},
                        {},
                        {BiomeType::PLAINS, BiomeType::CHERRY, BiomeType::DESERT,
-                        BiomeType::FOREST},
-                       {BlockType::GRASS, BlockType::SAND},
+                        BiomeType::FOREST, BiomeType::SAVANNA},
+                       {BlockType::GRASS, BlockType::SAND, BlockType::DRY_GRASS},
                        /*tame_treats=*/3};
   return d;
 }
@@ -634,7 +638,7 @@ EntityTypeDef makeThornCrawler() {
   d.chance_drops = {kSometimesCoal};
   d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
                      {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
-                      BiomeType::FOREST, BiomeType::TAIGA}};
+                      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::SAVANNA}};
   return d;
 }
 
@@ -699,7 +703,7 @@ EntityTypeDef makeZombie() {
   d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
                      {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
                       BiomeType::TROPICAL, BiomeType::FOREST, BiomeType::TAIGA,
-                      BiomeType::TUNDRA}};
+                      BiomeType::TUNDRA, BiomeType::SAVANNA}};
   return d;
 }
 
@@ -769,7 +773,7 @@ const EntityTypeDef kPebblefish = makeFish(
     "Pebblefish", 0.2f, 0.3f,
     {{0.49f, 0.59f, 0.47f}, {0.25f, 0.31f, 0.24f}, {0.67f, 0.73f, 0.59f}, {0.36f, 0.42f, 0.34f}},
     {{BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY, BiomeType::DESERT,
-      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::TUNDRA}, false,
+      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA}, false,
      ItemId::RAW_PEBBLEFISH});
 const EntityTypeDef kSunfin = makeFish(
     "Sunfin", 0.25f, 0.4f,

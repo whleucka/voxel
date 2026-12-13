@@ -47,7 +47,7 @@ TEST_CASE("no two blocks share a tile, apart from snow, dirt bottoms, furnace to
   const std::set<BlockType> snow = {BlockType::SNOW, BlockType::SNOW_STONE,
                                     BlockType::SNOW_DIRT};
   const std::set<BlockType> dirt = {BlockType::GRASS, BlockType::DIRT, BlockType::FARMLAND_DRY,
-                                    BlockType::FARMLAND_WET};
+                                    BlockType::FARMLAND_WET, BlockType::DRY_GRASS};
   const std::set<BlockType> furnace = {BlockType::FURNACE, BlockType::FURNACE_LIT};
   // And a door's, a bed's, a torch's or a cake's states all wear the same
   // few tiles, as crops, plants and torches share their clear top, and

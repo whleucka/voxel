@@ -1809,7 +1809,8 @@ void Game::useCompost(Client &client, PlayerState &ps, glm::ivec3 pos) {
     setFarmBlock(pos, BlockType::BERRY_BUSH);
     crops_.erase(pos);
     used = true;
-  } else if (target == BlockType::GRASS || target == BlockType::SAND) {
+  } else if (target == BlockType::GRASS || target == BlockType::DRY_GRASS ||
+             target == BlockType::SAND) {
     // The biome's plants sprout round it, on the same ground with room above.
     const int cx = static_cast<int>(std::floor(static_cast<float>(pos.x) / kChunkWidth));
     const int cz = static_cast<int>(std::floor(static_cast<float>(pos.z) / kChunkDepth));

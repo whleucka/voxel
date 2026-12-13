@@ -78,7 +78,7 @@ glm::vec3 World::findSpawn() const {
   };
 
   auto isGrassDirt = [](BlockType b) {
-    return b == BlockType::GRASS || b == BlockType::DIRT;
+    return b == BlockType::GRASS || b == BlockType::DRY_GRASS || b == BlockType::DIRT;
   };
   auto isSolid = [](BlockType b) {
     return b != BlockType::AIR && !isLiquid(b);

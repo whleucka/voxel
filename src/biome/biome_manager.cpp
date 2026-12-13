@@ -7,6 +7,7 @@
 #include "biome/mountain_biome.hpp"
 #include "biome/ocean_biome.hpp"
 #include "biome/plains_biome.hpp"
+#include "biome/savanna_biome.hpp"
 #include "biome/taiga_biome.hpp"
 #include "biome/tropical_biome.hpp"
 #include "biome/tundra_biome.hpp"
@@ -36,7 +37,7 @@ constexpr float kGroveWetness = 0.35f;
 //
 //   cold ............................................. hot
 //   tundra | taiga | plains / forest (wet) / cherry   | desert (dry)
-//          |       |   groves dotted about            | plains
+//          |       |   groves dotted about            | savanna
 //          |       |                                  | tropical (wet)
 //
 // Cherry groves are blobs of their own noise in the temperate land, so they
@@ -49,7 +50,7 @@ BiomeType landBiomeV11(float wx, float wz, bool below_snow) {
   if (warmth > kHotWarmth) {
     if (wetness < kDesertWetness) return BiomeType::DESERT;
     if (wetness > kTropicalWetness) return BiomeType::TROPICAL;
-    return BiomeType::PLAINS;
+    return BiomeType::SAVANNA;
   }
   const float grove = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x + 3000.0f) * kGroveFreq,
                                             (wz + g_settings.noise_offset.y + 3000.0f) * kGroveFreq));
@@ -79,6 +80,8 @@ std::unique_ptr<Biome> BiomeManager::createBiome(BiomeType type) {
     return std::make_unique<TaigaBiome>();
   case BiomeType::TUNDRA:
     return std::make_unique<TundraBiome>();
+  case BiomeType::SAVANNA:
+    return std::make_unique<SavannaBiome>();
   default:
     return std::make_unique<PlainsBiome>();
   };

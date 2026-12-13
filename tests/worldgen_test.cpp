@@ -1383,7 +1383,9 @@ TEST_CASE("version 11 has forests, taiga and tundra; older worlds have none") {
   {
     SeededWorld world(12345, worldgen::kLakes);
     auto n = biomeCounts();
-    CHECK(n[BiomeType::FOREST] + n[BiomeType::TAIGA] + n[BiomeType::TUNDRA] == 0);
+    CHECK(n[BiomeType::FOREST] + n[BiomeType::TAIGA] + n[BiomeType::TUNDRA] +
+            n[BiomeType::SAVANNA] ==
+        0);
   }
   SeededWorld world(12345, worldgen::kClimate);
   auto n = biomeCounts();
@@ -1392,7 +1394,7 @@ TEST_CASE("version 11 has forests, taiga and tundra; older worlds have none") {
   // Each of the land biomes has a fair share somewhere in 3200 blocks.
   for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
                       BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
-                      BiomeType::TAIGA, BiomeType::TUNDRA}) {
+                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA}) {
     CAPTURE(static_cast<int>(b));
     CHECK(n[b] > land / 50);
     CHECK(n[b] < land / 3); // and none takes over
@@ -1403,7 +1405,9 @@ TEST_CASE("version 11 keeps the snow and the desert apart") {
   // The climate comes in broad zones: tundra never lies a few chunks from
   // desert or the tropics, there's always temperate land between.
   SeededWorld world(12345, worldgen::kClimate);
-  auto hot = [](BiomeType b) { return b == BiomeType::DESERT || b == BiomeType::TROPICAL; };
+  auto hot = [](BiomeType b) {
+    return b == BiomeType::DESERT || b == BiomeType::TROPICAL || b == BiomeType::SAVANNA;
+  };
   for (int cz = -80; cz < 80; cz += 2)
     for (int cx = -80; cx < 80; cx += 2) {
       if (BiomeManager::getBiomeForChunk(cx, cz) != BiomeType::TUNDRA) continue;
@@ -1422,4 +1426,24 @@ TEST_CASE("the tundra is snowed over, the taiga and forest are thick with trees"
   const int plains_leaves = countOf(plains, BlockType::OAK_LEAF);
   CHECK(countOf(forest, BlockType::OAK_LEAF) > plains_leaves + 20);
   CHECK(countOf(taiga, BlockType::PINE_LEAF) > 20);
+}
+
+TEST_CASE("the savanna is dry grass under acacias, flat-topped on oak trunks") {
+  SeededWorld world(12345, worldgen::kClimate);
+  const auto tops = topsOf(BiomeType::SAVANNA);
+  CHECK(countOf(tops, BlockType::DRY_GRASS) > static_cast<int>(tops.size()) / 3);
+  CHECK(countOf(tops, BlockType::ACACIA_LEAF) > 10);
+  // An acacia's crown is flat: wide, and at most two leaves deep.
+  const auto c = inlandChunk(BiomeType::SAVANNA);
+  REQUIRE(c);
+  const auto blocks = generate(c->x, c->y);
+  for (int z = 0; z < kChunkDepth; ++z)
+    for (int x = 0; x < kChunkWidth; ++x) {
+      int run = 0;
+      for (int y = 0; y < kChunkHeight; ++y) {
+        const bool leaf = blocks[x + kChunkWidth * (z + kChunkDepth * y)] == BlockType::ACACIA_LEAF;
+        run = leaf ? run + 1 : 0;
+        CHECK(run <= 2);
+      }
+    }
 }

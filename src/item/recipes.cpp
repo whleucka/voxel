@@ -119,7 +119,8 @@ const std::vector<Recipe> &recipes() {
     list.push_back(atTable({block(BlockType::SNOW_BRICKS), 4}, {{{block(BlockType::SNOW)}, 4}}));
     list.push_back(anywhere({ItemId::COMPOST, 1},
                             {{{block(BlockType::OAK_LEAF), block(BlockType::PINE_LEAF),
-                               block(BlockType::PALM_LEAF), block(BlockType::CHERRY_LEAF)},
+                               block(BlockType::PALM_LEAF), block(BlockType::CHERRY_LEAF),
+                               block(BlockType::ACACIA_LEAF)},
                               4}}));
     list.push_back(atTable({ItemId::MUSHROOM_STEW, 1},
                            {{{block(BlockType::RED_MUSHROOM)}, 1},

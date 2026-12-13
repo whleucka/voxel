@@ -31,6 +31,8 @@ std::optional<StepSet> listedStepSurface(BlockType b) {
   case BlockType::WATER_FLOW_4:
     return StepSet::Silent;
   case BlockType::GRASS:
+  case BlockType::DRY_GRASS:
+  case BlockType::ACACIA_LEAF:
   case BlockType::OAK_LEAF:
   case BlockType::PINE_LEAF:
   case BlockType::PALM_LEAF:

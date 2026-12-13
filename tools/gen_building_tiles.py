@@ -919,6 +919,28 @@ def water_fall(rng):
 
 
 # (file name, drawing) in row-2 order, matching block_data.hpp.
+def recoloured(col, row, hue, sat=1.0, val=1.0):
+    """Atlas cell (col, row) with its greens turned to `hue` (degrees), so
+    a new tile keeps a hand-painted one's pixels. Other colours (a grass
+    side's dirt) stay as they are."""
+    import colorsys
+
+    def draw(_rng):
+        src = Image.open(ATLAS).convert("RGBA").crop(
+            (col * TILE, row * TILE, (col + 1) * TILE, (row + 1) * TILE))
+        out = new_tile()
+        for y in range(TILE):
+            for x in range(TILE):
+                r, g, b, a = src.getpixel((x, y))
+                if g > r + 8 and g > b:  # green
+                    _, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+                    r2, g2, b2 = colorsys.hsv_to_rgb(hue / 360, min(1.0, s * sat), min(1.0, v * val))
+                    r, g, b = clamp(r2 * 255), clamp(g2 * 255), clamp(b2 * 255)
+                out.putpixel((x, y), (r, g, b, a))
+        return out
+    return draw
+
+
 TILES = [
     ("oak_planks",    lambda r: planks((150, 116, 74), r)),
     ("pine_planks",   lambda r: planks((104, 72, 40), r)),
@@ -1007,6 +1029,10 @@ TILES = [
     ("lava",                lava),
     ("obsidian",            obsidian),
     ("water_fall",          water_fall),
+    # The savanna: grass and oak leaves, sun-dried.
+    ("dry_grass_top",       recoloured(0, 0, 52, sat=1.25, val=1.0)),
+    ("dry_grass_side",      recoloured(1, 0, 52, sat=1.25, val=1.0)),
+    ("acacia_leaf",         recoloured(12, 0, 78, sat=0.8, val=1.0)),
 ]
 
 

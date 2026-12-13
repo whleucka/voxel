@@ -16,14 +16,14 @@ Toughness toughness(BlockType b) {
     case TREASURE_CHEST: // only a key opens it
       return {false};
 
-    case OAK_LEAF: case PINE_LEAF: case PALM_LEAF: case CHERRY_LEAF:
+    case OAK_LEAF: case PINE_LEAF: case PALM_LEAF: case CHERRY_LEAF: case ACACIA_LEAF:
       return {true, 300, ToolKind::Axe, ToolKind::Sword};
     case GLASS:
       return {true, 600, ToolKind::Pickaxe, ToolKind::None, Tier::Wood};
     case GLOW_CRYSTAL:
       return {true, 600, ToolKind::Pickaxe};
 
-    case DIRT: case GRASS: case SAND: case SNOW: case SNOW_DIRT:
+    case DIRT: case GRASS: case DRY_GRASS: case SAND: case SNOW: case SNOW_DIRT:
     case FARMLAND_DRY: case FARMLAND_WET:
       return {true, 750, ToolKind::Shovel};
 

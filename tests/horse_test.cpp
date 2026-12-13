@@ -49,7 +49,7 @@ TEST_CASE("a horse is a plains animal tamed with five treats of wheat or carrots
   CHECK_FALSE(isAggressive(EntityKind::Horse));
   CHECK(d.animal->tame_treats == 5);
   CHECK(d.animal->eats == std::vector<ItemId>{ItemId::WHEAT, ItemId::CARROT});
-  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::PLAINS});
+  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::PLAINS, BiomeType::SAVANNA});
   CHECK(d.animal->product.empty());
   CHECK(d.max_health > 0); // a wild one can be hunted
   CHECK(d.drops[0].id == ItemId::RAW_MEAT);
@@ -384,8 +384,8 @@ TEST_CASE("a camel lives in the desert, is tamed with five cactus, and carries t
   REQUIRE(isMount(EntityKind::Camel));
   CHECK(d.animal->tame_treats == 5);
   CHECK(d.animal->eats == std::vector<ItemId>{itemForBlock(BlockType::CACTUS)});
-  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::DESERT});
-  CHECK(d.animal->ground == std::vector<BlockType>{BlockType::SAND});
+  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::DESERT, BiomeType::SAVANNA});
+  CHECK(d.animal->ground == std::vector<BlockType>{BlockType::SAND, BlockType::DRY_GRASS});
   CHECK(d.mount->seats == 2);
   CHECK(d.mount->gallop < entityType(EntityKind::Horse).mount->gallop);
   CHECK(d.mount->jump_height < entityType(EntityKind::Horse).mount->jump_height);
@@ -454,7 +454,7 @@ TEST_CASE_FIXTURE(Ranch, "a giraffe eats leaves, and a heart is all it gives") {
   auto g = game.entities().spawn(EntityKind::Giraffe, kHorseAt);
   REQUIRE(g);
   CHECK(entityType(EntityKind::Giraffe).height > 2.5f);
-  CHECK(entityType(EntityKind::Giraffe).animal->biomes == std::vector<BiomeType>{BiomeType::PLAINS});
+  CHECK(entityType(EntityKind::Giraffe).animal->biomes == std::vector<BiomeType>{BiomeType::SAVANNA});
   hold(ida, itemForBlock(BlockType::OAK_LEAF), 1);
   CHECK_FALSE(rejected(run(a, InteractEntity{*g})));
   CHECK(game.entities().find(*g)->happy_ms > 0);

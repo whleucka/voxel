@@ -216,7 +216,8 @@ inline uint8_t cutoutClass(BlockType type) {
     case BlockType::GLASS:       // frame 255, pane 0
     case BlockType::GLOW_CRYSTAL: return kCutoutLow; // shards 255, the rest 0
     case BlockType::PALM_LEAF:
-    case BlockType::CHERRY_LEAF: return kCutoutMid;
+    case BlockType::CHERRY_LEAF:
+    case BlockType::ACACIA_LEAF: return kCutoutMid;
     case BlockType::PINE_LEAF:   return kCutoutHigh;
     default:
       // A door's top half has a window in it, and a crop, a plant or a
@@ -275,7 +276,8 @@ inline uint8_t skyLightOpacityOf(BlockType type) {
     case BlockType::OAK_LEAF:
     case BlockType::PINE_LEAF:
     case BlockType::PALM_LEAF:
-    case BlockType::CHERRY_LEAF: return 1;
+    case BlockType::CHERRY_LEAF:
+    case BlockType::ACACIA_LEAF: return 1;
     default: // light gets round these
       // (and round a cactus, a slab or a stair, which don't fill their
       // cells either)
@@ -379,6 +381,8 @@ inline std::string_view blockName(BlockType type) {
     case BlockType::SANDSTONE:    return "Sandstone";
     case BlockType::SNOW:         return "Snow";
     case BlockType::SNOW_DIRT:    return "Snow Dirt";
+    case BlockType::DRY_GRASS:    return "Dry Grass";
+    case BlockType::ACACIA_LEAF:  return "Acacia Leaf";
     case BlockType::SNOW_STONE:   return "Snow Stone";
     case BlockType::STONE:        return "Stone";
     case BlockType::OAK_LOG:      return "Oak Log";
@@ -517,6 +521,9 @@ inline const glm::ivec2 kObsidianTile = tileAfterCrops(31);
 // The sides of falling water: the water tile, streaked. block.vert spots it by
 // this tile (uWaterFallTile) to run it downward.
 inline const glm::ivec2 kWaterFallTile = tileAfterCrops(32);
+inline const glm::ivec2 kDryGrassTopTile = tileAfterCrops(33);
+inline const glm::ivec2 kDryGrassSideTile = tileAfterCrops(34);
+inline const glm::ivec2 kAcaciaLeafTile = tileAfterCrops(35);
 
 // Shown flat in a slot (the plant's own picture), not as a little cube.
 inline bool hasFlatIcon(BlockType type) { return isPlant(type) || isTorch(type) || isLadder(type); }
@@ -629,6 +636,8 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
                       BlockType::WATER_FLOW_3, BlockType::WATER_FLOW_4})
     d[b] = d.at(BlockType::WATER);
   d[BlockType::WATER_FALL].side = kWaterFallTile;
+  d[BlockType::DRY_GRASS] = {kDryGrassTopTile, glm::ivec2{2, 0}, kDryGrassSideTile}; // dirt below
+  d[BlockType::ACACIA_LEAF] = {kAcaciaLeafTile, kAcaciaLeafTile, kAcaciaLeafTile};
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

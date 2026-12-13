@@ -8,15 +8,15 @@
 
 ## Features
 
-- **A world to explore:** endless terrain streamed in chunks across plains, forests, pine taiga, snowy tundra, mountains, deserts, oceans, tropical islands and cherry groves. The climate runs from cold to hot, and mountains rise in ranges, snow-capped where it is cold; there are lakes on the flatter land, trees, a day/night cycle, clouds and shadows.
+- **A world to explore:** endless terrain streamed in chunks across plains, forests, pine taiga, snowy tundra, savanna, mountains, deserts, oceans, tropical islands and cherry groves. The climate runs from cold to hot, and mountains rise in ranges, snow-capped where it is cold; there are lakes on the flatter land, trees, a day/night cycle, clouds and shadows.
 - **Caves:** new worlds have winding tunnels with glow crystals, shallow pools and gems in the walls, great caverns held up by stone pillars, waterfalls and lavafalls, and a lava sea at the very bottom ([more below](#caves)).
 - **Wild plants:** every biome grows its own flowers, ferns, mushrooms, cactus, berry bushes or coral. Flowers make the dyes, and there are torches, stew, cookies and a cake to share ([more below](#wild-plants)).
 - **Survival:** break blocks to collect them and place them to build. Watch your health, stamina and breath, and dig for coal, iron, copper, gold, emerald, ruby and diamond.
 - **Creatures:**
   - Friendly Woollies, Bunnies, Shell Turtles, Blossom Deer, Chickens, Pigs and Cows. Feed them and they give you something back: a Woolly eats any leaves and gives you wool, a Chicken eats wheat seeds and lays an egg (cook it in a furnace for a Fried Egg), a Pig eats a carrot and digs up a mushroom, and a Cow eats wheat and gives milk (with an egg and wheat, that makes Pancakes). Or hunt them: a hit animal runs off, and one that falls drops **Raw Meat** (cook it in a furnace for Cooked Meat, a big meal). Pets and Shell Turtles are never hunted.
-  - **Horses** gallop on the plains. Give a wild one five treats of wheat or carrots and it's yours, with a saddle; then right-click to ride. W gallops (it turns where you look), S backs up, Space jumps a fence, and Shift gets off. A tamed horse waits where you leave it, anyone can ride it, and it's never hunted.
-  - **Camels** plod across the desert. Five cactus tame one, and then two can ride: the first in front steers, the second sits behind. Slower than a horse, and it only hops a block.
-  - **Giraffes** tower over the plains. They nibble any leaves, and a heart is all the thanks you get.
+  - **Horses** gallop on the plains and the savanna. Give a wild one five treats of wheat or carrots and it's yours, with a saddle; then right-click to ride. W gallops (it turns where you look), S backs up, Space jumps a fence, and Shift gets off. A tamed horse waits where you leave it, anyone can ride it, and it's never hunted.
+  - **Camels** plod across the desert and the savanna. Five cactus tame one, and then two can ride: the first in front steers, the second sits behind. Slower than a horse, and it only hops a block.
+  - **Giraffes** tower over the savanna's acacias. They nibble any leaves, and a heart is all the thanks you get.
   - **Grizzly Bears** roam the mountains and pine woods. Get within about eight blocks, or hit one, and it charges; it gives up once you're well away. A handful of berries calms it down for a minute. On Peaceful they leave you be.
   - **Pandas** sit about in the cherry groves. They're grumpy rather than fierce: come within five blocks, or hit one, and it comes for you, but it's softer than a bear. Cherry leaves calm it.
   - **Sharks** cruise the deep ocean, well out from shore. Swim within twelve blocks of one and it comes for you; climb into a boat or get out of the water and it gives up. Any raw fish calms it, and it's hunted for meat like the rest. On Peaceful they leave you be.
@@ -490,6 +490,7 @@ you can tell where you are from what's growing:
 | Forests | tall grass, ferns, poppies and cornflowers, mushrooms under the trees |
 | Pine taiga | ferns, lavender, **berry bushes**, mushrooms under the pines |
 | Tundra | tall grass where the snow thins out |
+| Savanna | tall grass, buttercups and dead bushes on the dry grass |
 | Mountains | ferns, lavender, and red and brown mushrooms under the pines |
 | Tropics | hibiscus and **berry bushes** |
 | Desert | **cactus** (it pricks!) and dead bushes |

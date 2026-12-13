@@ -11,10 +11,12 @@ std::optional<CropKind> cropForSeed(ItemId seed) {
                                static_cast<uint16_t>(ItemId::WHEAT_SEEDS));
 }
 
-bool tillable(BlockType b) { return b == BlockType::GRASS || b == BlockType::DIRT; }
+bool tillable(BlockType b) {
+  return b == BlockType::GRASS || b == BlockType::DRY_GRASS || b == BlockType::DIRT;
+}
 
 std::optional<ItemId> seedFromTilling(BlockType tilled, std::mt19937 &rng) {
-  if (tilled != BlockType::GRASS) return std::nullopt;
+  if (tilled != BlockType::GRASS && tilled != BlockType::DRY_GRASS) return std::nullopt;
   if (std::uniform_int_distribution<int>(1, kSeedOneIn)(rng) != 1) return std::nullopt;
   return std::uniform_int_distribution<int>(0, 1)(rng) == 0 ? ItemId::WHEAT_SEEDS
                                                             : ItemId::CARROT_SEEDS;

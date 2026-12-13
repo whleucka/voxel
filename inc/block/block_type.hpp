@@ -129,8 +129,11 @@ enum class BlockType : uint8_t {
   // Flowing water (see Game::tickWater): fed from above, then 1..4 blocks
   // from what feeds it, lower each step. Dries up when nothing feeds it.
   WATER_FALL, WATER_FLOW_1, WATER_FLOW_2, WATER_FLOW_3, WATER_FLOW_4,
+  // The savanna (worldgen v11): its sun-dried grass, and the flat crowns of
+  // its acacias (on oak logs).
+  DRY_GRASS, ACACIA_LEAF,
 };
 
 // The highest BlockType value. Update it when appending a type; a test in
 // tests/item_test.cpp fails if a named type exists past it.
-constexpr BlockType kLastBlockType = BlockType::WATER_FLOW_4;
+constexpr BlockType kLastBlockType = BlockType::ACACIA_LEAF;

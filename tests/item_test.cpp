@@ -138,7 +138,7 @@ TEST_CASE("every other block drops itself, and every drop is a valid item") {
       BlockType::LAVA_FALL,   BlockType::LAVA_FLOW_1, BlockType::LAVA_FLOW_2, BlockType::LAVA_FLOW_3,
       BlockType::WATER_FALL,  BlockType::WATER_FLOW_1, BlockType::WATER_FLOW_2,
       BlockType::WATER_FLOW_3, BlockType::WATER_FLOW_4,
-      BlockType::GRASS,       BlockType::SNOW_DIRT,   BlockType::STONE,
+      BlockType::GRASS,       BlockType::SNOW_DIRT,   BlockType::STONE,       BlockType::DRY_GRASS,
       BlockType::COAL_ORE,    BlockType::DIAMOND_ORE, BlockType::EMERALD_ORE,
       BlockType::RUBY_ORE,    BlockType::IRON_ORE,    BlockType::GOLD_ORE,
       BlockType::COPPER_ORE,  BlockType::FURNACE_LIT, BlockType::TREASURE_CHEST,

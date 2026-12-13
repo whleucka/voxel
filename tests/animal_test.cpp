@@ -413,7 +413,7 @@ TEST_CASE("hooves and paws swing with the legs they sit on") {
 TEST_CASE("every land biome has animals, and fish in its water") {
   for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
                       BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
-                      BiomeType::TAIGA, BiomeType::TUNDRA}) {
+                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA}) {
     CAPTURE(static_cast<int>(b));
     int animals = 0, fish = 0;
     for (EntityKind k : kAnimalKinds) {
