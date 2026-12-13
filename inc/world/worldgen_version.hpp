@@ -18,6 +18,7 @@ constexpr uint8_t kPlants = 7;   // wild plants, cactus, coral, shells; v6 other
 constexpr uint8_t kCaverns = 8;  // great caverns with pillars, a lava sea at the bottom
 constexpr uint8_t kFalls = 9;    // waterfalls and lavafalls pour from cave walls
 constexpr uint8_t kLakes = 10;   // lakes lie in bowls on flat land
-constexpr uint8_t kLatest = kLakes;
+constexpr uint8_t kClimate = 11; // lower land, mountain ranges, a snow line set by temperature
+constexpr uint8_t kLatest = kClimate;
 
 } // namespace worldgen

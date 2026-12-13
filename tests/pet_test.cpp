@@ -38,6 +38,9 @@ template <class T> const T *find(const std::vector<Event> &evs) {
 // A stone field in the sky over chunks x 0..2, z 0: x 0..47, z 0..15, its
 // top at kBase. The host stands near the west end; a stray puppy is in front.
 struct PetGame {
+  // Laid out on v10's land at the origin, where a fresh world spawns you
+  // (v11's lower land puts the spawn a few chunks away).
+  ScopedWorldgen gen{worldgen::kLakes};
   // Radius 1: the field's chunks stay loaded while the owner walks across it.
   ScopedRenderDistance rd{1};
   Game game;

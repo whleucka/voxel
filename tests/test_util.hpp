@@ -55,6 +55,14 @@ struct ScopedSeed {
   }
 };
 
+// Sets the world generator version for one test, then puts it back. For
+// tests laid out on a given version's terrain.
+struct ScopedWorldgen {
+  uint8_t saved = g_settings.worldgen;
+  explicit ScopedWorldgen(uint8_t version) { g_settings.worldgen = version; }
+  ~ScopedWorldgen() { g_settings.worldgen = saved; }
+};
+
 // Fills the box [lo, hi] (inclusive, world blocks) with one block type by
 // writing straight into the loaded chunks and relighting each chunk once.
 // Much faster than World::setBlockAt (which relights per block) for building

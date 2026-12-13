@@ -4,6 +4,7 @@
 #include "doctest/doctest.h"
 #include "biome/biome.hpp"
 #include "biome/caves.hpp"
+#include "biome/climate.hpp"
 #include "biome/lakes.hpp"
 #include "biome/biome_manager.hpp"
 #include "block/block_data.hpp"
@@ -1218,4 +1219,107 @@ TEST_CASE("a lake is made settled, sand-bedded and held in by its banks") {
     }
   }
   CHECK(checked > 0);
+}
+
+// ─── Version 11: lower land, mountain ranges, a snow line set by climate ───
+
+namespace {
+
+// Seed 12345, from the generator before version 11 went in (heights and
+// biomes didn't change from version 1 to 10).
+constexpr uint64_t kHeightsBeforeV11 = 0x724c560aa94410afull;
+// Every block of chunks (0,0), (25,-40) and (26,-40), snowy peaks, at v10.
+constexpr uint64_t kChunksAtV10 = 0x1a12aef3c04ac924ull;
+
+// Of the land chunks in a square 120 chunks across round the origin, the
+// share whose middle is at or above its snow line.
+float snowyShare() {
+  int land = 0, snowy = 0;
+  for (int cz = -60; cz < 60; cz += 2)
+    for (int cx = -60; cx < 60; cx += 2) {
+      if (BiomeManager::getBiomeForChunk(cx, cz) == BiomeType::OCEAN) continue;
+      const float x = (cx + 0.5f) * kChunkWidth, z = (cz + 0.5f) * kChunkDepth;
+      ++land;
+      snowy += Biome::getHeight({x, z}) >= climate::snowLine(x, z);
+    }
+  REQUIRE(land > 0);
+  return float(snowy) / float(land);
+}
+
+// A fingerprint of the heights and biomes over a square round the origin.
+uint64_t terrainPrint() {
+  uint64_t h = 1469598103934665603ull;
+  auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+  for (int cz = -40; cz < 40; cz += 3)
+    for (int cx = -40; cx < 40; cx += 3) {
+      mix(static_cast<uint64_t>(BiomeManager::getBiomeForChunk(cx, cz)));
+      for (int i = 0; i < 4; ++i)
+        mix(static_cast<uint64_t>(Biome::getHeight({cx * kChunkWidth + i * 5, cz * kChunkDepth + i * 3})));
+    }
+  return h;
+}
+
+} // namespace
+
+TEST_CASE("version 11 leaves older worlds' terrain and biomes as they were") {
+  for (uint8_t version : {worldgen::kOriginal, worldgen::kLakes}) {
+    SeededWorld world(12345, version);
+    CHECK(terrainPrint() == kHeightsBeforeV11);
+  }
+  SeededWorld world(12345, worldgen::kLakes);
+  uint64_t h = 1469598103934665603ull;
+  for (glm::ivec2 c : {glm::ivec2(0, 0), glm::ivec2(25, -40), glm::ivec2(26, -40)})
+    for (BlockType b : generate(c.x, c.y)) h = (h ^ static_cast<uint64_t>(b)) * 1099511628211ull;
+  CHECK(h == kChunksAtV10);
+}
+
+TEST_CASE("version 11 keeps most land below the snow; older versions bury it") {
+  {
+    SeededWorld world(12345, worldgen::kLakes);
+    CHECK(snowyShare() > 0.5f);
+  }
+  SeededWorld world(12345, worldgen::kClimate);
+  CHECK(snowyShare() < 0.2f);
+  CHECK(snowyShare() > 0.0f); // the peaks still have it
+}
+
+TEST_CASE("before version 11 the snow line is level; from 11 the cold brings it down") {
+  {
+    SeededWorld world(12345, worldgen::kLakes);
+    for (float x : {-900.0f, 0.0f, 1234.0f}) CHECK(climate::snowLine(x, x * 0.5f) == kSnowLevel);
+  }
+  SeededWorld world(12345, worldgen::kClimate);
+  float coldest = 1.0f, hottest = 0.0f;
+  int cold_line = 0, hot_line = 0;
+  for (int z = -3000; z <= 3000; z += 100)
+    for (int x = -3000; x <= 3000; x += 100) {
+      const float t = climate::temperature(x, z);
+      if (t < coldest) coldest = t, cold_line = climate::snowLine(x, z);
+      if (t > hottest) hottest = t, hot_line = climate::snowLine(x, z);
+    }
+  CHECK(hot_line - cold_line > 30);
+  CHECK(cold_line >= kSnowLineCold - 5);
+  CHECK(hot_line <= kSnowLineHot + 5);
+}
+
+TEST_CASE("version 11 lays mountains in ranges, not over whole continents") {
+  SeededWorld world(12345, worldgen::kClimate);
+  int land = 0, mountain = 0;
+  for (int cz = -60; cz < 60; cz += 2)
+    for (int cx = -60; cx < 60; cx += 2) {
+      const BiomeType b = BiomeManager::getBiomeForChunk(cx, cz);
+      land += b != BiomeType::OCEAN;
+      mountain += b == BiomeType::MOUNTAIN;
+    }
+  CHECK(mountain > 0);
+  CHECK(float(mountain) / float(land) < 0.35f);
+}
+
+TEST_CASE("version 11 still has lakes") {
+  SeededWorld world(12345, worldgen::kClimate);
+  int lake_columns = 0;
+  for (int wz = -512; wz < 512; wz += 2)
+    for (int wx = -512; wx < 512; wx += 2)
+      lake_columns += lakes::at(wx, wz, std::min(Biome::getHeight({wx, wz}), kChunkHeight - 1)).water != 0;
+  CHECK(lake_columns > 50);
 }

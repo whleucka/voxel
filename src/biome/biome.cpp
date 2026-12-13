@@ -1,4 +1,5 @@
 #include "biome/biome.hpp"
+#include "biome/climate.hpp"
 #include "biome/lakes.hpp"
 #include "block/block_type.hpp"
 #include "core/constants.hpp"
@@ -7,6 +8,10 @@
 #include "util/noise.hpp"
 #include "util/worldgen_rng.hpp"
 #include <glm/fwd.hpp>
+
+namespace {
+constexpr int kRockBand = 12; // from v11: how far below the snow bare rock starts
+} // namespace
 
 void Biome::generateTerrain(Chunk &chunk) {
   glm::vec2 pos = chunk.getPos();
@@ -25,11 +30,19 @@ void Biome::generateTerrain(Chunk &chunk) {
         h = lake.ground;
         sand = lake.sand;
       }
+      const int snow_line = climate::snowLine(world_x, world_z);
+      const bool climate = g_settings.worldgen >= worldgen::kClimate;
       for (int y = 0; y < kChunkHeight; ++y) {
         if (y < h) {
           if (y == h - 1) {
             BlockType top = generateTopBlock(y);
-            if (y >= kSnowLevel) {
+            // From v11, bare rock creeps in over the last few blocks below
+            // the snow, so peaks don't go straight from grass to snow.
+            if (climate && top != BlockType::SAND && y < snow_line &&
+                y >= snow_line - kRockBand &&
+                worldgen::rand() % kRockBand < kRockBand - (snow_line - y))
+              top = BlockType::STONE;
+            if (y >= snow_line) {
               if (top == BlockType::STONE) {
                 top = BlockType::SNOW_STONE;
               } else if (top == BlockType::DIRT || top == BlockType::GRASS) {
@@ -182,6 +195,20 @@ int Biome::getHeight(glm::vec2 pos, float *biome_noise_out) {
   float ocean_floor = glm::mix(0.05f, sea_norm - 0.15f, e);
   ocean_floor += glm::perlin(spos * 0.003f) * 0.015f;
   ocean_floor = glm::clamp(ocean_floor, 0.0f, sea_norm - 0.02f);
+
+  // --- Land elevation, from v11: lower land, mountains as ranges ---
+  // (Before v11 `e` above was squeezed into 0.5..1, since fbm() already gives
+  // 0..1, which lifted most land over the snow line.)
+  if (g_settings.worldgen >= worldgen::kClimate) {
+    const float hills = glm::perlin(spos * 0.006f) * 0.5f + 0.5f;      // rolling, ~170 blocks
+    const float ridge = 1.0f - std::abs(glm::perlin(spos * 0.007f));    // sharp crests
+    const float range = glm::smoothstep(0.55f, 0.80f, biome_n);         // where ranges rise
+    float land = SEA + 3.0f + hills * 24.0f + float(n - 0.5) * 28.0f;
+    land += range * (18.0f + 80.0f * ridge * ridge * (0.6f + 0.4f * hills));
+    const float coast = glm::smoothstep(0.23f, 0.58f, c);
+    const float h = glm::mix(ocean_floor * HMAX, land, coast);
+    return glm::clamp(int(std::round(h)), HMIN, HMAX);
+  }
 
   // --- Land elevation ---
   float plains = glm::mix(sea_norm - 0.02f, 0.60f, e);

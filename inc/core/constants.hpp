@@ -15,7 +15,9 @@ constexpr int kMaxUploadsPerFrame = 4;
 // voxel.properties (see Settings::render_distance / window_width/height).
 
 constexpr int kSeaLevel = (kChunkHeight * 2) / 5;
-constexpr int kSnowLevel = 130;
+constexpr int kSnowLevel = 130;     // the snow line before worldgen v11
+constexpr float kSnowLineCold = 128.0f; // from v11 (see biome/climate.hpp): the
+constexpr float kSnowLineHot = 190.0f;  // snow line in the coldest and hottest land
 constexpr int kTreeLevel = 180;
 
 constexpr int kBiomeTreeBorder = 4;

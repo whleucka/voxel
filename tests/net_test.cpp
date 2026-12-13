@@ -13,6 +13,9 @@ namespace {
 // A host Game on 127.0.0.1 with its own in-process player, plus helpers to
 // run everything until something arrives.
 struct LoopbackHost {
+  // Laid out on v10's land at the origin, where a fresh world spawns you
+  // (v11's lower land puts the spawn a few chunks away).
+  ScopedWorldgen gen{worldgen::kLakes};
   ScopedRenderDistance rd{0};
   Game game;
   // Declared before the server: the server's goodbye on destruction still

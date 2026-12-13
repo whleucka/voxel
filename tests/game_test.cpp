@@ -20,6 +20,9 @@ namespace {
 // only the chunk each player stands in, so tests don't generate a full render
 // distance of terrain and know exactly which chunks can appear.
 struct SmallGame {
+  // Laid out on v10's land at the origin, where a fresh world spawns you
+  // (v11's lower land puts the spawn a few chunks away).
+  ScopedWorldgen gen{worldgen::kLakes};
   ScopedRenderDistance rd{0};
   Game game;
   // Natural spawning would add animals mid-test; tests that want it add rules.

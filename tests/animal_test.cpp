@@ -266,7 +266,7 @@ TEST_CASE("on generated terrain, animals appear only where they live") {
   }
 }
 
-TEST_CASE("no animals spawn at night") {
+TEST_CASE("no land animals spawn at night") {
   World world;
   for (int cx = -5; cx <= 5; ++cx)
     for (int cz = -5; cz <= 5; ++cz) world.loadChunkSync(cx, cz);
@@ -276,7 +276,8 @@ TEST_CASE("no animals spawn at night") {
   Rng rng{2024};
   std::vector<glm::vec3> players{{8.0f, 100.0f, 8.0f}};
   for (int i = 0; i < 20 * 30; ++i) spawner.tick(store, world, rng, players, 0.0f);
-  CHECK(store.size() == 0);
+  // Sharks keep to the deep sea at any hour; land animals wait for daylight.
+  for (const auto &[id, e] : store.all()) CHECK(e.kind == EntityKind::Shark);
 }
 
 // ─── Wild animals that fight ───────────────────────────────────────────

@@ -1,4 +1,5 @@
 #include "biome/lakes.hpp"
+#include "biome/climate.hpp"
 #include "biome/biome.hpp"
 #include "core/constants.hpp"
 #include "core/settings.hpp"
@@ -139,7 +140,8 @@ std::unique_ptr<Lake> tryLake(int cx, int cz, std::mt19937 &rng) {
         if (d <= kBankReach) c.rise = static_cast<uint8_t>(d);
         c.near = touches(i, j, kNear);
         // A beach where the shore is just above the water, below the snow.
-        c.sand = touches(i, j, 1) && g <= level + 1 && level + 1 < kSnowLevel;
+        c.sand = touches(i, j, 1) && g <= level + 1 &&
+                 level + 1 < climate::snowLine(lake->lo.x + i, lake->lo.y + j);
       }
     }
   return lake;
