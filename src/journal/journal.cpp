@@ -62,11 +62,11 @@ const std::vector<Entry> &entries() {
   auto block = [](BlockType b) { return itemForBlock(b); };
   static const std::vector<Entry> list = {
       {Creatures, EntityKind::Woolly, "Mountains, plains and the cold lands. Loves leaves.", 0},
-      {Creatures, EntityKind::Bunny, "Plains, woods, cherry groves and snow. Hop hop!", 1},
-      {Creatures, EntityKind::ShellTurtle, "Tropical beaches. Likes palm leaves.", 2},
+      {Creatures, EntityKind::Bunny, "Plains, woods, swamps, cherry groves and snow. Hop hop!", 1},
+      {Creatures, EntityKind::ShellTurtle, "Tropical islands and their beaches. Likes palm leaves.", 2},
       {Creatures, EntityKind::BlossomDeer, "Cherry groves, among the pink trees.", 3},
-      {Creatures, EntityKind::Chicken, "Plains and tropical islands. Loves seeds.", 11},
-      {Creatures, EntityKind::Pig, "Plains and forests. Crazy for carrots.", 12},
+      {Creatures, EntityKind::Chicken, "Plains, tropical islands and bamboo forests. Loves seeds.", 11},
+      {Creatures, EntityKind::Pig, "Plains, forests and swamps. Crazy for carrots.", 12},
       {Creatures, EntityKind::Cow, "Plains and cherry groves. Munches wheat.", 13},
       {Creatures, EntityKind::Horse, "Galloping on the plains and savanna. Five treats and it's yours to ride!", 15},
       {Creatures, EntityKind::Giraffe, "Towers over the savanna. Nibbles leaves.", 16},

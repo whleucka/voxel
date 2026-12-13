@@ -112,6 +112,10 @@ TEST_CASE("a hopper jumps while walking on flat ground") {
 #include "biome/biome_manager.hpp"
 #include "block/crop.hpp"
 #include "entity/animals.hpp"
+#include "chunk/chunk.hpp"
+#include "core/seed.hpp"
+#include "world/worldgen_version.hpp"
+#include <map>
 #include "item/farming.hpp"
 
 namespace {
@@ -427,5 +431,79 @@ TEST_CASE("every land biome has animals, and fish in its water") {
     }
     CHECK(animals >= 1);
     CHECK(fish >= 1);
+  }
+}
+
+// Where each creature lives. Changing a home is a choice: change it here too.
+TEST_CASE("each creature spawns in its own biomes") {
+  using enum BiomeType;
+  using B = std::vector<BiomeType>;
+  auto animal = [](EntityKind k) { return entityType(k).animal->biomes; };
+  CHECK(animal(EntityKind::Woolly) == B{MOUNTAIN, PLAINS, TAIGA, TUNDRA});
+  CHECK(animal(EntityKind::Bunny) == B{PLAINS, CHERRY, FOREST, TUNDRA, SWAMP});
+  CHECK(animal(EntityKind::ShellTurtle) == B{TROPICAL});
+  CHECK(animal(EntityKind::BlossomDeer) == B{CHERRY});
+  CHECK(animal(EntityKind::Chicken) == B{PLAINS, TROPICAL, BAMBOO_FOREST});
+  CHECK(animal(EntityKind::Pig) == B{PLAINS, FOREST, SWAMP});
+  CHECK(animal(EntityKind::Cow) == B{PLAINS, CHERRY});
+  CHECK(animal(EntityKind::GrizzlyBear) == B{MOUNTAIN, TAIGA});
+  CHECK(animal(EntityKind::Horse) == B{PLAINS, SAVANNA});
+  CHECK(animal(EntityKind::Giraffe) == B{SAVANNA});
+  CHECK(animal(EntityKind::Camel) == B{DESERT, SAVANNA});
+  CHECK(animal(EntityKind::Panda) == B{BAMBOO_FOREST});
+  CHECK(animal(EntityKind::Shark) == B{OCEAN});
+  CHECK(animal(EntityKind::Puppy) == B{PLAINS, MOUNTAIN, TAIGA});
+  CHECK(animal(EntityKind::Kitten) == B{PLAINS, CHERRY, DESERT, FOREST, SAVANNA});
+  // Farm animals and pets never in the wilds' extremes.
+  for (EntityKind k : {EntityKind::Pig, EntityKind::Cow, EntityKind::Chicken}) {
+    CAPTURE(static_cast<int>(k));
+    for (BiomeType b : {MOUNTAIN, TUNDRA, DESERT, OCEAN}) {
+      const auto homes = animal(k);
+      CHECK(std::find(homes.begin(), homes.end(), b) == homes.end());
+    }
+  }
+}
+
+// Each animal's listed biomes must really offer the ground it stands on in
+// generated land (v11), or it would never be seen there: the spawner wants
+// both the chunk's biome and the animal's ground block under clear air.
+TEST_CASE("every animal finds ground to spawn on in each of its biomes") {
+  ScopedSeed seed;
+  ScopedWorldgen v11(worldgen::kClimate);
+  g_settings.world_seed = 12345;
+  g_settings.noise_offset = noiseOffsetFor(12345);
+  // A few chunks of each land biome, spread out.
+  std::map<BiomeType, std::vector<std::vector<BlockType>>> sample;
+  for (int cz = -60; cz < 60; cz += 5)
+    for (int cx = -60; cx < 60; cx += 5) {
+      const BiomeType b = BiomeManager::getBiomeForChunk(cx, cz);
+      if (b == BiomeType::OCEAN || sample[b].size() >= 4) continue;
+      Chunk c(cx, cz);
+      c.init();
+      auto &blocks = sample[b].emplace_back();
+      for (int z = 0; z < kChunkDepth; ++z)
+        for (int x = 0; x < kChunkWidth; ++x) {
+          // The spawner's ground: the first block from the top it can't
+          // walk through, with room over it.
+          int y = kChunkHeight - 3;
+          while (y > 0 && isPassable(c.at(x, y, z))) --y;
+          if (isPassable(c.at(x, y + 1, z)) && isPassable(c.at(x, y + 2, z)))
+            blocks.push_back(c.at(x, y, z));
+        }
+    }
+  for (EntityKind k : kAnimalKinds) {
+    if (k == EntityKind::Shark) continue; // the open sea, not ground
+    const AnimalDef &a = *entityType(k).animal;
+    for (BiomeType b : a.biomes) {
+      CAPTURE(entityType(k).name);
+      CAPTURE(static_cast<int>(b));
+      REQUIRE_FALSE(sample[b].empty());
+      int found = 0;
+      for (const auto &chunk : sample[b])
+        found += std::count_if(chunk.begin(), chunk.end(), [&](BlockType g) {
+          return std::find(a.ground.begin(), a.ground.end(), g) != a.ground.end();
+        });
+      CHECK(found >= 32); // plenty, over a few chunks
+    }
   }
 }

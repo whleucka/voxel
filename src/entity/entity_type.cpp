@@ -193,7 +193,7 @@ EntityTypeDef makeShellTurtle() {
   };
   addLegs(d.model, 0.42f, -0.30f, 0.32f, {0.16f, 0.12f, 0.16f}, skin);
   d.animal = AnimalDef{{itemForBlock(BlockType::PALM_LEAF)}, {ItemId::SEA_SHELL, 1},
-                       {BiomeType::TROPICAL}, {BlockType::SAND}};
+                       {BiomeType::TROPICAL}, {BlockType::SAND, BlockType::GRASS}}; // beach and island
   return d;
 }
 
