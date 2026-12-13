@@ -13,6 +13,17 @@ namespace climate {
 float temperature(float wx, float wz);
 float moisture(float wx, float wz);
 
+// From v11 the biomes and the snow go by these: temperature and moisture
+// stretched out from the middle, where Perlin noise bunches, so the cold,
+// the heat, the dry and the wet all show.
+float warmth(float wx, float wz);
+float wetness(float wx, float wz);
+
+// Land colder than this is tundra (v11): snow lies right down to the shore.
+constexpr float kTundraWarmth = 0.2f;
+// And colder than this, taiga.
+constexpr float kTaigaWarmth = 0.36f;
+
 // The lowest y at which the surface is snow.
 int snowLine(float wx, float wz);
 

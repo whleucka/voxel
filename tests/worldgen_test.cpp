@@ -1284,6 +1284,7 @@ TEST_CASE("version 11 keeps most land below the snow; older versions bury it") {
 }
 
 TEST_CASE("before version 11 the snow line is level; from 11 the cold brings it down") {
+  // In the tundra, the coldest land, it comes right down to the shore.
   {
     SeededWorld world(12345, worldgen::kLakes);
     for (float x : {-900.0f, 0.0f, 1234.0f}) CHECK(climate::snowLine(x, x * 0.5f) == kSnowLevel);
@@ -1293,12 +1294,13 @@ TEST_CASE("before version 11 the snow line is level; from 11 the cold brings it 
   int cold_line = 0, hot_line = 0;
   for (int z = -3000; z <= 3000; z += 100)
     for (int x = -3000; x <= 3000; x += 100) {
-      const float t = climate::temperature(x, z);
+      const float t = climate::warmth(x, z);
       if (t < coldest) coldest = t, cold_line = climate::snowLine(x, z);
       if (t > hottest) hottest = t, hot_line = climate::snowLine(x, z);
     }
-  CHECK(hot_line - cold_line > 30);
-  CHECK(cold_line >= kSnowLineCold - 5);
+  REQUIRE(coldest < climate::kTundraWarmth - 0.05f);
+  CHECK(cold_line == kSeaLevel + 1);
+  CHECK(hot_line > kSnowLineCold + 30);
   CHECK(hot_line <= kSnowLineHot + 5);
 }
 
@@ -1322,4 +1324,102 @@ TEST_CASE("version 11 still has lakes") {
     for (int wx = -512; wx < 512; wx += 2)
       lake_columns += lakes::at(wx, wz, std::min(Biome::getHeight({wx, wz}), kChunkHeight - 1)).water != 0;
   CHECK(lake_columns > 50);
+}
+
+// ─── Version 11's new biomes: forest, taiga and tundra ───
+
+namespace {
+
+std::map<BiomeType, int> biomeCounts() {
+  std::map<BiomeType, int> n;
+  for (int cz = -100; cz < 100; cz += 2)
+    for (int cx = -100; cx < 100; cx += 2) ++n[BiomeManager::getBiomeForChunk(cx, cz)];
+  return n;
+}
+
+// A chunk of a biome well inland: off the beach, its neighbours all the
+// same biome.
+std::optional<glm::ivec2> inlandChunk(BiomeType b) {
+  for (int r = 0; r < 200; ++r)
+    for (int dx = -r; dx <= r; ++dx)
+      for (int dz = -r; dz <= r; ++dz) {
+        if (std::abs(dx) != r && std::abs(dz) != r) continue;
+        bool all = Biome::getHeight({dx * kChunkWidth + 8.0f, dz * kChunkDepth + 8.0f}) >
+                   kSeaLevel + 4;
+        for (int nz = -1; nz <= 1 && all; ++nz)
+          for (int nx = -1; nx <= 1 && all; ++nx)
+            all = BiomeManager::getBiomeForChunk(dx + nx, dz + nz) == b;
+        if (all) return glm::ivec2(dx, dz);
+      }
+  return std::nullopt;
+}
+
+// The block on top of each column of an inland chunk of a biome (leaves
+// and all).
+std::vector<BlockType> topsOf(BiomeType b) {
+  const auto c = inlandChunk(b);
+  REQUIRE(c);
+  const auto blocks = generate(c->x, c->y);
+  std::vector<BlockType> tops;
+  for (int z = 0; z < kChunkDepth; ++z)
+    for (int x = 0; x < kChunkWidth; ++x)
+      for (int y = kChunkHeight - 1; y > 0; --y) {
+        const BlockType t = blocks[x + kChunkWidth * (z + kChunkDepth * y)];
+        if (t == BlockType::AIR || !blocksMovement(t)) continue; // plants
+
+        tops.push_back(t);
+        break;
+      }
+  return tops;
+}
+
+int countOf(const std::vector<BlockType> &blocks, BlockType b) {
+  return static_cast<int>(std::count(blocks.begin(), blocks.end(), b));
+}
+
+} // namespace
+
+TEST_CASE("version 11 has forests, taiga and tundra; older worlds have none") {
+  {
+    SeededWorld world(12345, worldgen::kLakes);
+    auto n = biomeCounts();
+    CHECK(n[BiomeType::FOREST] + n[BiomeType::TAIGA] + n[BiomeType::TUNDRA] == 0);
+  }
+  SeededWorld world(12345, worldgen::kClimate);
+  auto n = biomeCounts();
+  int land = 0;
+  for (auto [b, count] : n) land += b == BiomeType::OCEAN ? 0 : count;
+  // Each of the land biomes has a fair share somewhere in 3200 blocks.
+  for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
+                      BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
+                      BiomeType::TAIGA, BiomeType::TUNDRA}) {
+    CAPTURE(static_cast<int>(b));
+    CHECK(n[b] > land / 50);
+    CHECK(n[b] < land / 3); // and none takes over
+  }
+}
+
+TEST_CASE("version 11 keeps the snow and the desert apart") {
+  // The climate comes in broad zones: tundra never lies a few chunks from
+  // desert or the tropics, there's always temperate land between.
+  SeededWorld world(12345, worldgen::kClimate);
+  auto hot = [](BiomeType b) { return b == BiomeType::DESERT || b == BiomeType::TROPICAL; };
+  for (int cz = -80; cz < 80; cz += 2)
+    for (int cx = -80; cx < 80; cx += 2) {
+      if (BiomeManager::getBiomeForChunk(cx, cz) != BiomeType::TUNDRA) continue;
+      for (int dz = -3; dz <= 3; ++dz)
+        for (int dx = -3; dx <= 3; ++dx) CHECK_FALSE(hot(BiomeManager::getBiomeForChunk(cx + dx, cz + dz)));
+    }
+}
+
+TEST_CASE("the tundra is snowed over, the taiga and forest are thick with trees") {
+  SeededWorld world(12345, worldgen::kClimate);
+  const auto tundra = topsOf(BiomeType::TUNDRA);
+  CHECK(countOf(tundra, BlockType::SNOW_DIRT) > static_cast<int>(tundra.size()) / 2);
+
+  const auto plains = topsOf(BiomeType::PLAINS), forest = topsOf(BiomeType::FOREST),
+             taiga = topsOf(BiomeType::TAIGA);
+  const int plains_leaves = countOf(plains, BlockType::OAK_LEAF);
+  CHECK(countOf(forest, BlockType::OAK_LEAF) > plains_leaves + 20);
+  CHECK(countOf(taiga, BlockType::PINE_LEAF) > 20);
 }

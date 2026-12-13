@@ -37,8 +37,10 @@ void Biome::generateTerrain(Chunk &chunk) {
           if (y == h - 1) {
             BlockType top = generateTopBlock(y);
             // From v11, bare rock creeps in over the last few blocks below
-            // the snow, so peaks don't go straight from grass to snow.
-            if (climate && top != BlockType::SAND && y < snow_line &&
+            // the snow, so peaks don't go straight from grass to snow (not
+            // in the tundra, where the snow comes down to the shore).
+            if (climate && (top == BlockType::GRASS || top == BlockType::DIRT) &&
+                snow_line > kSeaLevel + 2 * kRockBand && y < snow_line &&
                 y >= snow_line - kRockBand &&
                 worldgen::rand() % kRockBand < kRockBand - (snow_line - y))
               top = BlockType::STONE;

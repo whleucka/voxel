@@ -8,5 +8,9 @@ enum class BiomeType: uint8_t {
   DESERT,
   OCEAN,
   TROPICAL,
-  CHERRY
+  CHERRY,
+  // From worldgen v11 (kClimate):
+  FOREST,  // thick oak woods in the temperate wet
+  TAIGA,   // pine woods in the cold
+  TUNDRA   // the coldest land, snow down to the shore, a pine here and there
 };

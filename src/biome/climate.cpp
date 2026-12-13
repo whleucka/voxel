@@ -16,21 +16,41 @@ float field(float wx, float wz, float offset, float old_freq, float new_freq) {
   return glm::clamp(glm::perlin(p) * 0.5f + 0.5f, 0.0f, 1.0f);
 }
 
+constexpr float kZoneFreq = 0.0016f;
+
 } // namespace
 
 // The +1000/+2000 offsets keep these apart from each other and from the
 // terrain's own noise.
-float temperature(float wx, float wz) { return field(wx, wz, 1000.0f, 0.003f, 0.0045f); }
+float temperature(float wx, float wz) {
+  if (g_settings.worldgen < worldgen::kClimate) return field(wx, wz, 1000.0f, 0.003f, 0.003f);
+  // From v11: broad climate zones, hundreds of blocks across, so the cold
+  // and the heat each have room for their own biomes, with a little faster
+  // change on top so a zone's edge isn't smooth.
+  return glm::clamp(field(wx, wz, 1000.0f, 0.0f, kZoneFreq) * 0.8f +
+                        field(wx, wz, 5000.0f, 0.0f, kZoneFreq * 4.0f) * 0.2f,
+                    0.0f, 1.0f);
+}
 float moisture(float wx, float wz) { return field(wx, wz, 2000.0f, 0.004f, 0.0055f); }
+
+float warmth(float wx, float wz) {
+  return glm::clamp((temperature(wx, wz) - 0.5f) * 1.6f + 0.5f, 0.0f, 1.0f);
+}
+
+float wetness(float wx, float wz) {
+  return glm::clamp((moisture(wx, wz) - 0.5f) * 1.6f + 0.5f, 0.0f, 1.0f);
+}
 
 int snowLine(float wx, float wz) {
   if (g_settings.worldgen < worldgen::kClimate) return kSnowLevel;
-  // Perlin's output bunches near the middle: stretch it so the cold and the
-  // heat both show.
-  const float t = glm::clamp((temperature(wx, wz) - 0.5f) * 1.6f + 0.5f, 0.0f, 1.0f);
+  // A little wobble, so neither the line up a mountain nor the edge of the
+  // tundra is ruled straight.
   const float wobble = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x) * 0.05f,
-                                             (wz + g_settings.noise_offset.y) * 0.05f)) * 4.0f;
-  return static_cast<int>(glm::mix(kSnowLineCold, kSnowLineHot, t) + wobble);
+                                             (wz + g_settings.noise_offset.y) * 0.05f));
+  const float t = warmth(wx, wz);
+  if (t + wobble * 0.03f < kTundraWarmth) return kSeaLevel + 1; // tundra: all of it
+  const float above = (t - kTundraWarmth) / (1.0f - kTundraWarmth);
+  return static_cast<int>(glm::mix(kSnowLineCold, kSnowLineHot, above) + wobble * 4.0f);
 }
 
 } // namespace climate

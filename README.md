@@ -8,7 +8,7 @@
 
 ## Features
 
-- **A world to explore:** endless terrain streamed in chunks across plains, mountains, deserts, oceans, tropical islands and cherry groves. Mountains rise in ranges, snow-capped where the climate is cold; there are lakes on the flatter land, trees, a day/night cycle, clouds and shadows.
+- **A world to explore:** endless terrain streamed in chunks across plains, forests, pine taiga, snowy tundra, mountains, deserts, oceans, tropical islands and cherry groves. The climate runs from cold to hot, and mountains rise in ranges, snow-capped where it is cold; there are lakes on the flatter land, trees, a day/night cycle, clouds and shadows.
 - **Caves:** new worlds have winding tunnels with glow crystals, shallow pools and gems in the walls, great caverns held up by stone pillars, waterfalls and lavafalls, and a lava sea at the very bottom ([more below](#caves)).
 - **Wild plants:** every biome grows its own flowers, ferns, mushrooms, cactus, berry bushes or coral. Flowers make the dyes, and there are torches, stew, cookies and a cake to share ([more below](#wild-plants)).
 - **Survival:** break blocks to collect them and place them to build. Watch your health, stamina and breath, and dig for coal, iron, copper, gold, emerald, ruby and diamond.
@@ -17,7 +17,7 @@
   - **Horses** gallop on the plains. Give a wild one five treats of wheat or carrots and it's yours, with a saddle; then right-click to ride. W gallops (it turns where you look), S backs up, Space jumps a fence, and Shift gets off. A tamed horse waits where you leave it, anyone can ride it, and it's never hunted.
   - **Camels** plod across the desert. Five cactus tame one, and then two can ride: the first in front steers, the second sits behind. Slower than a horse, and it only hops a block.
   - **Giraffes** tower over the plains. They nibble any leaves, and a heart is all the thanks you get.
-  - **Grizzly Bears** roam the mountains. Get within about eight blocks, or hit one, and it charges; it gives up once you're well away. A handful of berries calms it down for a minute. On Peaceful they leave you be.
+  - **Grizzly Bears** roam the mountains and pine woods. Get within about eight blocks, or hit one, and it charges; it gives up once you're well away. A handful of berries calms it down for a minute. On Peaceful they leave you be.
   - **Pandas** sit about in the cherry groves. They're grumpy rather than fierce: come within five blocks, or hit one, and it comes for you, but it's softer than a bear. Cherry leaves calm it.
   - **Sharks** cruise the deep ocean, well out from shore. Swim within twelve blocks of one and it comes for you; climb into a boat or get out of the water and it gives up. Any raw fish calms it, and it's hunted for meat like the rest. On Peaceful they leave you be.
   - At night, Gloomlings, Thorn Crawlers and Zombies come out, Mummies shuffle through the desert (and stay after sunrise), and Cave Grumbles lurk in the dark underground.
@@ -435,8 +435,8 @@ back as a TNT block, unlit.
 
 ## Pets
 
-Stray **Puppies** wander the plains and mountains, and stray **Kittens**
-the plains, cherry groves and desert. Give one three treats, right-clicking
+Stray **Puppies** wander the plains, mountains and pine woods, and stray
+**Kittens** the plains, forests, cherry groves and desert. Give one three treats, right-clicking
 it with each, and it's yours. It gets a coloured collar, and a heart pops up
 with every treat.
 
@@ -487,6 +487,9 @@ you can tell where you are from what's growing:
 |---|---|
 | Plains | tall grass, patches of poppies, buttercups and cornflowers |
 | Cherry groves | tall grass, pink tulips and daisies |
+| Forests | tall grass, ferns, poppies and cornflowers, mushrooms under the trees |
+| Pine taiga | ferns, lavender, **berry bushes**, mushrooms under the pines |
+| Tundra | tall grass where the snow thins out |
 | Mountains | ferns, lavender, and red and brown mushrooms under the pines |
 | Tropics | hibiscus and **berry bushes** |
 | Desert | **cactus** (it pricks!) and dead bushes |

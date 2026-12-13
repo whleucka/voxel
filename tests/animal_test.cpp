@@ -320,7 +320,7 @@ TEST_CASE("a grizzly bear is a wild animal that fights, hunted for meat and calm
   CHECK(d.aggressive->damage == 3);
   CHECK(d.drops[0].count == 4);
   CHECK(d.animal->eats == std::vector<ItemId>{ItemId::BERRIES});
-  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::MOUNTAIN});
+  CHECK(d.animal->biomes == std::vector<BiomeType>{BiomeType::MOUNTAIN, BiomeType::TAIGA});
   for (EntityKind k : kAnimalKinds)
     CHECK(isAggressive(k) == (k == EntityKind::GrizzlyBear || k == EntityKind::Panda ||
                               k == EntityKind::Shark));
@@ -407,5 +407,24 @@ TEST_CASE("hooves and paws swing with the legs they sit on") {
       }
     }
     CHECK_MESSAGE(socks == 0, d.name);
+  }
+}
+
+TEST_CASE("every land biome has animals, and fish in its water") {
+  for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
+                      BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
+                      BiomeType::TAIGA, BiomeType::TUNDRA}) {
+    CAPTURE(static_cast<int>(b));
+    int animals = 0, fish = 0;
+    for (EntityKind k : kAnimalKinds) {
+      const auto &biomes = entityType(k).animal->biomes;
+      animals += std::find(biomes.begin(), biomes.end(), b) != biomes.end();
+    }
+    for (EntityKind k : kFishKinds) {
+      const auto &biomes = entityType(k).fish->biomes;
+      fish += std::find(biomes.begin(), biomes.end(), b) != biomes.end();
+    }
+    CHECK(animals >= 1);
+    CHECK(fish >= 1);
   }
 }

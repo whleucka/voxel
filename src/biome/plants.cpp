@@ -15,11 +15,17 @@ const Wild &wildFor(BiomeType biome) {
   static const Wild kMountain{{FERN}, {LAVENDER}, {}};
   static const Wild kTropical{{TALL_GRASS}, {HIBISCUS}, {SHELLS}};
   static const Wild kDesert{{}, {}, {DEAD_BUSH, DEAD_BUSH, CACTUS}};
+  static const Wild kForest{{TALL_GRASS, FERN}, {POPPY, CORNFLOWER}, {SHELLS}};
+  static const Wild kTaiga{{FERN}, {LAVENDER}, {SHELLS}};
+  static const Wild kTundra{{TALL_GRASS}, {}, {}};
   switch (biome) {
     case BiomeType::CHERRY:   return kCherry;
     case BiomeType::MOUNTAIN: return kMountain;
     case BiomeType::TROPICAL: return kTropical;
     case BiomeType::DESERT:   return kDesert;
+    case BiomeType::FOREST:   return kForest;
+    case BiomeType::TAIGA:    return kTaiga;
+    case BiomeType::TUNDRA:   return kTundra;
     default:                  return kPlains; // and the ocean's shores
   }
 }
@@ -76,12 +82,19 @@ void place(Chunk &chunk, BiomeType biome, const caves::Surfaces &surfaces) {
       const BlockType above = chunk.at(x, top, z);
 
       if (ground == BlockType::GRASS && above == BlockType::AIR) {
-        bool under_pine = false;
-        for (int y = top + 1; y < std::min(top + 24, kChunkHeight) && !under_pine; ++y)
+        bool under_pine = false, under_leaves = false;
+        for (int y = top + 1; y < std::min(top + 24, kChunkHeight) && !under_pine; ++y) {
           under_pine = chunk.at(x, y, z) == BlockType::PINE_LEAF;
+          under_leaves = under_leaves || isLeaf(chunk.at(x, y, z));
+        }
+        const bool woods = biome == BiomeType::FOREST || biome == BiomeType::TAIGA;
         BlockType plant = BlockType::AIR;
         if (biome == BiomeType::MOUNTAIN && under_pine && oneIn(kForestMushroomOdds))
           plant = oneIn(2) ? BlockType::RED_MUSHROOM : BlockType::BROWN_MUSHROOM;
+        else if (woods && under_leaves && oneIn(kWoodsMushroomOdds))
+          plant = oneIn(2) ? BlockType::RED_MUSHROOM : BlockType::BROWN_MUSHROOM;
+        else if (biome == BiomeType::TAIGA && oneIn(kTaigaBushOdds))
+          plant = BlockType::BERRY_BUSH; // the bears' berries
         else if (biome == BiomeType::TROPICAL && oneIn(kBushOdds))
           plant = BlockType::BERRY_BUSH;
         else if (!wild.flowers.empty() && field(world, 0.08f, 17.0f) > 1.0f - patch &&

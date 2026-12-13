@@ -143,7 +143,8 @@ EntityTypeDef makeWoolly() {
   d.animal = AnimalDef{{itemForBlock(BlockType::OAK_LEAF), itemForBlock(BlockType::PINE_LEAF),
                         itemForBlock(BlockType::PALM_LEAF), itemForBlock(BlockType::CHERRY_LEAF)},
                        {ItemId::WOOL, 1},
-                       {BiomeType::MOUNTAIN, BiomeType::PLAINS},
+                       {BiomeType::MOUNTAIN, BiomeType::PLAINS, BiomeType::TAIGA,
+                        BiomeType::TUNDRA},
                        {BlockType::GRASS, BlockType::SNOW, BlockType::SNOW_DIRT}};
   return d;
 }
@@ -168,8 +169,9 @@ EntityTypeDef makeBunny() {
       {{0.06f, 0.00f, 0.03f}, {0.11f, 0.10f, 0.19f}, fur, +1},
   };
   d.animal = AnimalDef{{itemForBlock(BlockType::CHERRY_LEAF)}, {ItemId::BERRIES, 1},
-                       {BiomeType::PLAINS, BiomeType::CHERRY},
-                       {BlockType::GRASS}};
+                       {BiomeType::PLAINS, BiomeType::CHERRY, BiomeType::FOREST,
+                        BiomeType::TUNDRA},
+                       {BlockType::GRASS, BlockType::SNOW_DIRT}};
   return d;
 }
 
@@ -265,7 +267,8 @@ EntityTypeDef makePig() {
   };
   addLegs(d.model, 0.30f, -0.38f, 0.38f, {0.16f, 0.28f, 0.16f}, dark);
   d.animal = AnimalDef{{ItemId::CARROT}, {itemForBlock(BlockType::BROWN_MUSHROOM), 1},
-                       {BiomeType::PLAINS}, {BlockType::GRASS}}; // a farmyard animal, not a mountain one
+                       {BiomeType::PLAINS, BiomeType::FOREST},
+                       {BlockType::GRASS}}; // the farmyard and the woods, not the mountains
   d.animal->other_products = {itemForBlock(BlockType::RED_MUSHROOM)}; // it digs one up
   return d;
 }
@@ -332,7 +335,7 @@ EntityTypeDef makeGrizzlyBear() {
   addLegs(d.model, 0.48f, -0.66f, 0.66f, {0.28f, 0.48f, 0.30f}, dark);
   addSocks(d.model, 0.48f, -0.66f, 0.66f, {0.28f, 0.48f, 0.30f}, 0.05f, claw); // claws
   // Berries calm it; it gives nothing back.
-  d.animal = AnimalDef{{ItemId::BERRIES}, {}, {BiomeType::MOUNTAIN},
+  d.animal = AnimalDef{{ItemId::BERRIES}, {}, {BiomeType::MOUNTAIN, BiomeType::TAIGA},
                        {BlockType::GRASS, BlockType::SNOW, BlockType::SNOW_DIRT}};
   d.aggressive = AggressiveDef{/*damage=*/3, /*notice=*/8.0f, /*give_up=*/20.0f};
   return d;
@@ -539,7 +542,7 @@ EntityTypeDef makePuppy() {
   d.sit_drop = 0.26f;
   d.animal = AnimalDef{{ItemId::BERRIES, ItemId::STRAWBERRY, ItemId::BREAD},
                        {},
-                       {BiomeType::PLAINS, BiomeType::MOUNTAIN},
+                       {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::TAIGA},
                        {BlockType::GRASS, BlockType::SNOW, BlockType::SNOW_DIRT},
                        /*tame_treats=*/3};
   return d;
@@ -566,7 +569,8 @@ EntityTypeDef makeKitten() {
   d.sit_drop = 0.2f;
   d.animal = AnimalDef{{ItemId::RAW_PEBBLEFISH, ItemId::RAW_SUNFIN, ItemId::RAW_GLOWFIN},
                        {},
-                       {BiomeType::PLAINS, BiomeType::CHERRY, BiomeType::DESERT},
+                       {BiomeType::PLAINS, BiomeType::CHERRY, BiomeType::DESERT,
+                        BiomeType::FOREST},
                        {BlockType::GRASS, BlockType::SAND},
                        /*tame_treats=*/3};
   return d;
@@ -629,7 +633,8 @@ EntityTypeDef makeThornCrawler() {
   addLegs(d.model, 0.35f, -0.26f, 0.36f, {0.10f, 0.16f, 0.10f}, leg);
   d.chance_drops = {kSometimesCoal};
   d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
-                     {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY}};
+                     {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
+                      BiomeType::FOREST, BiomeType::TAIGA}};
   return d;
 }
 
@@ -693,7 +698,8 @@ EntityTypeDef makeZombie() {
   d.chance_drops = {kSometimesCoal, {{ItemId::CARROT, 1}, 0.25f}};
   d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
                      {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
-                      BiomeType::TROPICAL}};
+                      BiomeType::TROPICAL, BiomeType::FOREST, BiomeType::TAIGA,
+                      BiomeType::TUNDRA}};
   return d;
 }
 
@@ -762,7 +768,8 @@ EntityTypeDef makeFish(std::string_view name, float half_width, float height,
 const EntityTypeDef kPebblefish = makeFish(
     "Pebblefish", 0.2f, 0.3f,
     {{0.49f, 0.59f, 0.47f}, {0.25f, 0.31f, 0.24f}, {0.67f, 0.73f, 0.59f}, {0.36f, 0.42f, 0.34f}},
-    {{BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY, BiomeType::DESERT}, false,
+    {{BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY, BiomeType::DESERT,
+      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::TUNDRA}, false,
      ItemId::RAW_PEBBLEFISH});
 const EntityTypeDef kSunfin = makeFish(
     "Sunfin", 0.25f, 0.4f,

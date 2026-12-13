@@ -3,10 +3,13 @@
 #include "biome/cherry_biome.hpp"
 #include "biome/climate.hpp"
 #include "biome/desert_biome.hpp"
+#include "biome/forest_biome.hpp"
 #include "biome/mountain_biome.hpp"
 #include "biome/ocean_biome.hpp"
 #include "biome/plains_biome.hpp"
+#include "biome/taiga_biome.hpp"
 #include "biome/tropical_biome.hpp"
+#include "biome/tundra_biome.hpp"
 #include "core/constants.hpp"
 #include "core/settings.hpp"
 #include "world/worldgen_version.hpp"
@@ -20,6 +23,42 @@ namespace {
 constexpr int kMountainHeight = 150;
 constexpr float kMountainNoise = 0.62f;
 constexpr int kMountainRise = 25;
+// The climate's bands below the mountains, from v11 (see landBiomeV11).
+constexpr float kHotWarmth = 0.64f;
+constexpr float kDesertWetness = 0.35f;
+constexpr float kTropicalWetness = 0.6f;
+constexpr float kForestWetness = 0.55f;
+constexpr float kGroveFreq = 0.007f;
+constexpr float kGroveNoise = 0.25f;
+constexpr float kGroveWetness = 0.35f;
+
+// The land below the mountains from v11, by climate:
+//
+//   cold ............................................. hot
+//   tundra | taiga | plains / forest (wet) / cherry   | desert (dry)
+//          |       |   groves dotted about            | plains
+//          |       |                                  | tropical (wet)
+//
+// Cherry groves are blobs of their own noise in the temperate land, so they
+// come as groves rather than a band round the tropics.
+BiomeType landBiomeV11(float wx, float wz, bool below_snow) {
+  const float warmth = climate::warmth(wx, wz);
+  const float wetness = climate::wetness(wx, wz);
+  if (warmth < climate::kTundraWarmth) return BiomeType::TUNDRA;
+  if (warmth < climate::kTaigaWarmth) return BiomeType::TAIGA;
+  if (warmth > kHotWarmth) {
+    if (wetness < kDesertWetness) return BiomeType::DESERT;
+    if (wetness > kTropicalWetness) return BiomeType::TROPICAL;
+    return BiomeType::PLAINS;
+  }
+  const float grove = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x + 3000.0f) * kGroveFreq,
+                                            (wz + g_settings.noise_offset.y + 3000.0f) * kGroveFreq));
+  // Cherries need grass to spawn on, so none above the snow line.
+  if (below_snow && grove > kGroveNoise && wetness > kGroveWetness) return BiomeType::CHERRY;
+  if (wetness > kForestWetness) return BiomeType::FOREST;
+  return BiomeType::PLAINS;
+}
+
 } // namespace
 
 std::unique_ptr<Biome> BiomeManager::createBiome(BiomeType type) {
@@ -34,6 +73,12 @@ std::unique_ptr<Biome> BiomeManager::createBiome(BiomeType type) {
     return std::make_unique<TropicalBiome>();
   case BiomeType::CHERRY:
     return std::make_unique<CherryBiome>();
+  case BiomeType::FOREST:
+    return std::make_unique<ForestBiome>();
+  case BiomeType::TAIGA:
+    return std::make_unique<TaigaBiome>();
+  case BiomeType::TUNDRA:
+    return std::make_unique<TundraBiome>();
   default:
     return std::make_unique<PlainsBiome>();
   };
@@ -63,6 +108,7 @@ BiomeType BiomeManager::getBiomeForChunk(int cx, int cz) {
     if (center_height >= kMountainHeight ||
         (biome_noise > kMountainNoise && center_height >= kSeaLevel + kMountainRise))
       return BiomeType::MOUNTAIN;
+    return landBiomeV11(chunk_center_x, chunk_center_z, center_height < snow_line);
   } else {
     if (center_height >= 150) return BiomeType::MOUNTAIN;
     if (center_height >= 130 && biome_noise > 0.45f) return BiomeType::MOUNTAIN;
