@@ -128,7 +128,7 @@ TEST_CASE("the enemies match the enemy table") {
       {EntityKind::ThornCrawler, 0.7f, 0.5f, 4.2f, 4, 2, true, true, 1},
       {EntityKind::CaveGrumble, 0.8f, 1.3f, 1.6f, 16, 2, false, false, 2},
       {EntityKind::Zombie, 0.6f, 1.8f, 2.2f, 10, 2, true, true, 1},
-      {EntityKind::Mummy, 0.6f, 1.8f, 1.8f, 12, 2, true, false, 1},
+      {EntityKind::Mummy, 0.6f, 1.8f, 1.8f, 12, 2, true, true, 1},
   };
   REQUIRE(std::size(kEnemyKinds) == std::size(rows));
   for (const Row &row : rows) {

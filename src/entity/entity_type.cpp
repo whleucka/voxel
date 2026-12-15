@@ -722,7 +722,7 @@ EntityTypeDef makeMummy() {
   d.model.push_back({{-0.24f, 1.54f, -0.255f}, {0.48f, 0.11f, 0.01f}, gap});     // gap round the eyes
   d.model.push_back({{0.10f, 0.40f, 0.13f}, {0.08f, 0.40f, 0.02f}, wrap});       // trailing strip
   d.chance_drops = {kSometimesCoal, {{ItemId::WOOL, 1}, 0.5f}};
-  d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/false,
+  d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
                      {BiomeType::DESERT}};
   return d;
 }

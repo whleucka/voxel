@@ -79,7 +79,7 @@ const std::vector<Entry> &entries() {
       {Creatures, EntityKind::Gloomling, "Hops about at night. Careful!", 6},
       {Creatures, EntityKind::ThornCrawler, "Creeps through the grass at night.", 7},
       {Creatures, EntityKind::Zombie, "Shuffles about at night.", 8},
-      {Creatures, EntityKind::Mummy, "Wanders the desert, even by day.", 9},
+      {Creatures, EntityKind::Mummy, "Wanders the desert at night.", 9},
       {Creatures, EntityKind::CaveGrumble, "Grumbles deep in dark caves.", 10},
 
       {Fish, ItemId::RAW_PEBBLEFISH, "Lakes and rivers. Catch one with a rod.", -1, "Pebblefish"},
