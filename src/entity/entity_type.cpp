@@ -491,26 +491,72 @@ std::unique_ptr<Brain> makeSharkBrain() {
 }
 
 EntityTypeDef makeShark() {
-  const glm::vec3 grey{0.45f, 0.52f, 0.58f}, dark{0.33f, 0.39f, 0.45f},
-      belly{0.92f, 0.93f, 0.92f}, mouth{0.20f, 0.12f, 0.14f};
+  const glm::vec3 back{0.30f, 0.38f, 0.46f}, side{0.50f, 0.58f, 0.65f},
+      belly{0.92f, 0.93f, 0.92f}, fin{0.36f, 0.44f, 0.52f}, gill{0.20f, 0.25f, 0.30f},
+      mouth{0.45f, 0.14f, 0.17f}, tooth{0.98f, 0.97f, 0.93f};
   EntityTypeDef d{"Shark", 0.5f, 0.8f, /*max_health=*/16, 0, 2.0f, {}, makeSharkBrain,
                   {{ItemId::RAW_MEAT, 3}}, {}};
-  d.model = {
-      {{-0.30f, 0.10f, -0.90f}, {0.60f, 0.55f, 1.60f}, grey},          // body
-      {{-0.29f, 0.08f, -0.85f}, {0.58f, 0.10f, 1.50f}, belly},         // white belly
-      {{-0.22f, 0.16f, -1.20f}, {0.44f, 0.40f, 0.32f}, grey},          // snout
-      {{-0.18f, 0.20f, -1.205f}, {0.36f, 0.05f, 0.01f}, mouth},        // a grin
-      {{-0.14f, 0.25f, -1.21f}, {0.04f, 0.04f, 0.01f}, belly},         // teeth
-      {{-0.02f, 0.25f, -1.21f}, {0.04f, 0.04f, 0.01f}, belly},
-      {{0.10f, 0.25f, -1.21f}, {0.04f, 0.04f, 0.01f}, belly},
-      {{-0.225f, 0.42f, -1.10f}, {0.01f, 0.06f, 0.06f}, kEyeBlack},    // eyes
-      {{0.215f, 0.42f, -1.10f}, {0.01f, 0.06f, 0.06f}, kEyeBlack},
-      {{-0.04f, 0.65f, -0.40f}, {0.08f, 0.42f, 0.36f}, dark},          // the fin
-      {{-0.60f, 0.12f, -0.55f}, {0.30f, 0.04f, 0.26f}, dark},          // side fins
-      {{0.30f, 0.12f, -0.55f}, {0.30f, 0.04f, 0.26f}, dark},
-      {{-0.18f, 0.20f, 0.70f}, {0.36f, 0.35f, 0.40f}, grey},           // tail end
-      {{-0.04f, 0.02f, 1.05f}, {0.08f, 0.72f, 0.26f}, dark, 0, false, true}, // tail fin
+  auto &m = d.model;
+  // One length of body, z0..z1 and `half` either side: a dark back over grey
+  // flanks over a white belly, so it reads from below and from the side.
+  auto section = [&](float z0, float z1, float half, float y0, float belly_top,
+                     float back_bottom, float y1) {
+    if (belly_top > y0) m.push_back({{-half, y0, z0}, {2 * half, belly_top - y0, z1 - z0}, belly});
+    m.push_back({{-half, belly_top, z0}, {2 * half, back_bottom - belly_top, z1 - z0}, side});
+    m.push_back({{-half, back_bottom, z0}, {2 * half, y1 - back_bottom, z1 - z0}, back});
   };
+  // Both sides of a part on the flank: `x` is the side away from the middle.
+  auto pair = [&](float x0, float x1, float y0, float y1, float z0, float z1, glm::vec3 c) {
+    m.push_back({{x0, y0, z0}, {x1 - x0, y1 - y0, z1 - z0}, c});
+    m.push_back({{-x1, y0, z0}, {x1 - x0, y1 - y0, z1 - z0}, c});
+  };
+
+  // Body, nose to tail, tapering at both ends.
+  section(-1.40f, -1.28f, 0.12f, 0.30f, 0.30f, 0.42f, 0.50f); // pointed snout
+  section(-1.28f, -1.05f, 0.20f, 0.22f, 0.30f, 0.46f, 0.54f);
+  section(-1.05f, -0.65f, 0.26f, 0.14f, 0.26f, 0.48f, 0.60f); // head
+  section(-0.65f, 0.30f, 0.30f, 0.10f, 0.24f, 0.50f, 0.66f);  // middle
+  section(0.30f, 0.75f, 0.22f, 0.18f, 0.28f, 0.46f, 0.56f);   // toward the tail
+
+  // The mouth under the snout, a row of teeth along the top and bottom.
+  m.push_back({{-0.20f, 0.14f, -1.12f}, {0.40f, 0.08f, 0.08f}, mouth});
+  for (float x : {-0.17f, -0.08f, 0.01f, 0.10f})
+    m.push_back({{x, 0.18f, -1.13f}, {0.06f, 0.04f, 0.01f}, tooth});
+  for (float x : {-0.125f, -0.035f, 0.055f})
+    m.push_back({{x, 0.14f, -1.13f}, {0.06f, 0.03f, 0.01f}, tooth});
+
+  pair(0.26f, 0.27f, 0.42f, 0.49f, -1.00f, -0.92f, kEyeBlack); // eyes
+  for (float z : {-0.60f, -0.52f, -0.44f})                     // gill slits
+    pair(0.30f, 0.31f, 0.28f, 0.48f, z, z + 0.03f, gill);
+
+  // The dorsal fin, swept back in steps, and a little one behind it.
+  m.push_back({{-0.04f, 0.66f, -0.30f}, {0.08f, 0.12f, 0.40f}, fin});
+  m.push_back({{-0.04f, 0.78f, -0.20f}, {0.08f, 0.14f, 0.30f}, fin});
+  m.push_back({{-0.035f, 0.92f, -0.08f}, {0.07f, 0.14f, 0.18f}, fin});
+  m.push_back({{-0.03f, 1.06f, 0.02f}, {0.06f, 0.08f, 0.12f}, fin});
+  m.push_back({{-0.03f, 0.56f, 0.50f}, {0.06f, 0.10f, 0.14f}, fin});
+
+  // Side fins, reaching out and back, and the small ones under the tail.
+  pair(0.30f, 0.50f, 0.14f, 0.18f, -0.50f, -0.20f, fin);
+  pair(0.50f, 0.66f, 0.10f, 0.14f, -0.38f, -0.16f, fin);
+  pair(0.66f, 0.76f, 0.07f, 0.10f, -0.26f, -0.14f, fin);
+  pair(0.22f, 0.32f, 0.18f, 0.21f, 0.36f, 0.50f, fin);
+  m.push_back({{-0.03f, 0.10f, 0.58f}, {0.06f, 0.08f, 0.12f}, fin});
+
+  // The tail, swept side to side from where it leaves the body: a narrow
+  // stalk, then a tall upper lobe raked back over a shorter lower one.
+  auto tail = [&](glm::vec3 offset, glm::vec3 size, glm::vec3 c) {
+    ModelBox b{offset, size, c};
+    b.wag = true;
+    b.sweep_z = 0.75f;
+    m.push_back(b);
+  };
+  tail({-0.12f, 0.26f, 0.75f}, {0.24f, 0.10f, 0.30f}, side);
+  tail({-0.12f, 0.36f, 0.75f}, {0.24f, 0.10f, 0.30f}, back);
+  tail({-0.04f, 0.40f, 1.00f}, {0.08f, 0.40f, 0.20f}, fin);
+  tail({-0.035f, 0.70f, 1.15f}, {0.07f, 0.25f, 0.20f}, fin);
+  tail({-0.03f, 0.95f, 1.28f}, {0.06f, 0.10f, 0.12f}, fin);
+  tail({-0.04f, 0.10f, 1.00f}, {0.08f, 0.30f, 0.18f}, fin);
   // Any raw fish calms it; it gives nothing back. It's put in the sea by
   // its own spawn rule, so `ground` is unused.
   d.animal = AnimalDef{{ItemId::RAW_PEBBLEFISH, ItemId::RAW_SUNFIN, ItemId::RAW_GLOWFIN}, {},
@@ -882,6 +928,12 @@ bool isValidEntityKind(EntityKind kind) {
 }
 
 glm::mat4 tailWag(const ModelBox &box, float angle) {
+  if (box.sweep_z >= 0.0f) {
+    const glm::vec3 pivot(0.0f, 0.0f, box.sweep_z);
+    return glm::translate(glm::mat4(1.0f), pivot) *
+           glm::rotate(glm::mat4(1.0f), angle, glm::vec3(0, 1, 0)) *
+           glm::translate(glm::mat4(1.0f), -pivot);
+  }
   // A tail standing up sways from its base; one lying back, from its front edge.
   const bool upright = box.size.y > box.size.z;
   const glm::vec3 pivot =

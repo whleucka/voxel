@@ -10,6 +10,7 @@
 #include "test_util.hpp"
 #include "world/world_save.hpp"
 #include <algorithm>
+#include <glm/gtc/epsilon.hpp>
 #include <filesystem>
 #include <fstream>
 
@@ -515,4 +516,19 @@ TEST_CASE("an upright tail sways from its base, and one lying back from its fron
   const glm::vec3 end = glm::vec3(wag * glm::vec4(0.05f, 1.05f, 0.5f, 1.0f));
   CHECK(front.x == doctest::Approx(0.05f));
   CHECK(end.x != doctest::Approx(0.05f));
+}
+
+TEST_CASE("tail boxes with a shared sweep line turn together about it") {
+  ModelBox stalk{{-0.1f, 0.3f, 0.75f}, {0.2f, 0.1f, 0.3f}};
+  ModelBox lobe{{-0.04f, 0.4f, 1.0f}, {0.08f, 0.4f, 0.2f}}; // upright, but swept anyway
+  stalk.wag = lobe.wag = true;
+  stalk.sweep_z = lobe.sweep_z = 0.75f;
+  const glm::mat4 a = tailWag(stalk, 0.5f), b = tailWag(lobe, 0.5f);
+  for (glm::vec4 p : {glm::vec4(0.0f, 0.3f, 0.75f, 1.0f), glm::vec4(0.0f, 0.9f, 1.2f, 1.0f)})
+    CHECK(glm::all(glm::epsilonEqual(a * p, b * p, 1e-5f))); // one rigid motion
+  const glm::vec3 base = glm::vec3(b * glm::vec4(0.0f, 0.4f, 0.75f, 1.0f));
+  const glm::vec3 tip = glm::vec3(b * glm::vec4(0.0f, 0.8f, 1.2f, 1.0f));
+  CHECK(base.x == doctest::Approx(0.0f));
+  CHECK(tip.x != doctest::Approx(0.0f)); // swings sideways,
+  CHECK(tip.y == doctest::Approx(0.8f)); // not up or down
 }

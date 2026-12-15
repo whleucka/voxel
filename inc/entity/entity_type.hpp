@@ -59,6 +59,9 @@ struct ModelBox {
   // Swinging boxes turn about this height (model space); below 0, about the
   // box's own top. Lets a hand or shoe swing with the whole arm or leg.
   float pivot_y = -1.0f;
+  // Wagging boxes with this set (>= 0) turn instead about the upright line
+  // x = 0, z = sweep_z, so a tail built of several boxes sweeps as one.
+  float sweep_z = -1.0f;
 };
 
 // How a wagging tail (ModelBox::wag) moves, turned by `angle` radians.
