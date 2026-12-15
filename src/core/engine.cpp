@@ -834,7 +834,7 @@ void Engine::render() {
   const ImGuiIO &io = ImGui::GetIO();
   HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
   if (journal_open) {
-    if (journal_book.draw(hud, known_items, journal, game_mode == GameMode::Creative))
+    if (journal_book.draw(hud, known_items, journal))
       setInventoryOpen(false);
   } else if (player->isInventoryOpen()) {
     hud.drawInventoryScreen(layout, inventory_view, inventory_screen,
@@ -1380,11 +1380,13 @@ void Engine::keyCallback(GLFWwindow *window, int key, int, int action, int mods)
       engine->setInventoryOpen(!engine->player->isInventoryOpen());
       break;
 
-    // The journal: over the game, with a free cursor like the inventory
+    // The journal: over the game, with a free cursor like the inventory.
+    // Survival only: creative has no quests or finds to note down.
     case GLFW_KEY_J:
       if (engine->journal_open) {
         engine->setInventoryOpen(false);
-      } else if (!engine->player->isInventoryOpen() && !engine->inBed()) {
+      } else if (rulesFor(engine->game_mode).journal && !engine->player->isInventoryOpen() &&
+                 !engine->inBed()) {
         engine->setInventoryOpen(true);
         engine->journal_open = true;
       }

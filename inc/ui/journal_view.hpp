@@ -11,8 +11,7 @@ public:
   enum class Tab { Notes, Collections };
 
   // Draws the book; true when its Close button was pressed.
-  bool draw(const Hud &hud, const SeenItems &seen, const JournalProgress &journal,
-            bool creative);
+  bool draw(const Hud &hud, const SeenItems &seen, const JournalProgress &journal);
 
   Tab tab() const { return tab_; }
   JournalPage page() const { return page_; }

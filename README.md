@@ -114,7 +114,7 @@ Drawing blocks couldn't be *that* hard... *Right?*
 *   **Left Ctrl:** Sprint (uses stamina). **Left Shift:** Crouch, or get out of a boat.
 *   **Left click:** Hit a creature, pick up an empty boat, or break a block (hold it in survival).
 *   **Right click:** Place a block, put a boat on the water or get into one, feed an animal or pet, eat the food you're holding, cast and reel in a fishing rod, open a chest, furnace or Crafting Table, open and shut a door or a gate, sleep in a bed, pick berries, eat a slice of cake, till, plant and water with a hoe, seeds or a watering can, or use compost.
-*   **E:** Inventory. **J:** Journal. **1-0 / scroll:** Hotbar. **Q / Ctrl+Q:** Drop one / the stack.
+*   **E:** Inventory. **J:** Journal (survival). **1-0 / scroll:** Hotbar. **Q / Ctrl+Q:** Drop one / the stack.
 *   **F:** Toggle fly mode (creative worlds only). Space and Shift fly up and down.
 *   **T:** Chat. Type and press Enter (or click Send); Esc closes it.
 *   **P:** Drop a map pin where you stand, or pick up the one next to you.
@@ -223,7 +223,7 @@ The **Collections** tab has four pages:
 - **New finds:** each one pops up "New in your journal". Fill a whole page
   and everyone playing hears about it in chat.
 
-The journal keeps notes in survival worlds only. Everyone playing on the
+The journal is for survival worlds only: in creative, J does nothing. Everyone playing on the
 network has their own, and it's saved with the world. Worlds from before the
 journal start with everything you've already held filled in, and chains
 you've already done give their gifts as soon as you join.

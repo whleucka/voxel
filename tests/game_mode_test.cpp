@@ -24,6 +24,7 @@ TEST_CASE("survival and creative rules") {
   CHECK(s.enemies_target);
   CHECK_FALSE(s.palette);
   CHECK(s.timed_mining);
+  CHECK(s.journal);
 
   ModeRules c = rulesFor(GameMode::Creative);
   CHECK(c.fly);
@@ -34,6 +35,7 @@ TEST_CASE("survival and creative rules") {
   CHECK_FALSE(c.enemies_target);
   CHECK(c.palette);
   CHECK_FALSE(c.timed_mining);
+  CHECK_FALSE(c.journal);
 }
 
 TEST_CASE("level.dat round-trips the mode") {

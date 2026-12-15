@@ -17,8 +17,7 @@ const ImVec4 kChosen(0.93f, 0.63f, 0.26f, 0.85f); // the open page's button
 
 } // namespace
 
-bool JournalView::draw(const Hud &hud, const SeenItems &seen, const JournalProgress &journal,
-                       bool creative) {
+bool JournalView::draw(const Hud &hud, const SeenItems &seen, const JournalProgress &journal) {
   const ImGuiIO &io = ImGui::GetIO();
   const ImVec2 size(std::min(780.0f, io.DisplaySize.x - 32.0f),
                     std::min(580.0f, io.DisplaySize.y - 32.0f));
@@ -43,7 +42,6 @@ bool JournalView::draw(const Hud &hud, const SeenItems &seen, const JournalProgr
   const float close_w = 90.0f;
   ImGui::SetCursorPosX(ImGui::GetWindowWidth() - close_w - ImGui::GetStyle().WindowPadding.x);
   const bool close = ImGui::Button("Close", ImVec2(close_w, 0));
-  if (creative) ImGui::TextDisabled("The journal only writes in survival worlds.");
 
   if (ImGui::BeginTabBar("##journal_tabs")) {
     // Open on the tab last used.
