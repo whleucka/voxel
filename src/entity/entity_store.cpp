@@ -1,5 +1,6 @@
 #include "entity/entity_store.hpp"
 #include "core/constants.hpp"
+#include "entity/horse.hpp"
 #include "world/world.hpp"
 #include <cmath>
 #include <vector>
@@ -111,6 +112,13 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
         e.body.velocity.y = kPlayerJumpStrength * (def.fish ? 0.5f : 1.0f);
         e.body.on_ground = false;
       }
+    }
+    if (def.mount) {
+      // Left in the water, a mount still floats, as it does ridden.
+      e.body.updateWater(&world);
+      e.body.swims = e.body.inWater() && !e.body.in_lava;
+      if (e.body.swims)
+        e.body.velocity.y = mountFloat(e.kind, e.body.position, e.body.velocity.y, world);
     }
     e.body.step(dt, &world);
     e.hurt_ms = std::max(0, e.hurt_ms - kTickMs);

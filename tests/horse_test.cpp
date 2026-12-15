@@ -230,6 +230,24 @@ TEST_CASE_FIXTURE(Pond, "a camel floats, and heaves out, the same") {
   CHECK(horse.position.y == doctest::Approx(kBase + 2.0f).epsilon(0.0001));
 }
 
+TEST_CASE_FIXTURE(Pond, "left in the water, a horse or camel still floats; wild ones too") {
+  for (EntityKind kind : {EntityKind::Horse, EntityKind::Camel}) {
+    CAPTURE(static_cast<int>(kind));
+    for (bool tamed : {true, false}) {
+      EntityStore store;
+      Rng rng{3};
+      const std::vector<glm::vec3> near{{20.5f, kSurface, 4.0f}}; // someone close by
+      auto id = store.spawn(kind, {20.5f, kSurface - 3.0f, 8.0f});
+      REQUIRE(id);
+      if (tamed) store.find(*id)->pet = PetOwner{};
+      for (int i = 0; i < 20 * 5; ++i) store.tick(world, rng, near); // five seconds
+      const Entity &e = *store.find(*id);
+      const float waterline = kMountWaterline * entityType(kind).height;
+      CHECK(e.body.position.y + waterline == doctest::Approx(kSurface).epsilon(0.001));
+    }
+  }
+}
+
 TEST_CASE_FIXTURE(Pond, "it doesn't float on lava") {
   fill(world, {12, kFloor, 0}, {40, kBase, 15}, BlockType::LAVA);
   afloat(20.5f);

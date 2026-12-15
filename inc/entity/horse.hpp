@@ -57,6 +57,11 @@ struct HorseInput {
 // still.
 void steerHorse(HorseState &horse, const HorseInput &input, const World &world, float dt);
 
+// How fast a mount whose feet are in water (not lava) moves up or down to
+// float at its waterline, given how fast it's moving now. Ridden, steerHorse
+// uses it; left alone in the water, the EntityStore does.
+float mountFloat(EntityKind kind, glm::vec3 feet, float vertical, const World &world);
+
 // Whether the Game takes a rider's report of the horse moving from `from` to
 // `to`: a number, not too far, not rising too high, and not inside blocks.
 bool horseMoveAllowed(const World &world, glm::vec3 from, glm::vec3 to,

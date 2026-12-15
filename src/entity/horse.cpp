@@ -42,24 +42,7 @@ void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
   // In water (never lava) it doesn't sink: it keeps itself up, below.
   const bool afloat = wet && !body.in_lava;
   body.swims = afloat;
-  if (afloat) {
-    // Below its waterline it rises, above it it settles, and at it (give
-    // or take a little) it holds: unless it's heaving itself out, faster
-    // than it ever floats.
-    const float waterline = kMountWaterline * entityType(h.kind).height;
-    auto water = [&](float up) {
-      return isWater(world.getBlockAt(h.position + glm::vec3(0.0f, up, 0.0f)));
-    };
-    if (h.vertical > kMountFloatSpeed) {
-      // heaving out
-    } else if (water(waterline)) {
-      h.vertical = kMountFloatSpeed;
-    } else if (water(waterline - kMountFloatBand)) {
-      h.vertical = 0.0f;
-    } else {
-      h.vertical = -kMountFloatSpeed;
-    }
-  }
+  if (afloat) h.vertical = mountFloat(h.kind, h.position, h.vertical, world);
   const float top = wet ? std::min(kHorseSwim, m.gallop) : m.gallop;
   if (in.forward) {
     h.yaw = turnToward(h.yaw, in.look_yaw, kHorseTurnSpeed * dt);
@@ -84,6 +67,20 @@ void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
 }
 
 } // namespace
+
+float mountFloat(EntityKind kind, glm::vec3 feet, float vertical, const World &world) {
+  // Below its waterline it rises, above it it settles, and at it (give or
+  // take a little) it holds: unless it's heaving itself out, faster than it
+  // ever floats.
+  if (vertical > kMountFloatSpeed) return vertical;
+  const float waterline = kMountWaterline * entityType(kind).height;
+  auto water = [&](float up) {
+    return isWater(world.getBlockAt(feet + glm::vec3(0.0f, up, 0.0f)));
+  };
+  if (water(waterline)) return kMountFloatSpeed;
+  if (water(waterline - kMountFloatBand)) return 0.0f;
+  return -kMountFloatSpeed;
+}
 
 void steerHorse(HorseState &horse, const HorseInput &input, const World &world, float dt) {
   if (!isMount(horse.kind) || !loaded(world, horse.position)) return;
