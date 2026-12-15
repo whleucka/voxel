@@ -3,6 +3,7 @@
 #include "entity/entity_store.hpp"
 #include "block/block_data.hpp"
 #include "world/world.hpp"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -434,6 +435,14 @@ Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
   in.yaw = self.yaw;
   glm::vec3 to = *target + glm::vec3(0.0f, 0.9f, 0.0f) - mid;
   if (glm::length(to) < 0.05f) return in;
+  // Right under (or over) them, which way they lie flips about with every
+  // nudge: it keeps its heading and only rises or dives, else it would spin
+  // on the spot (under a rider at the surface, say, out of its reach).
+  if (glm::length(glm::vec2(to.x, to.z)) < kOverhead) {
+    const glm::vec3 up(0.0f, to.y > 0.0f ? 1.0f : -1.0f, 0.0f);
+    if (SwimBrain::waterAhead(self, ctx.world, up, 0.5f)) in.rise = up.y;
+    return in;
+  }
   glm::vec3 dir = glm::normalize(to);
   // Never out of the water: along the level if it would break the surface
   // (or touch bottom), else it waits where it is.
@@ -446,6 +455,10 @@ Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
   }
   in.move_dir = {dir.x, dir.z};
   in.rise = dir.y;
-  if (glm::length(in.move_dir) > 1e-3f) in.yaw = glm::degrees(std::atan2(dir.x, -dir.z));
+  // It sweeps round toward them rather than snapping.
+  const float want = glm::degrees(std::atan2(dir.x, -dir.z));
+  const float d = std::fmod(want - self.yaw + 540.0f, 360.0f) - 180.0f;
+  const float step = kTurnSpeed * EntityStore::kTickMs / 1000.0f;
+  in.yaw = std::fmod(self.yaw + std::clamp(d, -step, step) + 360.0f, 360.0f);
   return in;
 }

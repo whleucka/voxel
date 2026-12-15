@@ -119,6 +119,24 @@ TEST_CASE("a charging shark closes in on a swimmer, and never leaves the water")
   }
 }
 
+TEST_CASE("a shark under a rider at the surface circles in, and never spins on the spot") {
+  // A rider's mount afloat right over the shark: it can't follow up there.
+  const float waterline = kMountWaterline * entityType(EntityKind::Horse).height;
+  Tank t({8.5f, kBase + 1.0f - waterline, 8.5f});
+  float turned = 0.0f, worst = 0.0f;
+  for (int i = 0; i < 20 * 6; ++i) { // six seconds
+    const float before = t.shark().yaw;
+    t.tick();
+    REQUIRE(t.shark().attacking);
+    const float step = std::abs(std::fmod(t.shark().yaw - before + 540.0f, 360.0f) - 180.0f);
+    worst = std::max(worst, step);
+    if (i >= 20 * 3) turned += step; // once it's got there
+  }
+  CHECK(worst <= SharkBrain::kTurnSpeed * Game::kTickSeconds + 0.01f);
+  CHECK(turned < 90.0f); // over the last three seconds: settled, not spinning
+  CHECK(SwimBrain::inWater(t.shark(), t.world));
+}
+
 TEST_CASE("sharks spawn in deep ocean water, out of sight of land") {
   ScopedRenderDistance rd{0};
   World world;

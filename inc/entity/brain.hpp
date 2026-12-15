@@ -149,6 +149,8 @@ class SharkBrain : public Brain {
 public:
   static constexpr float kAngryRange = 32.0f;
   static constexpr float kChargeSpeed = 1.5f; // times its cruising speed
+  static constexpr float kTurnSpeed = 240.0f; // degrees/s, at most, while charging
+  static constexpr float kOverhead = 0.6f;    // blocks across: "right under them"
 
   SharkBrain(float notice, float give_up);
   Intent think(const Entity &self, const BrainContext &ctx) override;
