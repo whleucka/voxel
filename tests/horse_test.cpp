@@ -164,6 +164,78 @@ TEST_CASE("the saddle is on the horse's back, a little behind the middle") {
   CHECK(riderSeat(EntityKind::Boat, at, 90.0f, 1) == seatPosition(at, 90.0f, 1));
 }
 
+// ─── In the water ──────────────────────────────────────────────────────
+
+namespace {
+
+// The paddock with a deep pool from x 12 to 40, its surface level with the
+// field, and a bank a block higher past it.
+struct Pond : Paddock {
+  static constexpr float kSurface = kBase + 1.0f;
+  static constexpr int kFloor = kBase - 5;
+  Pond() {
+    fill(world, {12, kFloor - 1, 0}, {47, kBase, 15}, BlockType::STONE);
+    fill(world, {12, kFloor, 0}, {40, kBase, 15}, BlockType::WATER);
+    fill(world, {41, kBase + 1, 0}, {47, kBase + 1, 15}, BlockType::STONE);
+  }
+  float waterline() const { return kMountWaterline * entityType(horse.kind).height; }
+  void afloat(float x) {
+    horse.position = {x, kSurface - 2.0f, 8.0f}; // underwater, to start
+    horse.speed = horse.vertical = 0.0f;
+    ride(3.0f, {});
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(Pond, "ridden into deep water, a horse floats with its back out and paddles") {
+  ride(4.0f, ahead()); // off the field, into the pool
+  REQUIRE(horse.position.x > 14.0f);
+  CHECK(horse.position.y > kFloor + 1.0f); // not walking the bottom
+  CHECK(horse.position.y + waterline() == doctest::Approx(kSurface).epsilon(0.001));
+  // The rider sits clear of the water.
+  CHECK(saddlePosition(horse.position, horse.yaw).y > kSurface);
+  CHECK(horse.speed <= kHorseSwim);
+  // It holds there, neither sinking nor bobbing off.
+  const float y = horse.position.y;
+  ride(2.0f, {});
+  CHECK(horse.position.y == doctest::Approx(y).epsilon(0.001));
+}
+
+TEST_CASE_FIXTURE(Pond, "from deep down, it comes up to the surface") {
+  afloat(20.5f);
+  CHECK(horse.position.y + waterline() == doctest::Approx(kSurface).epsilon(0.001));
+}
+
+TEST_CASE_FIXTURE(Pond, "a horse can't climb a bank from the water, but Space heaves it out") {
+  afloat(38.0f);
+  ride(2.0f, ahead());
+  CHECK(horse.position.x < 41.0f); // stuck against the bank
+  ride(0.4f, {true, false, true, 90.0f}); // one heave
+  ride(1.0f, {});                          // and pull up on the bank
+  CHECK(horse.position.x > 41.0f);
+  CHECK(horse.position.y == doctest::Approx(kBase + 2.0f).epsilon(0.0001));
+  CHECK(horse.on_ground);
+}
+
+TEST_CASE_FIXTURE(Pond, "a camel floats, and heaves out, the same") {
+  horse.kind = EntityKind::Camel;
+  afloat(38.0f);
+  CHECK(horse.position.y + waterline() == doctest::Approx(kSurface).epsilon(0.001));
+  CHECK(mountSeat(EntityKind::Camel, horse.position, horse.yaw, 1).y > kSurface);
+  ride(2.0f, ahead()); // up against the bank
+  ride(0.5f, {true, false, true, 90.0f});
+  ride(1.0f, {});
+  CHECK(horse.position.x > 41.0f);
+  CHECK(horse.position.y == doctest::Approx(kBase + 2.0f).epsilon(0.0001));
+}
+
+TEST_CASE_FIXTURE(Pond, "it doesn't float on lava") {
+  fill(world, {12, kFloor, 0}, {40, kBase, 15}, BlockType::LAVA);
+  afloat(20.5f);
+  CHECK(horse.position.y < kSurface - 2.0f); // it sinks, slowly
+}
+
 // ─── In the Game ───────────────────────────────────────────────────────
 
 namespace {

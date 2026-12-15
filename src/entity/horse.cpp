@@ -1,5 +1,6 @@
 #include "entity/horse.hpp"
 #include "entity/boat.hpp"
+#include "block/block_data.hpp"
 #include "physics/physics_body.hpp"
 #include "world/world.hpp"
 #include <algorithm>
@@ -37,7 +38,29 @@ void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
   PhysicsBody body = bodyAt(h.position, h.kind);
   body.on_ground = h.on_ground; // so it can step up
   body.updateWater(&world);
-  const float top = body.inWater() ? std::min(kHorseSwim, m.gallop) : m.gallop;
+  const bool wet = body.inWater();
+  // In water (never lava) it doesn't sink: it keeps itself up, below.
+  const bool afloat = wet && !body.in_lava;
+  body.swims = afloat;
+  if (afloat) {
+    // Below its waterline it rises, above it it settles, and at it (give
+    // or take a little) it holds: unless it's heaving itself out, faster
+    // than it ever floats.
+    const float waterline = kMountWaterline * entityType(h.kind).height;
+    auto water = [&](float up) {
+      return isWater(world.getBlockAt(h.position + glm::vec3(0.0f, up, 0.0f)));
+    };
+    if (h.vertical > kMountFloatSpeed) {
+      // heaving out
+    } else if (water(waterline)) {
+      h.vertical = kMountFloatSpeed;
+    } else if (water(waterline - kMountFloatBand)) {
+      h.vertical = 0.0f;
+    } else {
+      h.vertical = -kMountFloatSpeed;
+    }
+  }
+  const float top = wet ? std::min(kHorseSwim, m.gallop) : m.gallop;
   if (in.forward) {
     h.yaw = turnToward(h.yaw, in.look_yaw, kHorseTurnSpeed * dt);
     h.speed = approach(h.speed, top, kHorseAccel * dt);
@@ -50,8 +73,10 @@ void step(HorseState &h, const HorseInput &in, const World &world, float dt) {
 
   const glm::vec3 ahead = boatForward(h.yaw) * h.speed;
   body.velocity = {ahead.x, h.vertical, ahead.z};
-  if (in.jump && h.on_ground && !body.inWater())
+  if (in.jump && h.on_ground && !wet)
     body.velocity.y = std::sqrt(2.0f * -kGravityForce * m.jump_height);
+  else if (in.jump && afloat && h.vertical <= 0.0f) // afloat: heave up onto the bank
+    body.velocity.y = std::sqrt(2.0f * -kGravityForce * (m.jump_height + kMountHeaveExtra));
   body.move(dt, &world);
   h.position = body.position;
   h.vertical = body.velocity.y;

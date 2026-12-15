@@ -22,6 +22,10 @@ constexpr float kCamelSeatHeight = 1.95f;
 // Every mount's.
 constexpr float kHorseReverse = 2.0f;     // backing up is slow
 constexpr float kHorseSwim = 3.0f;        // in water it paddles
+constexpr float kMountWaterline = 0.55f;  // floats with the water this far up it, of its height
+constexpr float kMountFloatSpeed = 2.0f;  // blocks/s: rising (or settling) to the surface
+constexpr float kMountFloatBand = 0.15f;  // how far its waterline may sit over the surface
+constexpr float kMountHeaveExtra = 0.5f;  // a jump from the water goes this much higher
 constexpr float kHorseAccel = 10.0f;      // full gallop in about a second
 constexpr float kHorseDrag = 14.0f;       // pulls up quicker than it gets going
 constexpr float kHorseTurnSpeed = 150.0f; // degrees/s, toward where the rider looks
@@ -47,8 +51,10 @@ struct HorseInput {
 
 // One step of riding. W gallops and turns toward the look, S slows and then
 // backs up, and with neither it pulls up. Space jumps from the ground. It
-// falls, swims (slowly) and walks up single blocks like any body. In
-// unloaded ground it holds still.
+// falls and walks up single blocks like any body. In deep water it floats
+// up to its waterline and paddles (slowly), the rider dry on its back;
+// Space there heaves it up, out onto a bank. In unloaded ground it holds
+// still.
 void steerHorse(HorseState &horse, const HorseInput &input, const World &world, float dt);
 
 // Whether the Game takes a rider's report of the horse moving from `from` to

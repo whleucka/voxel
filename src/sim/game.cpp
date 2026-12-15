@@ -487,7 +487,11 @@ void Game::tick() {
   std::vector<glm::vec3> positions, living;
   for (const auto &[id, ps] : players) {
     positions.push_back(ps.position);
-    if (!ps.vitals.dead() && rules().enemies_target) living.push_back(ps.position);
+    if (ps.vitals.dead() || !rules().enemies_target) continue;
+    // A rider is hunted at their mount, which may be down in the water
+    // (where sharks look for prey) while the rider sits up out of it.
+    const Entity *mount = ps.riding ? entities_.find(ps.riding->boat) : nullptr;
+    living.push_back(mount && isMount(mount->kind) ? mount->body.position : ps.position);
   }
   setPetTargets();
   markRidden();
@@ -2772,6 +2776,14 @@ void Game::enemyAttacks() {
     if (!ps || ps->vitals.dead()) continue;
     glm::vec3 p_lo = ps->position - glm::vec3(kPlayerHalfWidth, 0.0f, kPlayerHalfWidth);
     glm::vec3 p_hi = ps->position + glm::vec3(kPlayerHalfWidth, ps->height(), kPlayerHalfWidth);
+    // On a mount, whatever reaches the mount reaches its rider.
+    const Entity *mount = ps->riding ? entities_.find(ps->riding->boat) : nullptr;
+    const bool mounted = mount && isMount(mount->kind);
+    if (mounted) {
+      const glm::vec3 half(mount->body.half_width, 0.0f, mount->body.half_width);
+      p_lo = glm::min(p_lo, mount->body.position - half);
+      p_hi = glm::max(p_hi, mount->body.position + half + glm::vec3(0.0f, mount->body.height, 0.0f));
+    }
 
     for (auto &[id, e] : entities_.all()) {
       // Enemies hurt on contact; aggressive animals only while on the attack.
@@ -2783,7 +2795,7 @@ void Game::enemyAttacks() {
       if (boxGap(p_lo, p_hi, e_lo, e_hi) > kEnemyContactRange) continue;
 
       const EntityTypeDef &def = entityType(e.kind);
-      if (def.swims && ps->riding) continue; // safe in a boat
+      if (def.swims && ps->riding && !mounted) continue; // safe in a boat
       const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
       ps->vitals.damage(scaledDamage(damage, g_settings.difficulty));
       ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)

@@ -4,6 +4,7 @@
 #include "entity/animals.hpp"
 #include "entity/brain.hpp"
 #include "entity/entity_store.hpp"
+#include "entity/horse.hpp"
 #include "sim/game.hpp"
 #include "sim/local_connection.hpp"
 #include "test_util.hpp"
@@ -235,4 +236,30 @@ TEST_CASE_FIXTURE(Swim, "on Peaceful a shark never bites") {
   for (int i = 0; i < 40; ++i) tick();
   CHECK(health() == before);
   CHECK(game.entities().find(shark)); // and it stays
+}
+
+TEST_CASE_FIXTURE(Swim, "riding a horse through the sea is no escape: a shark bites the rider") {
+  // A tamed horse afloat at its waterline, its rider sat up out of the water.
+  const float waterline = kMountWaterline * entityType(EntityKind::Horse).height;
+  const glm::vec3 at{8.5f, kBase + 1.0f - waterline, 8.5f};
+  auto h = game.entities().spawn(EntityKind::Horse, at);
+  REQUIRE(h);
+  game.entities().find(*h)->pet = PetOwner{};
+  conn.send(BoardBoat{*h});
+  game.pump();
+  pollAll(conn);
+  REQUIRE(me().riding);
+  CHECK_FALSE(SharkBrain::swimming(game.world(), me().position)); // the rider's dry
+
+  const int before = health();
+  for (int i = 0; i < 40 && health() == before; ++i) {
+    Entity *horse = game.entities().find(*h);
+    horse->body.position = at;
+    horse->body.velocity = glm::vec3(0.0f);
+    game.entities().find(shark)->body.position = at + glm::vec3(0.0f, -1.0f, -1.2f);
+    game.advance(Game::kTickSeconds);
+    pollAll(conn);
+  }
+  CHECK(health() < before);
+  CHECK(me().hurt_by == "was bitten by a Shark");
 }
