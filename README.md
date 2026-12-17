@@ -1,6 +1,6 @@
 # Grumblegrove
 
-<img width="1920" height="1200" alt="image" src="https://github.com/user-attachments/assets/4bc2fe34-cb1c-488c-b04a-0df6029a89e9" />
+<img width="1400" height="788" alt="image" src="https://github.com/user-attachments/assets/7d10a202-0ce4-47ca-add0-c953b46a5fee" />
 
 * A hobby voxel survival game, built from scratch in C++ and OpenGL.
 * It started as an engine prototype to explore voxel rendering and chunk management, and grew into a game the family plays together on the home network.
