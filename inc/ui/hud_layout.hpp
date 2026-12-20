@@ -34,8 +34,10 @@ public:
 
   // ─── In-game hotbar ─────────────────────────────────────────────────
   Rect hotbarSlot(int i) const;  // 0..kHotbarSlots-1, bottom centre
-  Rect barStrip() const;         // hearts (left) and stamina bolts (right)
-  Rect armorStrip() const;       // the armor bar, under the hearts
+  Rect barStrip() const;         // the row of the HP and SP bars
+  Rect healthBar() const;        // its left half
+  Rect staminaBar() const;       // and its right
+  Rect armorStrip() const;       // the armor bar, under the HP bar
   Rect breathStrip() const;      // breath bubbles, above the bar strip
   Rect nameArea() const;         // held-item name popup, above the breath strip
   Rect noticeArea() const;       // "New recipe!" popup, above the name popup
@@ -98,4 +100,5 @@ private:
   PaletteGrid paletteGrid(int count) const;
   float slot, gap_;
   float rowWidth() const;
+  float barWidth() const;
 };

@@ -35,11 +35,11 @@ public:
   void drawHotbar(const HudLayout &layout, const Inventory::Slots &inv,
                   int selected, double now);
 
-  // Hearts, stamina bolts and (when below full) breath bubbles, plus the
+  // The HP and SP bars and (when below full) breath bubbles, plus the
   // damage flash. Drawn with the hotbar during play.
   void drawVitals(const HudLayout &layout, const VitalsChanged &v, double now);
   // Full-screen "You died" while waiting to respawn.
-  // The armor bar under the hearts: points left of what's worn. Nothing with
+  // The armor bar under the HP bar: points left of what's worn. Nothing with
   // no armor on.
   void drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn);
   void drawDeathScreen();
@@ -123,9 +123,9 @@ private:
                 bool highlighted, float alpha, int number_label) const;
   void drawIcon(ImDrawList *dl, const Rect &r, ItemId id, float alpha, float tint = 1.0f) const;
   void drawCount(ImDrawList *dl, const Rect &r, uint16_t count, float alpha) const;
-  // A row of 10 icons for a 0..20 value (2 points per icon, halves allowed).
-  // `dim` darkens the filled icons (hearts that won't come back unfed).
-  enum class Icon { Heart, Bolt, Bubble };
-  void drawIconRow(ImDrawList *dl, const Rect &strip, Icon icon, int value,
-                   bool right_aligned, bool dim = false) const;
+  // A labelled bar ("HP 14/20"), and the row of breath bubbles. `colour` is
+  // an ImGui packed colour (ImU32).
+  void drawBar(ImDrawList *dl, const Rect &r, const char *name, int value, int max,
+               unsigned int colour) const;
+  void drawBubbles(ImDrawList *dl, const Rect &strip, int breath) const;
 };

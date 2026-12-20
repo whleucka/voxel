@@ -26,16 +26,28 @@ Rect HudLayout::hotbarSlot(int i) const {
 
 Rect HudLayout::barStrip() const {
   Rect first = hotbarSlot(0);
-  float strip_h = std::round(slot * 0.35f);
-  // Room is kept below for the armor bar, so hearts don't jump about.
+  float strip_h = armorStrip().h; // the same as the armor bar's
+  // Room is kept below for the armor bar, so these don't jump about.
   return {first.x, armorStrip().y - gap_ - strip_h, rowWidth(), strip_h};
 }
 
 Rect HudLayout::armorStrip() const {
   Rect first = hotbarSlot(0);
-  float strip_h = std::round(slot * 0.2f);
-  // As wide as the row of hearts.
-  return {first.x, first.y - 2 * gap_ - strip_h, std::round(slot * 0.35f * 12.0f), strip_h};
+  float strip_h = std::round(slot * 0.35f);
+  return {first.x, first.y - 2 * gap_ - strip_h, barWidth(), strip_h};
+}
+
+// Two bars share the hotbar's width, with a clear space between them.
+float HudLayout::barWidth() const { return std::floor(rowWidth() * 0.46f); }
+
+Rect HudLayout::healthBar() const {
+  Rect strip = barStrip();
+  return {strip.x, strip.y, barWidth(), strip.h};
+}
+
+Rect HudLayout::staminaBar() const {
+  Rect strip = barStrip();
+  return {strip.right() - barWidth(), strip.y, barWidth(), strip.h};
 }
 
 Rect HudLayout::breathStrip() const {

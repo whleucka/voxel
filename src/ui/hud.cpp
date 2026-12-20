@@ -549,28 +549,8 @@ void Hud::drawLogo(float display_w, float display_h) {
 
 namespace {
 
-constexpr int kIcons = 10;
-
 // Simple vector icons centred on c with size s; no art needed. `fill` is the
 // colour, `outline` is drawn slightly larger behind it.
-void heart(ImDrawList *dl, ImVec2 c, float s, ImU32 col) {
-  float r = s * 0.27f;
-  dl->AddCircleFilled(ImVec2(c.x - s * 0.22f, c.y - s * 0.12f), r, col);
-  dl->AddCircleFilled(ImVec2(c.x + s * 0.22f, c.y - s * 0.12f), r, col);
-  dl->AddTriangleFilled(ImVec2(c.x - s * 0.48f, c.y - s * 0.04f),
-                        ImVec2(c.x + s * 0.48f, c.y - s * 0.04f),
-                        ImVec2(c.x, c.y + s * 0.46f), col);
-}
-
-void bolt(ImDrawList *dl, ImVec2 c, float s, ImU32 col) {
-  const ImVec2 pts[] = {
-      {c.x + s * 0.12f, c.y - s * 0.50f}, {c.x - s * 0.30f, c.y + s * 0.06f},
-      {c.x - s * 0.02f, c.y + s * 0.06f}, {c.x - s * 0.14f, c.y + s * 0.50f},
-      {c.x + s * 0.30f, c.y - s * 0.08f}, {c.x + s * 0.02f, c.y - s * 0.08f},
-  };
-  dl->AddConcavePolyFilled(pts, 6, col);
-}
-
 void bubble(ImDrawList *dl, ImVec2 c, float s, ImU32 col) {
   dl->AddCircleFilled(c, s * 0.38f, col);
   dl->AddCircleFilled(ImVec2(c.x - s * 0.12f, c.y - s * 0.12f), s * 0.09f,
@@ -579,56 +559,42 @@ void bubble(ImDrawList *dl, ImVec2 c, float s, ImU32 col) {
 
 } // namespace
 
-void Hud::drawIconRow(ImDrawList *dl, const Rect &strip, Icon icon, int value,
-                      bool right_aligned, bool dim) const {
-  float s = strip.h;
-  float step = s * 1.22f; // room for the outlines between icons
-  auto shape = [&](ImVec2 c, float size, ImU32 col) {
-    switch (icon) {
-      case Icon::Heart:  heart(dl, c, size, col); break;
-      case Icon::Bolt:   bolt(dl, c, size, col); break;
-      case Icon::Bubble: bubble(dl, c, size, col); break;
-    }
-  };
-  ImU32 full = icon == Icon::Heart  ? (dim ? IM_COL32(140, 45, 55, 255) : IM_COL32(220, 30, 40, 255))
-             : icon == Icon::Bolt   ? IM_COL32(250, 200, 40, 255)
-                                    : IM_COL32(90, 170, 255, 255);
+void Hud::drawBar(ImDrawList *dl, const Rect &r, const char *name, int value, int max,
+                  ImU32 colour) const {
+  dl->AddRectFilled(ImVec2(r.x - 1, r.y - 1), ImVec2(r.right() + 1, r.bottom() + 1),
+                    IM_COL32(0, 0, 0, 200));
+  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), IM_COL32(60, 60, 60, 230));
+  const float fill = std::round(r.w * std::clamp(value, 0, max) / max);
+  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.x + fill, r.bottom()), colour);
+  const std::string text =
+      std::string(name) + " " + std::to_string(value) + "/" + std::to_string(max);
+  const float size = std::round(r.h * 1.05f);
+  const ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+  shadowText(dl, size, ImVec2(std::round(r.center().x - ext.x * 0.5f), r.y + (r.h - size) * 0.5f),
+             rgba(255, 255, 255, 1.0f), 1.0f, text.c_str());
+}
 
-  for (int i = 0; i < kIcons; ++i) {
-    // Hearts and bubbles fill from the left; bolts mirror from the right.
-    int slot = right_aligned ? kIcons - 1 - i : i;
-    float cx = right_aligned ? strip.right() - s * 0.5f - slot * step
-                             : strip.x + s * 0.5f + slot * step;
-    ImVec2 c(cx, strip.y + s * 0.5f);
-    int points = std::clamp(value - i * 2, 0, 2);
-
-    if (icon == Icon::Bubble) {
-      // Bubbles just disappear as breath runs out.
-      if (points > 0) shape(c, s * (points == 2 ? 1.0f : 0.7f), full);
-      continue;
-    }
-    shape(c, s * 1.18f, IM_COL32(0, 0, 0, 200));    // outline
-    shape(c, s, IM_COL32(60, 60, 60, 230));         // empty
-    if (points == 2) {
-      shape(c, s, full);
-    } else if (points == 1) {
-      // Half icon: the half nearest the row's start.
-      ImVec2 a = right_aligned ? ImVec2(c.x, c.y - s) : ImVec2(c.x - s, c.y - s);
-      ImVec2 b = right_aligned ? ImVec2(c.x + s, c.y + s) : ImVec2(c.x, c.y + s);
-      dl->PushClipRect(a, b, true);
-      shape(c, s, full);
-      dl->PopClipRect();
-    }
+void Hud::drawBubbles(ImDrawList *dl, const Rect &strip, int breath) const {
+  constexpr int kBubbles = 10;
+  const float s = strip.h;
+  // Two points each; they just disappear as breath runs out.
+  for (int i = 0; i < kBubbles; ++i) {
+    const int points = std::clamp(breath - i * 2, 0, 2);
+    if (points > 0)
+      bubble(dl, ImVec2(strip.x + s * 0.5f + i * s * 1.22f, strip.y + s * 0.5f),
+             s * (points == 2 ? 1.0f : 0.7f), IM_COL32(90, 170, 255, 255));
   }
 }
 
 void Hud::drawVitals(const HudLayout &layout, const VitalsChanged &v, double now) {
   ImDrawList *dl = ImGui::GetBackgroundDrawList();
   Rect strip = layout.barStrip();
-  drawIconRow(dl, strip, Icon::Heart, v.health, false, v.regen_blocked);
-  drawIconRow(dl, strip, Icon::Bolt, v.stamina, true);
+  // HP goes darker while hunger is stopping it from coming back.
+  drawBar(dl, layout.healthBar(), "HP", v.health, Vitals::kMax,
+          v.regen_blocked ? IM_COL32(140, 45, 55, 255) : IM_COL32(205, 35, 45, 255));
+  drawBar(dl, layout.staminaBar(), "SP", v.stamina, Vitals::kMax, IM_COL32(215, 160, 20, 255));
 
-  // Well fed: a loaf left of the hearts, blinking in its last 30 seconds.
+  // Well fed: a loaf left of the HP bar, blinking in its last 30 seconds.
   constexpr int kBlinkSeconds = 30;
   bool blink_off = v.fed_s <= kBlinkSeconds && std::fmod(now, 0.8) >= 0.4;
   if (v.fed_s > 0 && !blink_off) {
@@ -637,7 +603,7 @@ void Hud::drawVitals(const HudLayout &layout, const VitalsChanged &v, double now
     drawIcon(dl, loaf, ItemId::BREAD, 1.0f);
   }
   if (v.breath < Vitals::kMax)
-    drawIconRow(dl, layout.breathStrip(), Icon::Bubble, v.breath, false);
+    drawBubbles(dl, layout.breathStrip(), v.breath);
 
   // Red edges fading out after damage.
   constexpr double kFlash = 0.4;
@@ -662,18 +628,8 @@ void Hud::drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn) 
     max += armorPoints(s.id);
   }
   if (max == 0) return; // nothing on: no bar
-  ImDrawList *dl = ImGui::GetBackgroundDrawList();
-  const Rect r = layout.armorStrip();
-  dl->AddRectFilled(ImVec2(r.x - 1, r.y - 1), ImVec2(r.right() + 1, r.bottom() + 1),
-                    IM_COL32(0, 0, 0, 200));
-  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), IM_COL32(60, 60, 60, 230));
-  const float fill = std::round(r.w * static_cast<float>(left) / max);
-  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.x + fill, r.bottom()),
-                    IM_COL32(150, 190, 235, 255));
-  const std::string text = std::to_string(left) + " AP";
-  const float size = std::round(r.h * 1.9f);
-  shadowText(dl, size, ImVec2(r.right() + r.h, r.y + (r.h - size) * 0.5f),
-             rgba(255, 255, 255, 1.0f), 1.0f, text.c_str());
+  drawBar(ImGui::GetBackgroundDrawList(), layout.armorStrip(), "AP", left, max,
+          IM_COL32(70, 130, 200, 255));
 }
 
 void Hud::drawSleep(float fade, int sleepers, int living) {

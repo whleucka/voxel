@@ -173,9 +173,9 @@ Pick a difficulty in Settings (the host's applies to everyone):
 
 Food heals you right away and also makes you **well fed**: 45 seconds per
 point of food, up to 10 minutes (a loaf of Bread is 6 minutes). A loaf
-next to your hearts shows you're well fed, and blinks in the last 30
+next to your HP bar shows you're well fed, and blinks in the last 30
 seconds. On **Normal and Hard** your health only comes back by itself
-while you're well fed; when it can't, your hearts look darker. On
+while you're well fed; when it can't, your HP bar looks darker. On
 Peaceful and Easy it always comes back.
 
 ### Building blocks
@@ -296,7 +296,7 @@ Creative breaks everything in one hit, as before.
 
 Craft armor at a Crafting Table from ingots (copper, gold, iron) or gems (emerald, ruby, diamond): a helmet takes 5, a chestplate 8, leggings 7, gloves 4 and boots 4. Open your inventory and shift-click a piece to put it on (or move it into its slot above the inventory). Other players see what you're wearing.
 
-Armor points take damage before your health does, from everything but drowning. The bar under your hearts shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
+Armor points take damage before your health does, from everything but drowning. The AP bar under your HP bar shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
 
 ## Chests and treasure
 
@@ -439,7 +439,7 @@ you the ore even without the right pickaxe (in creative nothing drops).
 Bedrock, water and treasure chests hold. TNT that goes off underwater breaks
 no blocks.
 
-It hurts anyone close by, up to 6 hearts right beside it and nothing past 7
+It hurts anyone close by, up to 12 HP right beside it and nothing past 7
 blocks, and throws everyone and everything back. From full health you'll
 survive one, but not two. Pets and animals are only thrown, never
 hurt. Other TNT caught in a blast lights and goes off a moment later, so a
