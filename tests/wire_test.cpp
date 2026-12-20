@@ -102,6 +102,7 @@ TEST_CASE("events round-trip with real values") {
 
   roundTrip(VitalsChanged{0, 20, 7, false, true});
   roundTrip(VitalsChanged{12, 20, 20, true, false, 361, true});
+  roundTrip(VitalsChanged{101, 160, 20, true, false, 0, false, 155, 160});
   roundTrip(Respawned{{8, 70, 8}, 3});
   roundTrip(KnockedBack{{-7, 5, 0.5f}});
   roundTrip(TimeSync{43200.0f, 35.0f});
@@ -222,7 +223,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 41);
+  CHECK(wire::kProtocolVersion == 42);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);

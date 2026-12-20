@@ -384,7 +384,8 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   inventory_view = {};
   inventory_screen.setArmor({});
   xp_view.reset();
-  vitals_view = {Vitals::kMax, Vitals::kMax, Vitals::kMax, true, false};
+  vitals_view = fullVitals();
+  vitals_seen = false;
   sleep_view.reset();
   riding_view.reset();
   camera_view = CameraView::First;
@@ -679,7 +680,9 @@ void Engine::handleEvents() {
       known_baseline = false;
     }
     else if (const auto *vitals = std::get_if<VitalsChanged>(&ev)) {
-      if (vitals->health < vitals_view.health) hud.flashDamage(glfwGetTime());
+      // Not for the first word: joining hurt isn't being hit.
+      if (vitals_seen && vitals->health < vitals_view.health) hud.flashDamage(glfwGetTime());
+      vitals_seen = true;
       vitals_view = *vitals;
       if (player) player->setSprintAllowed(vitals->can_sprint);
     }

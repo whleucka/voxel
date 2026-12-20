@@ -93,3 +93,7 @@ inline uint32_t maxXp() {
   for (int level = 0; level < kMaxLevel; ++level) total += xpCost(level);
   return total;
 }
+
+// The damage one armor point soaks, in twentieths of an HP: 4 HP at level 0,
+// up to 7 at the top.
+constexpr int armorCover(int level) { return 80 + 3 * level; }

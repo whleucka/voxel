@@ -12,6 +12,8 @@
 
 namespace {
 
+constexpr int kFull = Vitals::maxFor(0); // a new player's HP and SP
+
 constexpr int kBase = 200; // the range's ground: clear sky above
 
 std::vector<Event> pollAll(LocalConnection &conn) {
@@ -282,7 +284,7 @@ TEST_CASE("TNT that goes off in water breaks no blocks, but still hurts") {
   CHECK(find<Exploded>(evs));
   CHECK(r.at(floor_tnt - glm::ivec3(0, 1, 0)) == BlockType::STONE);
   CHECK(r.at({5, kBase - 2, 8}) == BlockType::STONE);
-  CHECK(r.ps().vitals.health() < Vitals::kMax);
+  CHECK(r.ps().vitals.health() < kFull);
 }
 
 TEST_CASE("survival: every broken block drops, ore without a pickaxe too") {
@@ -378,7 +380,7 @@ TEST_CASE("at most four go off a tick; the rest wait their turn") {
 
 // ─── Hurting and shoving ───────────────────────────────────────────────
 
-TEST_CASE("close by, it hurts 12 and throws you; from full health you live") {
+TEST_CASE("close by, it hurts 59 and throws you; from full health you live") {
   Range r;
   const glm::ivec3 tnt{8, kBase + 1, 8};
   r.set(tnt, BlockType::TNT);
@@ -388,7 +390,8 @@ TEST_CASE("close by, it hurts 12 and throws you; from full health you live") {
   r.ps().position = glm::vec3(8.5f, kBase + 1.0f - kPlayerHeight / 2 + 0.49f, 8.5f);
   r.ps().vitals.reset();
   auto evs = r.ticks(1);
-  CHECK(r.ps().vitals.health() == Vitals::kMax - Game::kBlastDamage);
+  // Just off the centre: a point short of kBlastDamage * kHpScale.
+  CHECK(r.ps().vitals.health() == kFull - (Game::kBlastDamage * Vitals::kHpScale - 1));
   CHECK_FALSE(r.ps().vitals.dead());
   auto knocked = find<KnockedBack>(evs);
   REQUIRE(knocked);
@@ -409,7 +412,7 @@ TEST_CASE("past seven blocks it does nothing; nearer, less the further") {
     r.ps().position = centre + glm::vec3(dist, -kPlayerHeight / 2, 0.0f);
     r.ps().vitals.reset();
     auto evs = r.ticks(1);
-    return std::pair{Vitals::kMax - r.ps().vitals.health(), find<KnockedBack>(evs).has_value()};
+    return std::pair{kFull - r.ps().vitals.health(), find<KnockedBack>(evs).has_value()};
   };
   auto far = hurtAt(Game::kBlastReach + 0.5f);
   CHECK(far.first == 0);
@@ -446,7 +449,7 @@ TEST_CASE("creative players are thrown but not hurt") {
   r.ticks(kFuseTicks - 1);
   r.ps().position = glm::vec3(9.5f, kBase + 1.0f, 8.5f);
   auto evs = r.ticks(1);
-  CHECK(r.ps().vitals.health() == Vitals::kMax);
+  CHECK(r.ps().vitals.health() == kFull);
   CHECK(find<KnockedBack>(evs));
 }
 

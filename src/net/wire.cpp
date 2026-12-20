@@ -235,8 +235,9 @@ template <class IO> void fields(IO &io, ContainerView &m) {
 }
 template <class IO> void fields(IO &io, VitalsChanged &m) {
   int32_t h = m.health, s = m.stamina, b = m.breath, f = m.fed_s;
-  io(h, s, b, m.can_sprint, m.dead, f, m.regen_blocked);
-  m.health = h, m.stamina = s, m.breath = b, m.fed_s = f;
+  int32_t mh = m.max_health, ms = m.max_stamina;
+  io(h, s, b, m.can_sprint, m.dead, f, m.regen_blocked, mh, ms);
+  m.health = h, m.stamina = s, m.breath = b, m.fed_s = f, m.max_health = mh, m.max_stamina = ms;
 }
 template <class IO> void fields(IO &io, ProgressState &m) {
   uint8_t source = static_cast<uint8_t>(m.source);

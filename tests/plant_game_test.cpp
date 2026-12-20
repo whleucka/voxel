@@ -12,6 +12,8 @@
 
 namespace {
 
+constexpr int kFull = Vitals::maxFor(0); // a new player's HP and SP
+
 constexpr int kBase = 200; // the garden's grass: clear sky above
 
 std::vector<Event> pollAll(LocalConnection &conn) {
@@ -333,11 +335,11 @@ TEST_CASE_FIXTURE(Garden, "a cake is shared a slice at a time, by whoever is hun
   CHECK(reason(run(UseItemOn{cake})) == "eat: not hungry");
   CHECK(at(cake) == BlockType::CAKE_4);
 
-  ps(ida).vitals.damage(10);
-  ps(idb).vitals.damage(10);
+  ps(ida).vitals.damage(10 * Vitals::kHpScale);
+  ps(idb).vitals.damage(10 * Vitals::kHpScale);
   const int a_before = ps(ida).vitals.health();
   CHECK(reason(run(UseItemOn{cake})).empty());
-  CHECK(ps(ida).vitals.health() == a_before + Game::kCakeSliceHeal);
+  CHECK(ps(ida).vitals.health() == a_before + Game::kCakeSliceHeal * Vitals::kHpScale);
   CHECK(at(cake) == BlockType::CAKE_3);
 
   // The other player has some too, then it's finished between them.
@@ -405,12 +407,12 @@ TEST_CASE_FIXTURE(Garden, "compost on stone does nothing and isn't used") {
 
 // ─── Cactus ────────────────────────────────────────────────────────────
 
-TEST_CASE_FIXTURE(Garden, "touching a cactus pricks for one point, at most once a second") {
+TEST_CASE_FIXTURE(Garden, "touching a cactus pricks for 5 HP, at most once a second") {
   game.setMode(GameMode::Survival);
   const glm::ivec3 feet(glm::floor(kStand));
   put(feet + glm::ivec3(1, 0, 0), BlockType::CACTUS);
   game.tick();
-  CHECK(ps(ida).vitals.health() == Vitals::kMax); // a step away: fine
+  CHECK(ps(ida).vitals.health() == kFull); // a step away: fine
 
   stand(a, ida, kStand + glm::vec3(0.5f - kPlayerHalfWidth, 0, 0)); // leaning on it
   const int full = ps(ida).vitals.health();
@@ -429,7 +431,7 @@ TEST_CASE_FIXTURE(Garden, "a cactus doesn't prick in creative") {
   put(feet + glm::ivec3(1, 0, 0), BlockType::CACTUS);
   stand(a, ida, kStand + glm::vec3(0.5f - kPlayerHalfWidth, 0, 0));
   for (int t = 0; t < 40; ++t) game.tick();
-  CHECK(ps(ida).vitals.health() == Vitals::kMax);
+  CHECK(ps(ida).vitals.health() == kFull);
 }
 
 TEST_CASE_FIXTURE(Garden, "a block put on tall grass takes its place, but not a flower's") {

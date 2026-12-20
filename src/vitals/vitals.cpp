@@ -25,14 +25,14 @@ void Vitals::tick(int dt_ms, const Activity &a, bool needs_food) {
       stamina_acc = 0;
     } else {
       stamina_acc += dt_ms;
-      while (stamina_acc >= kStaminaRegenMs && stamina_ < kMax) {
+      while (stamina_acc >= kStaminaRegenMs && stamina_ < max_) {
         stamina_acc -= kStaminaRegenMs;
         ++stamina_;
       }
-      if (stamina_ == kMax) stamina_acc = 0;
+      if (stamina_ == max_) stamina_acc = 0;
     }
   }
-  if (exhausted && stamina_ >= kSprintResume) exhausted = false;
+  if (exhausted && stamina_ >= max_ * kSprintResumePercent / 100) exhausted = false;
 
   // Breath: drains with eyes underwater, then drowning hurts every second.
   if (a.eyes_underwater) {
@@ -53,11 +53,11 @@ void Vitals::tick(int dt_ms, const Activity &a, bool needs_food) {
   } else {
     drown_acc = 0;
     breath_acc += dt_ms;
-    while (breath_acc >= kBreathRefillMs && breath_ < kMax) {
+    while (breath_acc >= kBreathRefillMs && breath_ < kBreathMax) {
       breath_acc -= kBreathRefillMs;
       ++breath_;
     }
-    if (breath_ == kMax) breath_acc = 0;
+    if (breath_ == kBreathMax) breath_acc = 0;
   }
   if (dead()) return;
 
@@ -69,9 +69,9 @@ void Vitals::tick(int dt_ms, const Activity &a, bool needs_food) {
     since_damage += dt_ms;
   } else if (!can_regen) {
     regen_acc = 0;
-  } else if (health_ < kMax) {
+  } else if (health_ < max_) {
     regen_acc += dt_ms;
-    while (regen_acc >= kRegenMs && health_ < kMax) {
+    while (regen_acc >= kRegenMs && health_ < max_) {
       regen_acc -= kRegenMs;
       ++health_;
     }
@@ -87,7 +87,7 @@ void Vitals::damage(int amount) {
 
 void Vitals::heal(int amount) {
   if (dead() || amount <= 0) return;
-  health_ = std::min(kMax, health_ + amount);
+  health_ = std::min(max_, health_ + amount);
 }
 
 void Vitals::feed(int food_points) {
@@ -95,7 +95,26 @@ void Vitals::feed(int food_points) {
   fed_ms = std::min(kMaxFedMs, fed_ms + food_points * kFedPerPointMs);
 }
 
-void Vitals::reset() { *this = Vitals{}; }
+void Vitals::setLevel(int level) {
+  max_ = maxFor(level);
+  health_ = std::min(health_, max_);
+  stamina_ = std::min(stamina_, max_);
+}
+
+void Vitals::levelUp(int level) {
+  setLevel(level);
+  if (dead()) return;
+  health_ = stamina_ = max_;
+  exhausted = false;
+}
+
+void Vitals::setHealth(int hp) { health_ = std::clamp(hp, 0, max_); }
+
+void Vitals::reset() {
+  const int max = max_;
+  *this = Vitals{};
+  max_ = health_ = stamina_ = max;
+}
 
 // ─── FallTracker ───────────────────────────────────────────────────────
 

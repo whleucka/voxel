@@ -73,14 +73,14 @@ public:
   static constexpr int kCakeSliceHeal = 4;
   static constexpr int kCompostSprouts = 4;        // plants it tries to sprout
   static constexpr int kCompostReach = 2;          // round the block it's used on
-  static constexpr int kPrickDamage = 1;
+  static constexpr int kPrickDamage = 5;
   static constexpr int kPrickCooldownMs = 1000;
   static constexpr float kPrickRange = 0.05f;      // gap between player and cactus
   // Lava: it hurts hard while you're in it, and you keep burning a while after.
-  static constexpr int kLavaDamage = 2;            // every kLavaIntervalMs in it
-  static constexpr int kLavaIntervalMs = 500;      // so a full 20 lasts 5 s
+  static constexpr int kLavaDamage = 10;           // every kLavaIntervalMs in it
+  static constexpr int kLavaIntervalMs = 500;      // so a new player's full 60 lasts 3 s
   static constexpr int kLavaBurnMs = 3000;         // alight after getting out
-  static constexpr int kLavaBurnDamage = 1;        // a point a second
+  static constexpr int kLavaBurnDamage = 5;        // a second
   // TNT
   static constexpr int kTntFuseMs = 4000;          // lit with a torch
   static constexpr int kChainFuseMinMs = 500;      // lit by another blast
@@ -92,6 +92,7 @@ public:
   static constexpr float kBlastEdge = 4.0f;        // and fewer and fewer out to here
   static constexpr float kBlastReach = 7.0f;       // hurt and shoved within this
   static constexpr int kBlastDamage = 12;          // at the centre, down to 0 at the reach
+                                                   // (players: times Vitals::kHpScale)
   static constexpr float kBlastShove = 14.0f;      // blocks/s away, at the centre
   static constexpr float kBlastLift = 6.0f;        // and up
   static constexpr int kShovedMs = 600;            // creatures don't steer while thrown

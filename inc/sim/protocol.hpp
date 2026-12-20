@@ -256,6 +256,8 @@ struct VitalsChanged {
   bool dead = false;
   int fed_s = 0;              // well-fed time left, whole seconds rounded up
   bool regen_blocked = false; // hurt, unfed, and food is needed to heal
+  int max_health = 0;         // by level
+  int max_stamina = 0;
   bool operator==(const VitalsChanged &) const = default;
 };
 

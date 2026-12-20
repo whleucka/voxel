@@ -67,8 +67,15 @@ int Inventory::armorMax() const {
   return n;
 }
 
-int Inventory::absorb(int damage) {
-  for (; damage > 0; --damage) {
+int Inventory::absorb(int damage, int cover) {
+  if (damage <= 0) return 0;
+  if (armorMax() == 0) cover_left = 0; // taken off: nothing carries over
+  int harm = damage * 20;
+  while (harm > 0) {
+    const int used = std::min(harm, cover_left);
+    harm -= used;
+    cover_left -= used;
+    if (harm == 0) break;
     ItemStack *best = nullptr;
     int best_left = 0, best_max = 1;
     for (ItemStack &s : armor_) {
@@ -84,6 +91,7 @@ int Inventory::absorb(int damage) {
     }
     if (!best) break;
     ++best->wear;
+    cover_left = cover;
   }
-  return damage;
+  return (harm + 19) / 20;
 }

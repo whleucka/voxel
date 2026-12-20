@@ -590,9 +590,9 @@ void Hud::drawVitals(const HudLayout &layout, const VitalsChanged &v, double now
   ImDrawList *dl = ImGui::GetBackgroundDrawList();
   Rect strip = layout.barStrip();
   // HP goes darker while hunger is stopping it from coming back.
-  drawBar(dl, layout.healthBar(), "HP", v.health, Vitals::kMax,
+  drawBar(dl, layout.healthBar(), "HP", v.health, std::max(1, v.max_health),
           v.regen_blocked ? IM_COL32(140, 45, 55, 255) : IM_COL32(205, 35, 45, 255));
-  drawBar(dl, layout.staminaBar(), "SP", v.stamina, Vitals::kMax, IM_COL32(215, 160, 20, 255));
+  drawBar(dl, layout.staminaBar(), "SP", v.stamina, std::max(1, v.max_stamina), IM_COL32(215, 160, 20, 255));
 
   // Well fed: a loaf left of the HP bar, blinking in its last 30 seconds.
   constexpr int kBlinkSeconds = 30;
@@ -602,7 +602,7 @@ void Hud::drawVitals(const HudLayout &layout, const VitalsChanged &v, double now
     Rect loaf{strip.x - s - strip.h * 0.4f, strip.y + (strip.h - s) * 0.5f, s, s};
     drawIcon(dl, loaf, ItemId::BREAD, 1.0f);
   }
-  if (v.breath < Vitals::kMax)
+  if (v.breath < Vitals::kBreathMax)
     drawBubbles(dl, layout.breathStrip(), v.breath);
 
   // Red edges fading out after damage.

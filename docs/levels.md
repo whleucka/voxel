@@ -1,6 +1,7 @@
 # Player levels (proposal)
 
-Stage 1 (XP, levels, the XP bar) is built; the rest is not yet. All numbers
+Stages 1 (XP, levels, the XP bar) and 2 (HP, SP and armor by level) are
+built; the rest is not yet. All numbers
 are starting points to playtest.
 
 ## Shape

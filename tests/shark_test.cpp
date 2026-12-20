@@ -232,7 +232,7 @@ struct Swim {
 TEST_CASE_FIXTURE(Swim, "a shark beside a swimmer bites") {
   const int before = health();
   for (int i = 0; i < 5 && health() == before; ++i) tick();
-  CHECK(health() == before - entityType(EntityKind::Shark).aggressive->damage);
+  CHECK(health() == before - Vitals::kHpScale * entityType(EntityKind::Shark).aggressive->damage);
   CHECK(me().hurt_by == "was bitten by a Shark");
 }
 

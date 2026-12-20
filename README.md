@@ -297,13 +297,13 @@ Creative breaks everything in one hit, as before.
 
 Craft armor at a Crafting Table from ingots (copper, gold, iron) or gems (emerald, ruby, diamond): a helmet takes 5, a chestplate 8, leggings 7, gloves 4 and boots 4. Open your inventory and shift-click a piece to put it on (or move it into its slot above the inventory). Other players see what you're wearing.
 
-Armor points take damage before your health does, from everything but drowning. The AP bar under your HP bar shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
+Armor points take damage before your health does, from everything but drowning; each one soaks 4 HP at level 0, up to 7 at level 20. The AP bar under your HP bar shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
 
 ## Levels
 
 In survival, almost everything you do earns XP: digging the world's own blocks (ore is worth the most, and blocks someone placed are worth nothing), fighting, harvesting, feeding animals, fishing, making something for the first time and filling in your journal. The bar above the hotbar shows your level and how far the next one is.
 
-Everyone starts at level 0, and 20 is the top: a long haul. Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. For now a level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove); what else it brings is planned in [docs/levels.md](docs/levels.md).
+Everyone starts at level 0, and 20 is the top: a long haul. Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. A level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove) and makes you tougher: HP and SP start at 60 and grow by 5 a level, to 160, armor soaks more, and levelling up fills both bars. What's still to come is planned in [docs/levels.md](docs/levels.md).
 
 ## Chests and treasure
 
@@ -446,9 +446,9 @@ you the ore even without the right pickaxe (in creative nothing drops).
 Bedrock, water and treasure chests hold. TNT that goes off underwater breaks
 no blocks.
 
-It hurts anyone close by, up to 12 HP right beside it and nothing past 7
-blocks, and throws everyone and everything back. From full health you'll
-survive one, but not two. Pets and animals are only thrown, never
+It hurts anyone close by, up to 60 HP right beside it and nothing past 7
+blocks, and throws everyone and everything back. A new player only
+just survives one; higher levels shrug it off better. Pets and animals are only thrown, never
 hurt. Other TNT caught in a blast lights and goes off a moment later, so a
 row goes off one after another. Save and quit with TNT lit and it'll be
 back as a TNT block, unlit.

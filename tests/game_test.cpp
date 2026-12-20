@@ -16,6 +16,8 @@
 
 namespace {
 
+constexpr int kFull = Vitals::maxFor(0); // a new player's HP and SP
+
 // Joining makes the Game stream chunks around the player. Radius 0 streams
 // only the chunk each player stands in, so tests don't generate a full render
 // distance of terrain and know exactly which chunks can appear.
@@ -1267,7 +1269,7 @@ TEST_CASE_FIXTURE(VitalsGame, "joining sends full vitals") {
   game.pump();
   auto v = lastVitals(pollAll(c));
   REQUIRE(v);
-  CHECK(*v == VitalsChanged{20, 20, 20, true, false});
+  CHECK(*v == VitalsChanged{kFull, kFull, Vitals::kBreathMax, true, false, 0, false, kFull, kFull});
 }
 
 namespace {
@@ -1305,9 +1307,9 @@ struct ArmoredGame : SmallGame {
 
 TEST_CASE_FIXTURE(ArmoredGame, "armor takes a fall's damage and its owner is told") {
   CHECK(me().inventory.armorLeft() == 22);
-  fall(10.0f); // 7 damage
-  CHECK(me().vitals.health() == 20);
-  CHECK(me().inventory.armorLeft() == 15);
+  fall(10.0f); // 7 blocks of damage, 35 HP: 9 points at 4 HP each
+  CHECK(me().vitals.health() == kFull);
+  CHECK(me().inventory.armorLeft() == 13);
   auto evs = pollAll(conn);
   int told = 0;
   for (const Event &e : evs)
@@ -1315,7 +1317,7 @@ TEST_CASE_FIXTURE(ArmoredGame, "armor takes a fall's damage and its owner is tol
       ++told;
       int worn = 0;
       for (const ItemStack &s : c->armor) worn += s.wear;
-      CHECK(worn == 7);
+      CHECK(worn == 9);
     }
   CHECK(told == 1);
 }
@@ -1325,7 +1327,7 @@ TEST_CASE_FIXTURE(ArmoredGame, "armor is no help against drowning") {
   under.in_water = under.eyes_underwater = true;
   send(under);
   game.advance(12.0f);
-  CHECK(me().vitals.health() < 20);
+  CHECK(me().vitals.health() < kFull);
   CHECK(me().inventory.armorLeft() == 22);
 }
 
@@ -1338,16 +1340,16 @@ TEST_CASE_FIXTURE(ArmoredGame, "a worn piece can be taken off into a chestless i
 TEST_CASE_FIXTURE(VitalsGame, "a long fall hurts its owner, who alone is told") {
   pollAll(other);
   auto evs = fall(10.0f);
-  CHECK(me().vitals.health() == 13);
+  CHECK(me().vitals.health() == kFull - 7 * Vitals::kHpScale);
   auto v = lastVitals(evs);
   REQUIRE(v);
-  CHECK(v->health == 13);
+  CHECK(v->health == kFull - 7 * Vitals::kHpScale);
   CHECK_FALSE(lastVitals(pollAll(other)));
 }
 
 TEST_CASE_FIXTURE(VitalsGame, "a short fall doesn't hurt and sends nothing") {
   auto evs = fall(3.0f);
-  CHECK(me().vitals.health() == 20);
+  CHECK(me().vitals.health() == kFull);
   CHECK_FALSE(lastVitals(evs));
 }
 
@@ -1360,7 +1362,7 @@ TEST_CASE_FIXTURE(VitalsGame, "fly mode and water make falls safe") {
   splash.in_water = true;
   send(splash);
   send(at({0.5f, 100.0f, 0.5f}, true));
-  CHECK(me().vitals.health() == 20);
+  CHECK(me().vitals.health() == kFull);
 }
 
 TEST_CASE_FIXTURE(VitalsGame, "staying underwater drowns over ticks") {
@@ -1375,14 +1377,14 @@ TEST_CASE_FIXTURE(VitalsGame, "staying underwater drowns over ticks") {
 
   advance(6.0f);
   CHECK(me().vitals.breath() == 0);
-  CHECK(me().vitals.health() == 18);
+  CHECK(me().vitals.health() == kFull - Vitals::kDrownDamage);
 }
 
 TEST_CASE_FIXTURE(VitalsGame, "health regenerates over ticks") {
-  fall(8.0f); // 5 damage
-  CHECK(me().vitals.health() == 15);
+  fall(8.0f); // 5 blocks of damage: 25 HP
+  CHECK(me().vitals.health() == kFull - 25);
   advance(6.0f);
-  CHECK(me().vitals.health() == 16);
+  CHECK(me().vitals.health() == kFull - 25 + 2000 / Vitals::kRegenMs);
 }
 
 TEST_CASE_FIXTURE(VitalsGame, "sprinting until exhausted tells the client to stop") {
@@ -1427,7 +1429,8 @@ TEST_CASE_FIXTURE(VitalsGame, "death freezes the player, then respawns them with
     }
   CHECK(respawned);
   REQUIRE(lastVitals(evs));
-  CHECK(*lastVitals(evs) == VitalsChanged{20, 20, 20, true, false});
+  CHECK(*lastVitals(evs) ==
+        VitalsChanged{kFull, kFull, Vitals::kBreathMax, true, false, 0, false, kFull, kFull});
   CHECK(me().position == game.world().findSpawn());
   CHECK(me().inventory.slots() == before.slots());
 }
@@ -1438,7 +1441,7 @@ TEST_CASE_FIXTURE(VitalsGame, "a fall in progress at respawn doesn't count") {
   // The client was mid-air when it died; its next report lands at spawn.
   glm::vec3 spawn = game.world().findSpawn();
   send(at(spawn, true));
-  CHECK(me().vitals.health() == 20);
+  CHECK(me().vitals.health() == kFull);
 }
 
 // ─── Entity snapshots ──────────────────────────────────────────────────
@@ -2041,18 +2044,18 @@ TEST_CASE_FIXTURE(EditGame, "eating food heals and uses one up") {
   conn.send(::at(p + glm::vec3(0, 11, 0), false));
   conn.send(::at(p, true));
   game.pump();
-  REQUIRE(game.findPlayer(id)->vitals.health() == 11);
+  REQUIRE(game.findPlayer(id)->vitals.health() == kFull - 9 * Vitals::kHpScale); // 15
 
   run(GiveItem{ItemId::BERRIES, 3});
   for (int i = 0; i < kHotbarSlots; ++i)
     if (inventory().slot(i).id == ItemId::BERRIES) run(SelectSlot{i});
   CHECK_FALSE(rejected(run(EatItem{})));
-  CHECK(game.findPlayer(id)->vitals.health() == 15);
+  CHECK(game.findPlayer(id)->vitals.health() == 35);
   CHECK(countOf(inventory(), ItemId::BERRIES) == 2);
 
   run(EatItem{});
-  run(EatItem{}); // 19 → 20: capped
-  CHECK(game.findPlayer(id)->vitals.health() == 20);
+  run(EatItem{}); // 55 → 60: capped
+  CHECK(game.findPlayer(id)->vitals.health() == kFull);
   CHECK(countOf(inventory(), ItemId::BERRIES) == 0);
 }
 
@@ -2075,7 +2078,7 @@ TEST_CASE_FIXTURE(EditGame, "you can't eat when full and well fed, or eat non-fo
 
 namespace {
 
-// EditGame on a chosen difficulty, with the player hurt by a fall (to 11).
+// EditGame on a chosen difficulty, with the player hurt by a fall (to 15).
 struct HungryGame : EditGame {
   ScopedDifficulty difficulty;
   explicit HungryGame(Difficulty d = Difficulty::Normal) : difficulty(d) {
@@ -2084,7 +2087,7 @@ struct HungryGame : EditGame {
     conn.send(::at(p + glm::vec3(0, 11, 0), false));
     conn.send(::at(p, true));
     game.pump();
-    REQUIRE(game.findPlayer(id)->vitals.health() == 11);
+    REQUIRE(game.findPlayer(id)->vitals.health() == 15);
   }
   int health() { return game.findPlayer(id)->vitals.health(); }
   void wait(float seconds) {
@@ -2096,7 +2099,7 @@ struct HungryGame : EditGame {
 
 TEST_CASE_FIXTURE(HungryGame, "on normal, health only comes back while well fed") {
   wait(20.0f);
-  CHECK(health() == 11);
+  CHECK(health() == 15);
   auto v = game.findPlayer(id)->vitals_sent;
   REQUIRE(v);
   CHECK(v->regen_blocked);
@@ -2106,7 +2109,7 @@ TEST_CASE_FIXTURE(HungryGame, "on normal, health only comes back while well fed"
   for (int i = 0; i < kHotbarSlots; ++i)
     if (inventory().slot(i).id == ItemId::RAW_PEBBLEFISH) run(SelectSlot{i});
   run(EatItem{});
-  CHECK(health() == 13);
+  CHECK(health() == 15 + 2 * Vitals::kHpScale);
   game.advance(0.05f);
   v = game.findPlayer(id)->vitals_sent;
   REQUIRE(v);
@@ -2114,13 +2117,13 @@ TEST_CASE_FIXTURE(HungryGame, "on normal, health only comes back while well fed"
   CHECK(v->fed_s == 90);
 
   wait(20.0f);
-  CHECK(health() == 20);
+  CHECK(health() == kFull);
 }
 
 TEST_CASE("on easy, health comes back without food") {
   HungryGame g{Difficulty::Easy};
   g.wait(30.0f);
-  CHECK(g.health() == 20);
+  CHECK(g.health() == kFull);
   auto v = g.game.findPlayer(g.id)->vitals_sent;
   REQUIRE(v);
   CHECK_FALSE(v->regen_blocked);
@@ -2129,7 +2132,7 @@ TEST_CASE("on easy, health comes back without food") {
 TEST_CASE("on hard, health needs food too") {
   HungryGame g{Difficulty::Hard};
   g.wait(20.0f);
-  CHECK(g.health() == 11);
+  CHECK(g.health() == 15);
 }
 
 // ─── Enemies ───────────────────────────────────────────────────────────
@@ -2186,7 +2189,7 @@ struct EnemyGame : FightGame {
 
 TEST_CASE_FIXTURE(EnemyGame, "an enemy touching you hurts and knocks you back") {
   auto evs = tick();
-  CHECK(health() == Vitals::kMax - 2);
+  CHECK(health() == kFull - 2 * Vitals::kHpScale);
   auto k = knocks(evs);
   REQUIRE(k.size() == 1);
   CHECK(k[0].velocity.z > 1.0f); // away from the enemy, which is at -Z
@@ -2199,17 +2202,17 @@ TEST_CASE_FIXTURE(EnemyGame, "each enemy hits at most once a second") {
   int hits = 1;
   for (int i = 0; i < 19; ++i) hits += static_cast<int>(knocks(tick()).size());
   CHECK(hits == 1);
-  CHECK(health() == Vitals::kMax - 2);
+  CHECK(health() == kFull - 2 * Vitals::kHpScale);
   hits += static_cast<int>(knocks(tick()).size()); // 1 s after the first
   CHECK(hits == 2);
-  CHECK(health() == Vitals::kMax - 4);
+  CHECK(health() == kFull - 4 * Vitals::kHpScale);
 }
 
 TEST_CASE_FIXTURE(EnemyGame, "two enemies each hit") {
   spawnEnemy(EntityKind::CaveGrumble, {0.8f, 0.0f, 0.0f});
   // The second one isn't held in place, so hit on the very first tick.
   tick();
-  CHECK(health() == Vitals::kMax - 4);
+  CHECK(health() == kFull - 4 * Vitals::kHpScale);
 }
 
 TEST_CASE_FIXTURE(EnemyGame, "enemies further than the contact range don't hit") {
@@ -2218,18 +2221,18 @@ TEST_CASE_FIXTURE(EnemyGame, "enemies further than the contact range don't hit")
   auto far = spawnEnemy(EntityKind::CaveGrumble, {0.0f, 0.0f, -3.0f});
   game.entities().find(far)->brain.reset(); // stays put
   for (int i = 0; i < 10; ++i) tick();
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
 }
 
 TEST_CASE_FIXTURE(EnemyGame, "easy halves the damage, but never below 1") {
   g_settings.difficulty = Difficulty::Easy;
   tick();
-  CHECK(health() == Vitals::kMax - 1); // a Grumble's 2 halved
+  CHECK(health() == kFull - 5); // a Grumble's 2 halved, times kHpScale
 
   game.entities().remove(enemy);
   enemy = spawnEnemy(EntityKind::Gloomling);
   for (int i = 0; i < 20; ++i) tick();
-  CHECK(health() == Vitals::kMax - 2); // a Gloomling's 1 stays 1
+  CHECK(health() == kFull - 5 - 5); // a Gloomling's 1 stays 1
 }
 
 TEST_CASE_FIXTURE(EnemyGame, "peaceful removes enemies and spawns none") {
@@ -2237,7 +2240,7 @@ TEST_CASE_FIXTURE(EnemyGame, "peaceful removes enemies and spawns none") {
   g_settings.difficulty = Difficulty::Peaceful;
   tick();
   for (const auto &[eid, e] : game.entities().all()) CHECK_FALSE(isEnemy(e.kind));
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
 
   registerEnemySpawns(game.spawner());
   game.advance(30.0f);
@@ -2298,7 +2301,7 @@ TEST_CASE_FIXTURE(EnemyGame, "dying to an enemy respawns you with your items") {
     for (const Event &e : pollAll(conn)) respawned |= std::holds_alternative<Respawned>(e);
   }
   CHECK(respawned);
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
   CHECK(inventory().slots() == before);
 }
 
@@ -2685,32 +2688,32 @@ TEST_CASE_FIXTURE(EditGame, "a player below the world is put back on top of the 
   // Moves still in flight from down there are stale; nobody got hurt.
   run(fell);
   CHECK(game.findPlayer(id)->position == back->position);
-  CHECK(game.findPlayer(id)->vitals.health() == Vitals::kMax);
+  CHECK(game.findPlayer(id)->vitals.health() == kFull);
 }
 
 TEST_CASE_FIXTURE(VitalsGame, "creative: no fall damage, drowning or stamina drain") {
   game.setMode(GameMode::Creative);
   fall(10.0f);
-  CHECK(me().vitals.health() == Vitals::kMax);
+  CHECK(me().vitals.health() == kFull);
 
   MovePlayer under = at({0.5f, 60.0f, 0.5f}, false);
   under.in_water = under.eyes_underwater = true;
   under.sprinting = true;
   send(under);
   advance(15.0f);
-  CHECK(me().vitals.breath() == Vitals::kMax);
-  CHECK(me().vitals.stamina() == Vitals::kMax);
-  CHECK(me().vitals.health() == Vitals::kMax);
+  CHECK(me().vitals.breath() == Vitals::kBreathMax);
+  CHECK(me().vitals.stamina() == kFull);
+  CHECK(me().vitals.health() == kFull);
 }
 
 TEST_CASE_FIXTURE(EnemyGame, "creative: enemies don't hit or chase you") {
   game.setMode(GameMode::Creative);
   for (int i = 0; i < 40; ++i) CHECK(knocks(tick()).empty());
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
 
   // Let it roam: with no targets it never closes in to touch the player.
   game.advance(5.0f);
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
 }
 
 TEST_CASE_FIXTURE(PartyGame, "creative: guests may use the palette, other cheats stay the host's") {
@@ -2933,7 +2936,7 @@ TEST_CASE_FIXTURE(FishingGame, "the line breaks on switching item, walking away 
 
   moveTo({5.5f, ground + 1.0f, 8.5f});
   cast();
-  game.findPlayer(id)->vitals.damage(Vitals::kMax);
+  game.findPlayer(id)->vitals.damage(kFull);
   game.tick();
   CHECK_FALSE(me().fishing);
   for (const auto &[eid, e] : game.entities().all()) CHECK(e.kind != EntityKind::Bobber);
@@ -4328,7 +4331,7 @@ struct BearGame : EnemyGame {
 
 TEST_CASE_FIXTURE(BearGame, "a bear beside you mauls you, harder than a Grumble") {
   tick();
-  CHECK(health() == Vitals::kMax - entityType(EntityKind::GrizzlyBear).aggressive->damage);
+  CHECK(health() == kFull - Vitals::kHpScale * entityType(EntityKind::GrizzlyBear).aggressive->damage);
   CHECK(game.findPlayer(id)->hurt_by == "was mauled by a Grizzly Bear");
   CHECK(foe()); // not an enemy: daylight and Peaceful leave it be
 }
@@ -4338,7 +4341,7 @@ TEST_CASE_FIXTURE(BearGame, "berries calm a bear: no mauling, and no gift") {
   CHECK(reason(run(InteractEntity{enemy})) == "");
   CHECK(foe()->calm_ms == Game::kCalmMs);
   for (int i = 0; i < 40; ++i) tick();
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
   int dropped = 0;
   for (const auto &[eid, e] : game.entities().all()) dropped += e.kind == EntityKind::DroppedItem;
   CHECK(dropped == 0);
@@ -4355,7 +4358,7 @@ TEST_CASE_FIXTURE(BearGame, "a hit bear gets angry, not scared, and a calm one i
 TEST_CASE_FIXTURE(BearGame, "on Peaceful a bear stays, but never hurts") {
   g_settings.difficulty = Difficulty::Peaceful;
   for (int i = 0; i < 40; ++i) tick();
-  CHECK(health() == Vitals::kMax);
+  CHECK(health() == kFull);
   REQUIRE(foe());
   CHECK_FALSE(foe()->attacking);
 }
@@ -4776,4 +4779,77 @@ TEST_CASE_FIXTURE(EditGame, "a tool breaking snaps, for everyone near") {
   CHECK(std::count(kinds.begin(), kinds.end(), Cue::ToolSnap) == 1);
   auto theirs = cueKinds(pollAll(other));
   CHECK(std::count(theirs.begin(), theirs.end(), Cue::ToolSnap) == 1);
+}
+
+// ─── Levels: HP and SP ─────────────────────────────────────────────────
+
+TEST_CASE_FIXTURE(EditGame, "levelling up restores full HP and SP, and tells the client") {
+  PlayerState &me = *game.findPlayer(id);
+  me.vitals.damage(30);
+  me.xp = xpCost(0) - kXpNewCraft;
+  me.inventory.set(0, {itemForBlock(BlockType::OAK_LOG), 1});
+  me.seen.set(static_cast<size_t>(itemForBlock(BlockType::OAK_LOG)));
+  run(Craft{0, false});
+  REQUIRE(levelFor(me.xp) == 1);
+  CHECK(me.vitals.health() == Vitals::maxFor(1));
+  CHECK(me.vitals.stamina() == Vitals::maxFor(1));
+  game.advance(Game::kTickSeconds);
+  REQUIRE(me.vitals_sent);
+  CHECK(me.vitals_sent->max_health == Vitals::maxFor(1));
+  CHECK(me.vitals_sent->max_stamina == Vitals::maxFor(1));
+}
+
+TEST_CASE_FIXTURE(SavedParty, "a guest comes back with the HP they left with, at their level") {
+  PlayerId id = joinedId(joinGuest("Bea"));
+  PlayerState &bea = *game.findPlayer(id);
+  bea.xp = xpCost(0);
+  bea.vitals.levelUp(1);
+  bea.vitals.damage(23);
+  game.removeClient(guest());
+  id = joinedId(joinGuest("Bea"));
+  CHECK(game.findPlayer(id)->vitals.maxHealth() == Vitals::maxFor(1));
+  CHECK(game.findPlayer(id)->vitals.health() == Vitals::maxFor(1) - 23);
+  CHECK(game.findPlayer(id)->vitals.stamina() == Vitals::maxFor(1));
+}
+
+TEST_CASE_FIXTURE(SavedParty, "a guest who left dead respawns after rejoining") {
+  PlayerId id = joinedId(joinGuest("Bea"));
+  game.findPlayer(id)->vitals.damage(1000);
+  game.removeClient(guest());
+  id = joinedId(joinGuest("Bea"));
+  CHECK(game.findPlayer(id)->vitals.dead());
+  game.advance(Game::kRespawnDelayMs / 1000.0f - Game::kTickSeconds);
+  CHECK(game.findPlayer(id)->vitals.dead());
+  game.advance(2 * Game::kTickSeconds);
+  CHECK(game.findPlayer(id)->vitals.health() == Vitals::maxFor(0));
+}
+
+TEST_CASE("the host's HP survives a reload; progress from before HP loads full") {
+  ScopedSeed seed;
+  ScopedRenderDistance rd{0};
+  TempDir dir;
+  const auto progress = dir.path / "progress.dat";
+  {
+    Game game;
+    game.load(dir.path.string());
+    LocalConnection conn;
+    PlayerState &me = *game.findPlayer(join(game, conn).id);
+    me.xp = xpCost(0);
+    me.vitals.levelUp(1);
+    me.vitals.damage(23);
+    REQUIRE(game.save());
+  }
+  const auto rejoin = [&](int health) {
+    Game game;
+    REQUIRE(game.load(dir.path.string()));
+    LocalConnection conn;
+    const PlayerState &me = *game.findPlayer(join(game, conn).id);
+    CHECK(me.xp == xpCost(0));
+    CHECK(me.vitals.maxHealth() == Vitals::maxFor(1));
+    CHECK(me.vitals.health() == health);
+  };
+  rejoin(Vitals::maxFor(1) - 23);
+  // Stage 1 wrote no HP: the last 4 bytes.
+  std::filesystem::resize_file(progress, std::filesystem::file_size(progress) - 4);
+  rejoin(Vitals::maxFor(1));
 }

@@ -207,7 +207,7 @@ TEST_CASE("guest discoveries round-trip; a record from before crafting has none"
 
   // Drop the trailing section, as an older build wrote it.
   auto file = dir.path / "players" / "Bea.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 16); // and the journal (2 + 4 + 2) and level (4 + 4)
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 20); // and the journal (2 + 4 + 2) and level (4 + 4 + 4)
   loaded.clear();
   REQUIRE(WorldSave::loadGuests(dir.path.string(), loaded));
   CHECK(loaded.at("Bea").inventory == bea.inventory);
@@ -441,4 +441,33 @@ TEST_CASE("pins with a colour out of range or already taken are dropped") {
   WorldSave::PlayerData back;
   REQUIRE(WorldSave::loadPlayer(dir.path.string(), back));
   CHECK(back.pins == std::vector<Pin>{{{1, 1, 1}, 2}, {{4, 4, 4}, 3}});
+}
+
+TEST_CASE("progress and guest records from before HP was saved keep their XP") {
+  TempDir dir;
+  WorldSave::Progress p{1234, {ItemId::BREAD}, 41};
+  REQUIRE(WorldSave::saveProgress(dir.path.string(), p));
+  WorldSave::Progress back;
+  REQUIRE(WorldSave::loadProgress(dir.path.string(), back));
+  CHECK(back.health == 41);
+  auto file = dir.path / "progress.dat";
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 4);
+  REQUIRE(WorldSave::loadProgress(dir.path.string(), back));
+  CHECK(back.xp == 1234);
+  CHECK(back.crafted == p.crafted);
+  CHECK(back.health == -1);
+
+  WorldSave::GuestRecord rec;
+  rec.progress = p;
+  REQUIRE(WorldSave::saveGuest(dir.path.string(), "Sam", rec));
+  std::map<std::string, WorldSave::GuestRecord> out;
+  REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
+  CHECK(out.at("Sam").progress.health == 41);
+  file = dir.path / "players" / "Sam.dat";
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 4);
+  out.clear();
+  REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
+  CHECK(out.at("Sam").progress.xp == 1234);
+  CHECK(out.at("Sam").progress.crafted == p.crafted);
+  CHECK(out.at("Sam").progress.health == -1);
 }

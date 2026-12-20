@@ -2,6 +2,7 @@
 #include "inventory/inventory.hpp"
 #include "item/recipes.hpp"
 #include "item/tools.hpp"
+#include "progress/progress.hpp"
 #include "ui/hud_layout.hpp"
 #include "ui/inventory_screen.hpp"
 #include <set>
@@ -66,6 +67,36 @@ TEST_CASE("armor: points soak damage, and what's left over gets through") {
   // Spent pieces stay on.
   for (const ItemStack &s : inv.armor()) CHECK_FALSE(s.empty());
   CHECK(Inventory{}.absorb(3) == 3);
+}
+
+TEST_CASE("armor: a point's cover grows with level, and what's left of it carries") {
+  CHECK(armorCover(0) == 80);   // 4 HP
+  CHECK(armorCover(20) == 140); // 7 HP
+
+  Inventory low = dressed(ArmorMaterial::Copper);
+  CHECK(low.absorb(5, armorCover(0)) == 0); // two points, 3 HP of the second left
+  CHECK(low.armorLeft() == 20);
+  CHECK(low.absorb(3, armorCover(0)) == 0); // all from what was left
+  CHECK(low.armorLeft() == 20);
+  CHECK(low.absorb(1, armorCover(0)) == 0);
+  CHECK(low.armorLeft() == 19);
+  CHECK(low.absorb(100, armorCover(0)) == 100 - 3 - 19 * 4);
+  CHECK(low.armorLeft() == 0);
+
+  Inventory top = dressed(ArmorMaterial::Copper);
+  CHECK(top.absorb(5, armorCover(20)) == 0); // one point, 2 HP left
+  CHECK(top.armorLeft() == 21);
+  CHECK(top.absorb(2, armorCover(20)) == 0);
+  CHECK(top.armorLeft() == 21);
+  CHECK(top.absorb(1, armorCover(20)) == 0);
+  CHECK(top.armorLeft() == 20);
+  CHECK(top.absorb(200, armorCover(20)) == 200 - 6 - 20 * 7);
+
+  // Taken off, nothing carries over to the next set.
+  Inventory off = dressed(ArmorMaterial::Copper);
+  CHECK(off.absorb(1, armorCover(0)) == 0);
+  for (int p = 0; p < kArmorPieces; ++p) off.set(kArmorSlot0 + p, {});
+  CHECK(off.absorb(1, armorCover(0)) == 1);
 }
 
 TEST_CASE("armor: a slot takes only its own piece, and add never fills one") {

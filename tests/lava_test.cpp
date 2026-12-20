@@ -15,6 +15,8 @@
 
 namespace {
 
+constexpr int kFull = Vitals::maxFor(0); // a new player's HP and SP
+
 constexpr int kBase = 200; // the floor: clear sky above
 
 std::vector<Event> pollAll(LocalConnection &conn) {
@@ -207,25 +209,25 @@ TEST_CASE("a body in lava swims, slowed far more than in water") {
 
 TEST_CASE_FIXTURE(Pit, "lava hurts every half second while you're in it") {
   ticks(1);
-  CHECK(ps().vitals.health() == Vitals::kMax); // beside it: fine
+  CHECK(ps().vitals.health() == kFull); // beside it: fine
 
   stand(kInLava);
   ticks(kTicksPerHit - 1);
-  CHECK(ps().vitals.health() == Vitals::kMax);
+  CHECK(ps().vitals.health() == kFull);
   ticks(1);
-  CHECK(ps().vitals.health() == Vitals::kMax - Game::kLavaDamage);
+  CHECK(ps().vitals.health() == kFull - Game::kLavaDamage);
   ticks(kTicksPerHit);
-  CHECK(ps().vitals.health() == Vitals::kMax - 2 * Game::kLavaDamage);
+  CHECK(ps().vitals.health() == kFull - 2 * Game::kLavaDamage);
   CHECK(ps().hurt_by == "tried to swim in lava");
 }
 
 TEST_CASE_FIXTURE(Pit, "lava is deadly if you stay in it") {
   stand(kInLava);
-  ticks(Vitals::kMax / Game::kLavaDamage * kTicksPerHit + 1);
+  ticks(kFull / Game::kLavaDamage * kTicksPerHit + 1);
   CHECK(ps().vitals.dead());
 }
 
-TEST_CASE_FIXTURE(Pit, "out of lava you burn a point a second for a while, then stop") {
+TEST_CASE_FIXTURE(Pit, "out of lava you burn 5 HP a second for a while, then stop") {
   stand(kInLava);
   ticks(kTicksPerHit);
   const int hurt = ps().vitals.health();
@@ -256,7 +258,7 @@ TEST_CASE_FIXTURE(Pit, "lava doesn't hurt in creative") {
   game.setMode(GameMode::Creative);
   stand(kInLava);
   ticks(40);
-  CHECK(ps().vitals.health() == Vitals::kMax);
+  CHECK(ps().vitals.health() == kFull);
 }
 
 TEST_CASE_FIXTURE(Pit, "a creature in lava burns fast; a tamed pet, an animal and a dropped item don't") {

@@ -42,8 +42,10 @@ public:
   int armorLeft() const;
   int armorMax() const;
   // Spends armor points on a hit, a point at a time from the least worn
-  // piece, and returns the damage that got through.
-  int absorb(int damage);
+  // piece, and returns the damage that got through. A point soaks `cover`
+  // twentieths of damage; what a hit doesn't use of its last point is kept
+  // for the next.
+  int absorb(int damage, int cover = 20);
   void set(int i, ItemStack s);
 
   // Tops up matching stacks first, then fills empty slots, both in slot
@@ -63,6 +65,7 @@ public:
 private:
   Slots slots_{};
   ArmorSlots armor_{};
+  int cover_left = 0; // of the last point spent, in twentieths
 
   ItemStack &ref(int i) { return armorSlot(i) ? armor_[i - kArmorSlot0] : slots_[i]; }
 };

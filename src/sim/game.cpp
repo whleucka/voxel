@@ -63,6 +63,15 @@ uint32_t xpForBlock(BlockType b) {
   }
 }
 
+// A joining player's HP and SP: full for their level, or the HP they left
+// with (none left: they respawn, so quitting is no way round dying).
+void restoreHealth(PlayerState &ps, int saved_health) {
+  ps.vitals.setLevel(levelFor(ps.xp));
+  ps.vitals.reset();
+  if (saved_health >= 0) ps.vitals.setHealth(saved_health);
+  ps.death_told = ps.vitals.dead(); // told when it happened
+}
+
 std::vector<ItemId> seenList(const SeenItems &seen) {
   std::vector<ItemId> out;
   for (size_t v = 0; v < seen.size(); ++v)
@@ -209,7 +218,7 @@ bool Game::save() {
   std::optional<JournalProgress> journal = saved_journal;
   if (host) journal = host->journal;
   std::optional<WorldSave::Progress> progress = saved_progress;
-  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted)};
+  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted), host->vitals.health()};
 
   // Guests in the game now, then everyone who has ever played here.
   for (const Client &c : clients)
@@ -324,7 +333,7 @@ void Game::storeGuest(const PlayerState &ps) {
   rec.inventory = savedSlots(ps.inventory);
   rec.discovered = seenList(ps.seen);
   rec.journal = ps.journal;
-  rec.progress = {ps.xp, seenList(ps.crafted)};
+  rec.progress = {ps.xp, seenList(ps.crafted), ps.vitals.health()};
   guest_records[ps.name] = std::move(rec);
 }
 
@@ -649,8 +658,10 @@ void Game::flushVitals() {
     const Vitals &v = ps->vitals;
     VitalsChanged now{v.health(), v.stamina(), v.breath(), v.canSprint(), v.dead()};
     now.fed_s = (v.fedMs() + 999) / 1000;
+    now.max_health = v.maxHealth();
+    now.max_stamina = v.maxStamina();
     now.regen_blocked = rules().drain && needsFood(g_settings.difficulty) && !v.dead() &&
-                        !v.wellFed() && v.health() < Vitals::kMax;
+                        !v.wellFed() && v.health() < v.maxHealth();
     if (ps->vitals_sent == now) continue;
     ps->vitals_sent = now;
     client.link->deliver(now);
@@ -866,6 +877,7 @@ void Game::apply(Client &client, const Join &cmd) {
     ps.journal = rec->journal;
     ps.xp = rec->progress.xp;
     for (ItemId id : rec->progress.crafted) see(ps.crafted, id);
+    restoreHealth(ps, rec->progress.health);
   } else if (client.role == Role::Host && saved_inventory) {
     restoreSlots(ps.inventory, *saved_inventory);
     saved_inventory.reset();
@@ -884,6 +896,7 @@ void Game::apply(Client &client, const Join &cmd) {
   if (client.role == Role::Host && saved_progress) {
     ps.xp = saved_progress->xp;
     for (ItemId id : saved_progress->crafted) see(ps.crafted, id);
+    restoreHealth(ps, saved_progress->health);
     saved_progress.reset();
   }
   // A pet tamed before the journal still counts.
@@ -969,7 +982,7 @@ void Game::apply(Client &client, const MovePlayer &cmd) {
   const bool on_ladder = body.onLadder(&world_);
   int fall = ps->fall.update(cmd.position.y, cmd.on_ground, cmd.in_water || on_ladder, cmd.fly);
   if (fall > 0 && rules().damage) {
-    hurt(*ps, fall);
+    hurt(*ps, fall * Vitals::kHpScale);
     ps->hurt_by = "fell too far";
   }
 }
@@ -1898,7 +1911,7 @@ void Game::pickBerries(Client &client, PlayerState &ps, glm::ivec3 pos) {
 
 void Game::eatCake(Client &client, PlayerState &ps, glm::ivec3 pos) {
   // The same rule as eating from your hand.
-  if (ps.vitals.health() >= Vitals::kMax && ps.vitals.fedMs() >= Vitals::kMaxFedMs)
+  if (ps.vitals.health() >= ps.vitals.maxHealth() && ps.vitals.fedMs() >= Vitals::kMaxFedMs)
     return reject(client, "eat: not hungry");
   const int left = cakeSlices(world_.getBlockAt(glm::vec3(pos) + 0.5f)) - 1;
   if (left > 0) {
@@ -1907,7 +1920,7 @@ void Game::eatCake(Client &client, PlayerState &ps, glm::ivec3 pos) {
   } else {
     clearBlock(pos);
   }
-  ps.vitals.heal(kCakeSliceHeal);
+  ps.vitals.heal(kCakeSliceHeal * Vitals::kHpScale);
   ps.vitals.feed(kCakeSliceHeal);
 }
 
@@ -2693,13 +2706,13 @@ void Game::apply(Client &client, const EatItem &) {
   const ItemStack &held = ps->inventory.slot(ps->selected_slot);
   if (held.empty() || itemDef(held.id).food_heal <= 0)
     return reject(client, "eat: that isn't food");
-  if (ps->vitals.health() >= Vitals::kMax && ps->vitals.fedMs() >= Vitals::kMaxFedMs)
+  if (ps->vitals.health() >= ps->vitals.maxHealth() && ps->vitals.fedMs() >= Vitals::kMaxFedMs)
     return reject(client, "eat: not hungry");
 
   int heal = itemDef(held.id).food_heal;
   ps->inventory.take(ps->selected_slot, 1);
   sendInventory(client, *ps);
-  ps->vitals.heal(heal);
+  ps->vitals.heal(heal * Vitals::kHpScale);
   ps->vitals.feed(heal);
   broadcast(SoundCue{Cue::Eat, ps->eyePosition()});
 }
@@ -2865,9 +2878,9 @@ void Game::prickPlayers() {
 
 void Game::hurt(PlayerState &ps, int amount) {
   if (ps.vitals.dead() || amount <= 0) return;
-  const int through = ps.inventory.absorb(amount);
+  const int through = ps.inventory.absorb(amount, armorCover(levelFor(ps.xp)));
   ps.vitals.damage(through);
-  if (ps.sleeping_in) ps.sleep_health = Vitals::kMax + 1; // a hit wakes, felt or not
+  if (ps.sleeping_in) ps.sleep_health = std::numeric_limits<int>::max(); // a hit wakes, felt or not
   if (through == amount) return;
   if (Client *c = clientOf(ps.id)) sendInventory(*c, ps);
 }
@@ -2883,6 +2896,7 @@ void Game::awardXp(PlayerState &ps, uint32_t amount, XpSource source) {
   if (Client *c = clientOf(ps.id)) c->link->deliver(ProgressState{ps.xp, amount, source});
   const int after = levelFor(ps.xp);
   if (after == before) return;
+  ps.vitals.levelUp(after);
   broadcast(SoundCue{Cue::LevelUp, ps.position + glm::vec3(0.0f, ps.height() / 2, 0.0f)});
   std::string line = ps.name + " reached level " + std::to_string(after) + "!";
   if (levelTitle(after) != levelTitle(before))
@@ -2969,7 +2983,8 @@ void Game::enemyAttacks() {
       const EntityTypeDef &def = entityType(e.kind);
       if (def.swims && ps->riding && !mounted) continue; // safe in a boat
       const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
-      hurt(*ps, scaledDamage(damage, g_settings.difficulty));
+      // Scaled after the difficulty, so its rounding is as it always was.
+      hurt(*ps, scaledDamage(damage, g_settings.difficulty) * Vitals::kHpScale);
       ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)
                               : "was " + std::string(def.aggressive->verb) + " by a " +
                                     std::string(def.name);
@@ -3121,7 +3136,8 @@ void Game::explode(const Blast &blast) {
     auto hit = push(ps->position + glm::vec3(0.0f, ps->height() / 2, 0.0f));
     if (!hit) continue;
     if (rules().damage) {
-      const int damage = static_cast<int>(std::lround(kBlastDamage * hit->first));
+      const int damage =
+          static_cast<int>(std::lround(kBlastDamage * Vitals::kHpScale * hit->first));
       if (damage > 0) {
         hurt(*ps, damage);
         ps->hurt_by = "was blown up by TNT";

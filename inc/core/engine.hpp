@@ -69,7 +69,13 @@ private:
   Inventory::Slots inventory_view{}; // the Game's latest InventoryContents
   GameMode game_mode = GameMode::Survival;   // the world's, from Joined
   PauseMenu pause;
-  VitalsChanged vitals_view{Vitals::kMax, Vitals::kMax, Vitals::kMax, true, false};
+  // Until the Game says: a new player's, full.
+  static VitalsChanged fullVitals() {
+    constexpr int kHp = Vitals::maxFor(0);
+    return {kHp, kHp, Vitals::kBreathMax, true, false, 0, false, kHp, kHp};
+  }
+  VitalsChanged vitals_view = fullVitals();
+  bool vitals_seen = false; // the Game has sent them this session
   // In bed: the Game's latest SleepState, since when, and whether a key has
   // been let go since lying down (so the key that walked us there doesn't
   // get us straight up again) and LeaveBed sent.

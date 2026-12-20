@@ -99,6 +99,7 @@ bool saveJournal(const std::string &dir, const JournalProgress &j);
 struct Progress {
   uint32_t xp = 0;
   std::vector<ItemId> crafted;
+  int32_t health = -1; // HP when saved; -1: not known, so full
 };
 // progress.dat — the host's. Worlds from before levels have none.
 bool loadProgress(const std::string &dir, Progress &out);

@@ -484,6 +484,7 @@ bool loadProgress(const std::string &dir, Progress &out) {
   if (!in || !checkHeader(in, kProgressMagic)) return false;
   Progress p;
   if (!rd(in, p.xp) || !readIds(in, p.crafted)) return false;
+  if (!rd(in, p.health)) p.health = -1; // from before HP was saved
   out = std::move(p);
   return true;
 }
@@ -493,6 +494,7 @@ bool saveProgress(const std::string &dir, const Progress &p) {
     writeHeader(o, kProgressMagic);
     wr(o, p.xp);
     writeIds(o, p.crafted);
+    wr(o, p.health);
   });
 }
 
@@ -511,6 +513,7 @@ bool saveGuest(const std::string &dir, const std::string &name, const GuestRecor
     writeJournal(o, rec.journal);
     wr(o, rec.progress.xp);
     writeIds(o, rec.progress.crafted);
+    wr(o, rec.progress.health);
   });
 }
 
@@ -539,6 +542,7 @@ bool loadGuests(const std::string &dir, std::map<std::string, GuestRecord> &out)
       if (!readJournal(in, rec.journal)) rec.journal = {}; // from before the journal
       // From before levels: none yet.
       if (!rd(in, rec.progress.xp) || !readIds(in, rec.progress.crafted)) rec.progress = {};
+      else if (!rd(in, rec.progress.health)) rec.progress.health = -1;
     }
     out[name] = std::move(rec);
   }

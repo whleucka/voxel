@@ -292,9 +292,9 @@ TEST_CASE("a guest record from before the journal loads with an empty one") {
   rec.discovered = {ItemId::COAL};
   rec.journal.set(Deed::Sailed);
   REQUIRE(WorldSave::saveGuest(dir.path.string(), "Sam", rec));
-  // Cut off the journal (2 + 4 + 2 bytes) and the level after it (4 + 4).
+  // Cut off the journal (2 + 4 + 2 bytes) and the level after it (4 + 4 + 4).
   const auto file = dir.path / "players" / "Sam.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 16);
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 20);
   std::map<std::string, WorldSave::GuestRecord> out;
   REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
   REQUIRE(out.count("Sam"));
