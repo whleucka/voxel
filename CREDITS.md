@@ -16,7 +16,7 @@ https://creativecommons.org/licenses/by/4.0/
 
 ## Sound effects
 
-**Doors, chest lids, the furnace, swords, coins, eating, dropping, the inventory and the journal** (`assets/sound-effects/rpg/`)  
+**Doors, chest lids, the furnace, swords, missed swings, coins, eating, dropping, the inventory and the journal** (`assets/sound-effects/rpg/`)  
 From the RPG Audio pack by Kenney (www.kenney.nl)  
 Licensed under Creative Commons Zero (CC0 1.0)  
 https://creativecommons.org/publicdomain/zero/1.0/
@@ -30,7 +30,7 @@ Made for this game by `tools/gen_lava_sounds.py` (no recordings used).
 **Levelling up and gaining XP** (`assets/sound-effects/xp/`)  
 Made for this game by `tools/gen_xp_sounds.py` (no recordings used).
 
-**Mining, placing, footsteps, chests shutting, hits, pickups, crafting and tools snapping** (`assets/sound-effects/impact/`)  
+**Mining, placing, footsteps, chests shutting, hits, crits, armor blocking, pickups, crafting and tools snapping** (`assets/sound-effects/impact/`)  
 From the Impact Sounds pack by Kenney (www.kenney.nl)  
 Licensed under Creative Commons Zero (CC0 1.0)  
 https://creativecommons.org/publicdomain/zero/1.0/

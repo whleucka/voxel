@@ -15,7 +15,6 @@ All four stages below are built. The numbers are starting points to playtest.
 |---|---|---|---|---|
 | HP | 60 | 85 | 110 | 160 |
 | SP | 60 | 85 | 110 | 160 |
-| Damage one armor point absorbs | 4 | 4.75 | 5.5 | 7 |
 | Mining speed | 80% | 105% | 115% | 130% |
 | Melee damage | 75% | 100% | 110% | 125% |
 | Swim speed | 85% | 108% | 117% | 130% |
@@ -27,7 +26,8 @@ today's 20 HP is 100. Percentages are against today's game.
 - HP and SP grow by 5 every level.
 - The percentages are front-loaded (`start + (end - start) * sqrt(level / 20)`),
   so the slow early game passes quickly.
-- AP stays what the armor says; level makes each point go further.
+- Armor doesn't grow with level: it blocks by its defense (see the README's
+  Armor and Dice sections).
 
 ### Deliberately left alone
 
@@ -78,7 +78,7 @@ Warden (15), Legend of the Grove (20).
 |---|---|---|
 | 5 | **Prospector:** sometimes an extra ore | **Green Thumb:** sometimes an extra crop |
 | 10 | **Spring Step:** jump a little higher | **Otter:** hold your breath longer |
-| 15 | **Monster Hunter:** hit monsters harder | **Thick Hide:** armor lasts longer |
+| 15 | **Monster Hunter:** hit monsters harder | **Thick Hide:** a quarter of blocked hits cost no AP |
 
 **Level 20:** a reward that shows, such as a golden name.
 

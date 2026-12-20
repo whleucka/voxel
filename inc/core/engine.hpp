@@ -12,6 +12,7 @@
 #include "core/frame_profile.hpp"
 #include "core/session.hpp"
 #include "ui/xp_view.hpp"
+#include "ui/combat_text.hpp"
 #include "ui/chat_view.hpp"
 #include "ui/hud.hpp"
 #include "ui/journal_view.hpp"
@@ -56,6 +57,7 @@ private:
   LavaBubbles lava_bubbles; // lava popping near you
   UiSounds ui_sounds; // the inventory's and journal's
   BlastEffects blast_effects; // explosions' puffs and camera shake
+  CombatTextView combat_text; // "Miss", "Crit!", "Blocked" floating up
   LavaEmbers lava_embers;     // sparks off open lava near the camera
   void updateMusic();
   // Our steps and other players' nearby, from this frame's positions.
@@ -203,6 +205,7 @@ private:
   void renderCreatureTag(const glm::mat4 &view_projection);
   void drawCreatureTag(const glm::mat4 &view_projection, const EntityView &creature, int level);
   void renderNameTags(const glm::mat4 &view_projection);
+  void renderCombatText(const glm::mat4 &view_projection);
   void debug();
   void debugInventory();
   void cleanup();

@@ -27,8 +27,10 @@ enum class Effect : uint8_t {
   BagOpen, BagClose, BookOpen, BookClose, PageTurn, // the inventory and journal
   LavaPop, LavaHiss, // tools/gen_lava_sounds.py
   LevelUp, XpGain,   // tools/gen_xp_sounds.py
+  // Combat dice: armor blocking a blow, a critical, a swing that misses.
+  ArmorBlock, CritHit, Whoosh,
 };
-inline constexpr std::size_t kEffectCount = 39;
+inline constexpr std::size_t kEffectCount = 42;
 
 // How many recordings each effect has. Dirt shares grass's, a little lower
 // (see effectPaths and FootstepDirector).
@@ -38,7 +40,8 @@ inline constexpr std::array<int, kEffectCount> kEffectVariants = {5, 5, 5, 5, 5,
                                                                   5,  2,  5,  5,  2,  1, 1, 5,
                                                                   1,  1,  5,  1,  1,  1, 1, 3,
                                                                   5,  3,
-                                                                  1,  1};
+                                                                  1,  1,
+                                                                  5,  5,  3};
 
 inline Effect stepEffect(StepSet s) { return static_cast<Effect>(s); }
 
@@ -100,6 +103,10 @@ public:
   // An explosion: heard much further off than other cues.
   static constexpr float kBoomHearing = 48.0f;
   std::optional<SoundEvent> boom(glm::vec3 at, glm::vec3 listener);
+  // A fight's word (combat dice): in your ears when it's about you.
+  std::optional<SoundEvent> word(CombatWord w, glm::vec3 at, bool mine, glm::vec3 listener);
+  static constexpr float kWhooshVolume = 0.6f;
+  static constexpr float kBlockVolume = 0.8f;
 
 private:
   std::array<int, kEffectCount> last = lastNone();

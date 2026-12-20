@@ -346,8 +346,8 @@ TEST_CASE("audio: every effect recording ships and decodes") {
     files.insert(paths[e].begin(), paths[e].end());
   }
   // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT,
-  // 40 from the sound pass, 8 lava, 2 levelling
-  CHECK(files.size() == 128u);
+  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat
+  CHECK(files.size() == 141u);
   // Each surface sounds like itself: no two step sets share recordings,
   // except dirt, which is grass's pitched down.
   for (std::size_t a = 0; a < kStepSetCount; ++a)
