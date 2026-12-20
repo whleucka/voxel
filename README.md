@@ -108,6 +108,8 @@ After successful compilation, you can run the game using:
 
 Drawing blocks couldn't be *that* hard... *Right?*
 
+To launch it from your app launcher as **Grumblegrove** (Linux), run `./install.sh`. It builds the game and adds a menu entry that starts it from this folder, so your worlds are the same ones.
+
 ## Controls
 
 *   **W, A, S, D:** Move. **Space:** Jump. **Mouse:** Look around.
