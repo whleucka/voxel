@@ -2,6 +2,7 @@
 #include "block/block_type.hpp"
 #include "item/recipes.hpp"
 #include "item/tools.hpp"
+#include "item/mining.hpp"
 #include <set>
 
 namespace {
@@ -50,7 +51,7 @@ TEST_CASE("better tiers mine faster, last longer and hit harder") {
     CHECK(swordDamage(kTiers[i]) >= swordDamage(kTiers[i - 1]));
   }
   CHECK(miningSpeed(Tier::Hand) == 1);
-  CHECK(miningSpeed(Tier::Diamond) == 12);
+  CHECK(miningSpeed(Tier::Diamond) == 24);
   CHECK(maxUses(Tier::Diamond) == 1600);
 }
 
@@ -58,7 +59,8 @@ TEST_CASE("what a hit does with what's held") {
   CHECK(attackDamage(ItemId::NONE) == 1);
   CHECK(attackDamage(itemForBlock(BlockType::DIRT)) == 1);
   CHECK(attackDamage(ItemId::WOOD_SWORD) == 3);
-  CHECK(attackDamage(ItemId::DIAMOND_SWORD) == 8);
+  CHECK(attackDamage(ItemId::DIAMOND_SWORD) == 16);
+  CHECK(attackDamage(ItemId::DIAMOND_AXE) == 12);
   CHECK(attackDamage(ItemId::IRON_AXE) == 5);
   CHECK(attackDamage(ItemId::DIAMOND_PICKAXE) == 2);
   CHECK(attackDamage(ItemId::RUBY_SHOVEL) == 2);
@@ -84,4 +86,28 @@ TEST_CASE("each tool is made from its tier's material and sticks, at a table") {
     if (t.tier == Tier::Wood) CHECK(r.needs[0].any_of.size() == 4); // any planks
   }
   CHECK(found == 35);
+}
+
+TEST_CASE("diamond is far and away the best") {
+  CHECK(miningSpeed(Tier::Diamond) >= 6 * miningSpeed(Tier::Stone));
+  CHECK(maxUses(Tier::Diamond) >= 10 * maxUses(Tier::Stone));
+  CHECK(swordDamage(Tier::Diamond) >= 4 * swordDamage(Tier::Stone));
+  // Every other weapon, even with the ruby sword's three points of burn.
+  for (ToolKind kind : {ToolKind::Sword, ToolKind::Axe})
+    for (Tier tier : kTiers) {
+      if (tier == Tier::Diamond) continue;
+      CHECK(attackDamage(toolItem(kind, tier)) + 3 < attackDamage(ItemId::DIAMOND_AXE));
+    }
+  CHECK(attackDamage(ItemId::DIAMOND_AXE) < attackDamage(ItemId::DIAMOND_SWORD));
+}
+
+TEST_CASE("a tool only speeds up its own job") {
+  const ItemId dirt_wrong[] = {ItemId::DIAMOND_AXE, ItemId::DIAMOND_PICKAXE,
+                               ItemId::DIAMOND_SWORD, ItemId::DIAMOND_HOE};
+  for (ItemId id : dirt_wrong)
+    CHECK(breakMs(BlockType::DIRT, id) == breakMs(BlockType::DIRT, ItemId::NONE));
+  CHECK(breakMs(BlockType::DIRT, ItemId::STONE_SHOVEL) <
+        breakMs(BlockType::DIRT, ItemId::NONE));
+  for (BlockType b : {BlockType::STONE, BlockType::OAK_LOG})
+    CHECK(breakMs(b, ItemId::DIAMOND_SHOVEL) == breakMs(b, ItemId::NONE));
 }

@@ -879,6 +879,19 @@ TEST_CASE_FIXTURE(EditGame, "an emerald pickaxe sometimes doubles ore") {
   CHECK(heldCount(inventory(), itemForBlock(BlockType::COBBLESTONE)) == 20);
 }
 
+TEST_CASE_FIXTURE(EditGame, "a diamond pickaxe doubles ore about half the time") {
+  glm::ivec3 ore{5, ground + 1, 5};
+  wield(ItemId::DIAMOND_PICKAXE);
+  constexpr int kOres = 60;
+  for (int i = 0; i < kOres; ++i) {
+    game.world().setBlockAt(ore, BlockType::COAL_ORE);
+    mine(ore);
+  }
+  const int coal = heldCount(inventory(), ItemId::COAL);
+  CHECK(coal > kOres + kOres * 7 / 20);
+  CHECK(coal < kOres + kOres * 13 / 20);
+}
+
 TEST_CASE_FIXTURE(SmallGame, "save without a bound directory fails") {
   CHECK_FALSE(game.save());
 }

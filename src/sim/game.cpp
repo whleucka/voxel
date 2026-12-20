@@ -1012,9 +1012,12 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
     for (const ItemStack &got : harvest(target, rng_)) giveOrDrop(*ps, got, cmd.pos);
   } else if (auto drop = dropOf(target); drop && dropsWith(target, held)) {
     ItemStack got{*drop, 1};
-    // Emerald pickaxe: a one in three chance of a second from ore.
-    if (held == ItemId::EMERALD_PICKAXE && isOre(target) &&
-        std::uniform_int_distribution<int>(0, 2)(rng_) == 0)
+    // A second from ore: half the time with a diamond pickaxe, one in three
+    // with an emerald one.
+    const int odds = held == ItemId::DIAMOND_PICKAXE   ? 2
+                     : held == ItemId::EMERALD_PICKAXE ? 3
+                                                       : 0;
+    if (odds && isOre(target) && std::uniform_int_distribution<int>(1, odds)(rng_) == 1)
       got.count = 2;
     giveOrDrop(*ps, got, cmd.pos);
   }

@@ -16,7 +16,7 @@ TEST_CASE("bare hands: slow, and stone and ore give nothing") {
 
 TEST_CASE("the right tool divides the time by its speed; the wrong one is slow") {
   CHECK(breakMs(BlockType::STONE, ItemId::WOOD_PICKAXE) == 3750);
-  CHECK(breakMs(BlockType::STONE, ItemId::DIAMOND_PICKAXE) == 625);
+  CHECK(breakMs(BlockType::STONE, ItemId::DIAMOND_PICKAXE) == 312);
   CHECK(breakMs(BlockType::OAK_LOG, ItemId::STONE_AXE) == 750);
   CHECK(breakMs(BlockType::SAND, ItemId::IRON_SHOVEL) == 93);
   CHECK(breakMs(BlockType::STONE, ItemId::DIAMOND_SHOVEL) == 22500);
@@ -40,7 +40,7 @@ TEST_CASE("without the right tool it is slower, up to half a minute") {
   CHECK(breakMs(BlockType::DIRT, ItemId::WOOD_SHOVEL) == 375);
   CHECK(breakMs(BlockType::OAK_LOG, ItemId::WOOD_AXE) == 1500);
   CHECK(breakMs(BlockType::DIAMOND_ORE, ItemId::IRON_PICKAXE) == 1500);
-  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE) == 5000);
+  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE) == 2500);
 }
 
 TEST_CASE("ore gates: each ore needs a good enough pickaxe to drop") {

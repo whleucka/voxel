@@ -33,7 +33,7 @@ ItemId toolItem(ToolKind kind, Tier tier) {
 }
 
 int miningSpeed(Tier tier) {
-  constexpr std::array<int, 8> speed = {1, 2, 4, 6, 8, 10, 10, 12};
+  constexpr std::array<int, 8> speed = {1, 2, 4, 6, 8, 10, 10, 24};
   return speed[static_cast<int>(tier)];
 }
 
@@ -51,7 +51,7 @@ int usesOf(ItemId id) {
 }
 
 int swordDamage(Tier tier) {
-  constexpr std::array<int, 8> damage = {1, 3, 4, 5, 6, 7, 7, 8};
+  constexpr std::array<int, 8> damage = {1, 3, 4, 5, 6, 7, 7, 16};
   return damage[static_cast<int>(tier)];
 }
 
@@ -59,7 +59,8 @@ int attackDamage(ItemId held) {
   Tool t = toolOf(held);
   switch (t.kind) {
     case ToolKind::Sword:   return swordDamage(t.tier);
-    case ToolKind::Axe:     return swordDamage(t.tier) - 1;
+    // One short of a sword, but well short of the diamond one.
+    case ToolKind::Axe:     return t.tier == Tier::Diamond ? 12 : swordDamage(t.tier) - 1;
     case ToolKind::Pickaxe:
     case ToolKind::Shovel:
     case ToolKind::Hoe:     return 2;

@@ -434,7 +434,7 @@ TEST_CASE("obsidian is dug with an iron pickaxe or better, slowly, and drops its
   CHECK(dropsWith(BlockType::OBSIDIAN, ItemId::IRON_PICKAXE));
   CHECK(dropsWith(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE));
   CHECK_FALSE(dropsWith(BlockType::OBSIDIAN, ItemId::STONE_PICKAXE));
-  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE) >= 5000);
+  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE) >= 2500);
   CHECK(block_data.at(BlockType::OBSIDIAN).side == kObsidianTile);
   CHECK(blocksMovement(BlockType::OBSIDIAN));
 }
