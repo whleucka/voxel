@@ -298,7 +298,7 @@ Creative breaks everything in one hit, as before.
 
 Craft armor at a Crafting Table from ingots (copper, gold, iron) or gems (emerald, ruby, diamond): a helmet takes 5, a chestplate 8, leggings 7, gloves 4 and boots 4. Open your inventory and shift-click a piece to put it on (or move it into its slot above the inventory). Other players see what you're wearing.
 
-Armor points take damage before your health does, from everything but drowning; each one soaks 4 HP at level 0, up to 7 at level 20. The AP bar under your HP bar shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
+Armor points take damage before your health does, from everything but drowning; each one soaks 4 HP at level 0, up to 7 at level 20. The shield between your HP and SP bars shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
 
 ## Levels
 

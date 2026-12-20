@@ -557,15 +557,35 @@ void bubble(ImDrawList *dl, ImVec2 c, float s, ImU32 col) {
                       IM_COL32(255, 255, 255, 220));
 }
 
+// The armor shield: o outline, r rim, f face.
+constexpr const char *kShield[HudLayout::kShieldRows] = {
+    " ooooooooooo ",
+    "orrrrrrrrrrro",
+    "orfffffffffro",
+    "orfffffffffro",
+    "orfffffffffro",
+    "orfffffffffro",
+    "orfffffffffro",
+    " orfffffffro ",
+    " orfffffffro ",
+    "  orfffffro  ",
+    "   orfffro   ",
+    "    orfro    ",
+    "     oro     ",
+    "      o      ",
+};
+
 } // namespace
 
 void Hud::drawBar(ImDrawList *dl, const Rect &r, const char *name, int value, int max,
-                  ImU32 colour) const {
+                  ImU32 colour,
+                  bool from_right) const {
   dl->AddRectFilled(ImVec2(r.x - 1, r.y - 1), ImVec2(r.right() + 1, r.bottom() + 1),
                     IM_COL32(0, 0, 0, 200));
   dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), IM_COL32(60, 60, 60, 230));
   const float fill = std::round(r.w * std::clamp(value, 0, max) / max);
-  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.x + fill, r.bottom()), colour);
+  const float x0 = from_right ? r.right() - fill : r.x;
+  dl->AddRectFilled(ImVec2(x0, r.y), ImVec2(x0 + fill, r.bottom()), colour);
   const std::string text =
       std::string(name) + " " + std::to_string(value) + "/" + std::to_string(max);
   const float size = std::round(r.h * 1.05f);
@@ -592,7 +612,8 @@ void Hud::drawVitals(const HudLayout &layout, const VitalsChanged &v, double now
   // HP goes darker while hunger is stopping it from coming back.
   drawBar(dl, layout.healthBar(), "HP", v.health, std::max(1, v.max_health),
           v.regen_blocked ? IM_COL32(140, 45, 55, 255) : IM_COL32(205, 35, 45, 255));
-  drawBar(dl, layout.staminaBar(), "SP", v.stamina, std::max(1, v.max_stamina), IM_COL32(215, 160, 20, 255));
+  drawBar(dl, layout.staminaBar(), "SP", v.stamina, std::max(1, v.max_stamina),
+          IM_COL32(215, 160, 20, 255), true); // mirrors HP
 
   // Well fed: a loaf left of the HP bar, blinking in its last 30 seconds.
   constexpr int kBlinkSeconds = 30;
@@ -627,9 +648,39 @@ void Hud::drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn) 
     left += std::max(0, armorPoints(s.id) - s.wear);
     max += armorPoints(s.id);
   }
-  if (max == 0) return; // nothing on: no bar
-  drawBar(ImGui::GetBackgroundDrawList(), layout.armorStrip(), "AP", left, max,
-          IM_COL32(70, 130, 200, 255));
+  if (max == 0) return; // nothing on: no shield
+
+  const Rect r = layout.armorBadge();
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const float c = r.w / HudLayout::kShieldCols; // one "pixel" of the art
+  // The blue drains from the top of the face (rows 2-11) as the armor wears.
+  constexpr int kFaceTop = 2, kFaceBottom = 12;
+  const float line =
+      r.y + std::round((kFaceBottom - (kFaceBottom - kFaceTop) * static_cast<float>(left) / max) * c);
+  for (int y = 0; y < HudLayout::kShieldRows; ++y)
+    for (int x = 0; x < HudLayout::kShieldCols; ++x) {
+      const char cell = kShield[y][x];
+      if (cell == ' ') continue;
+      const bool lit = x <= HudLayout::kShieldCols / 2; // light from the left
+      const ImVec2 a(r.x + x * c, r.y + y * c), b(a.x + c, a.y + c);
+      if (cell == 'o') {
+        dl->AddRectFilled(a, b, IM_COL32(16, 18, 26, 255));
+      } else if (cell == 'r') { // steel rim
+        dl->AddRectFilled(a, b, lit ? IM_COL32(214, 220, 232, 255) : IM_COL32(140, 148, 168, 255));
+      } else {
+        dl->AddRectFilled(a, b, lit ? IM_COL32(58, 60, 70, 255) : IM_COL32(44, 46, 54, 255));
+        if (b.y > line)
+          dl->AddRectFilled(ImVec2(a.x, std::max(a.y, line)), b,
+                            lit ? IM_COL32(84, 158, 232, 255) : IM_COL32(52, 116, 196, 255));
+      }
+    }
+
+  const std::string text = std::to_string(left);
+  const float size = c * 6.5f;
+  const ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+  shadowText(dl, size,
+             ImVec2(std::round(r.center().x - ext.x * 0.5f), std::round(r.y + c * 6 - size * 0.5f)),
+             rgba(255, 255, 255, 1.0f), 1.0f, text.c_str());
 }
 
 void Hud::drawSleep(float fade, int sleepers, int living) {

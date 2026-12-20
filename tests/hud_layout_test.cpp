@@ -49,8 +49,8 @@ TEST_CASE("the bar strip, breath strip and name area stack above the hotbar") {
     HudLayout l(w, h);
     Rect strip = l.barStrip(), breath = l.breathStrip(), name = l.nameArea();
     Rect xp = l.xpBar();
-    CHECK(strip.bottom() <= l.armorStrip().y);
-    CHECK(l.armorStrip().bottom() <= xp.y);
+    CHECK(strip.bottom() <= xp.y);
+    CHECK(xp.y - strip.bottom() <= l.gap()); // no row left between
     CHECK(xp.bottom() <= l.hotbarSlot(0).y);
     CHECK(xp.h == strip.h);
     CHECK(xp.x == l.hotbarSlot(0).x);

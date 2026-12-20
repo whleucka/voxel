@@ -25,15 +25,17 @@ Rect HudLayout::hotbarSlot(int i) const {
 }
 
 Rect HudLayout::barStrip() const {
-  Rect first = hotbarSlot(0);
-  float strip_h = barHeight();
-  // Room is kept below for the armor bar, so these don't jump about.
-  return {first.x, armorStrip().y - gap_ - strip_h, rowWidth(), strip_h};
+  Rect xp = xpBar();
+  return {xp.x, xp.y - gap_ - barHeight(), xp.w, barHeight()};
 }
 
-Rect HudLayout::armorStrip() const {
-  Rect xp = xpBar();
-  return {xp.x, xp.y - gap_ - barHeight(), barWidth(), barHeight()};
+// In the space between HP and SP; taller than them, standing on their line.
+Rect HudLayout::armorBadge() const {
+  Rect strip = barStrip();
+  // Whole screen pixels per pixel of the art, so it stays crisp.
+  float c = std::max(2.0f, std::round(slot * 0.05f));
+  float bw = kShieldCols * c, bh = kShieldRows * c;
+  return {std::round(strip.center().x - bw * 0.5f), strip.bottom() - bh, bw, bh};
 }
 
 Rect HudLayout::xpBar() const {

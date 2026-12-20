@@ -39,7 +39,7 @@ public:
   // damage flash. Drawn with the hotbar during play.
   void drawVitals(const HudLayout &layout, const VitalsChanged &v, double now);
   // Full-screen "You died" while waiting to respawn.
-  // The armor bar under the HP bar: points left of what's worn. Nothing with
+  // The armor shield between HP and SP: points left of what's worn. Nothing with
   // no armor on.
   void drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn);
   void drawDeathScreen();
@@ -126,6 +126,7 @@ private:
   // A labelled bar ("HP 14/20"), and the row of breath bubbles. `colour` is
   // an ImGui packed colour (ImU32).
   void drawBar(ImDrawList *dl, const Rect &r, const char *name, int value, int max,
-               unsigned int colour) const;
+               unsigned int colour,
+               bool from_right = false) const;
   void drawBubbles(ImDrawList *dl, const Rect &strip, int breath) const;
 };

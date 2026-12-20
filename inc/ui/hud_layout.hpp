@@ -37,7 +37,8 @@ public:
   Rect barStrip() const;         // the row of the HP and SP bars
   Rect healthBar() const;        // its left half
   Rect staminaBar() const;       // and its right
-  Rect armorStrip() const;       // the armor bar, under the HP bar
+  static constexpr int kShieldCols = 13, kShieldRows = 14; // its pixel art
+  Rect armorBadge() const;       // the armor shield, between HP and SP
   Rect xpBar() const;            // full width, between those and the hotbar
   Rect breathStrip() const;      // breath bubbles, above the bar strip
   Rect nameArea() const;         // held-item name popup, above the breath strip

@@ -154,7 +154,7 @@ TEST_CASE("armor: shift-click puts it on and takes it off") {
   CHECK(inv.armor()[4].empty());
 }
 
-TEST_CASE("armor: slots and bar have their own room at every screen size") {
+TEST_CASE("armor: slots and shield have their own room at every screen size") {
   for (auto [w, h] : {std::pair{800.0f, 600.0f}, {1280.0f, 720.0f}, {1920.0f, 1200.0f},
                       {3840.0f, 2160.0f}}) {
     CAPTURE(w);
@@ -165,11 +165,12 @@ TEST_CASE("armor: slots and bar have their own room at every screen size") {
       const Rect r = l.screenSlot(i);
       CHECK(l.hitTestScreen(r.center().x, r.center().y) == i);
     }
-    CHECK(l.barStrip().bottom() <= l.armorStrip().y);
-    CHECK(l.healthBar().right() < l.staminaBar().x);
-    CHECK(l.armorStrip().w == l.healthBar().w);
-    CHECK(l.armorStrip().h == l.healthBar().h);
-    CHECK(l.armorStrip().bottom() <= l.xpBar().y);
+    const Rect badge = l.armorBadge();
+    CHECK(l.healthBar().right() <= badge.x);
+    CHECK(badge.right() <= l.staminaBar().x);
+    CHECK(badge.bottom() <= l.xpBar().y);
+    CHECK(badge.y >= l.nameArea().bottom());
+    CHECK(l.breathStrip().bottom() <= l.healthBar().y);
     CHECK(l.xpBar().h == l.healthBar().h);
     CHECK(l.xpBar().bottom() <= l.hotbarSlot(0).y);
   }
