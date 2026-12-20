@@ -328,6 +328,11 @@ private:
   bool tableInReach(const PlayerState &ps) const;
 
   bool overlapsAnyPlayer(const glm::ivec3 &block) const;
+  // Whether a creature or boat stops a door or gate shutting in this cell:
+  // its body is in the cell, or any of it as drawn (a camel's head reaches
+  // well past its body) is where the shut panel, `lo`..`hi` within the cell,
+  // would go.
+  bool creatureInDoorway(const glm::ivec3 &cell, glm::vec3 lo, glm::vec3 hi) const;
   // Stream chunks around every player.
   void updateInterestPoints();
   // Send VitalsChanged to every owner whose shown vitals changed.

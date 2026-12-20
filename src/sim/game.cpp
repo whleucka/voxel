@@ -446,6 +446,36 @@ bool Game::overlapsAnyPlayer(const glm::ivec3 &block) const {
   return false;
 }
 
+bool Game::creatureInDoorway(const glm::ivec3 &cell, glm::vec3 lo, glm::vec3 hi) const {
+  auto overlap = [](glm::vec3 a0, glm::vec3 a1, glm::vec3 b0, glm::vec3 b1) {
+    return glm::all(glm::lessThan(a0, b1)) && glm::all(glm::greaterThan(a1, b0));
+  };
+  const glm::vec3 at(cell);
+  for (const auto &[id, e] : entities_.all()) {
+    const EntityTypeDef &def = entityType(e.kind);
+    if (!def.animal && !def.fish && !isEnemy(e.kind) && !isAggressive(e.kind) && !isVehicle(e.kind))
+      continue; // dropped items and the like don't count
+    const glm::vec3 half(e.body.half_width, 0.0f, e.body.half_width);
+    if (overlap(e.body.position - half,
+                e.body.position + half + glm::vec3(0.0f, e.body.height, 0.0f), at, at + 1.0f))
+      return true;
+    // Turned as the renderer turns it; each box's bounds after the turn.
+    const glm::mat4 turn = glm::rotate(glm::translate(glm::mat4(1.0f), e.body.position),
+                                       -glm::radians(e.yaw), glm::vec3(0, 1, 0));
+    for (const ModelBox &box : def.model) {
+      glm::vec3 b0(std::numeric_limits<float>::max()), b1(std::numeric_limits<float>::lowest());
+      for (int i = 0; i < 8; ++i) {
+        const glm::vec3 pick(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+        const glm::vec3 p(turn * glm::vec4(box.offset + box.size * pick, 1.0f));
+        b0 = glm::min(b0, p);
+        b1 = glm::max(b1, p);
+      }
+      if (overlap(b0, b1, at + lo, at + hi)) return true;
+    }
+  }
+  return false;
+}
+
 // ─── Loop ──────────────────────────────────────────────────────────────
 
 void Game::pump() {
@@ -1185,6 +1215,13 @@ void Game::apply(Client &client, const UseDoor &cmd) {
     const BlockType swung = gateBlock(gateAlongX(hit), !gateOpen(hit));
     if (!gateOpen(swung) && overlapsAnyPlayer(cmd.pos))
       return reject(client, "door: someone's in the way");
+    // A shut gate stands across the middle of its cell.
+    const glm::vec3 across = gateAlongX(hit) ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0);
+    if (!gateOpen(swung) &&
+        creatureInDoorway(cmd.pos, across * 0.375f, glm::vec3(1.0f) - across * 0.375f)) {
+      client.link->deliver(Notice{"Something's in the way"});
+      return reject(client, "door: something's in the way");
+    }
     world_.setBlockAt(cmd.pos, swung);
     broadcast(BlockChanged{cmd.pos, swung});
     broadcast(SoundCue{gateOpen(swung) ? Cue::GateOpen : Cue::GateClose,
@@ -1198,6 +1235,14 @@ void Game::apply(Client &client, const UseDoor &cmd) {
   if (!doorOpen(swung) &&
       (overlapsAnyPlayer(bottom) || overlapsAnyPlayer(bottom + glm::ivec3(0, 1, 0))))
     return reject(client, "door: someone's in the way");
+  if (!doorOpen(swung)) {
+    const DoorBox panel = doorPanel(swung);
+    for (const glm::ivec3 cell : {bottom, bottom + glm::ivec3(0, 1, 0)})
+      if (creatureInDoorway(cell, panel.lo, panel.hi)) {
+        client.link->deliver(Notice{"Something's in the way"});
+        return reject(client, "door: something's in the way");
+      }
+  }
   setDoor(bottom, swung);
   // From the middle of the doorway, where the two halves meet.
   broadcast(SoundCue{doorOpen(swung) ? Cue::DoorOpen : Cue::DoorClose,

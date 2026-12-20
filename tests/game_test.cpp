@@ -3129,6 +3129,58 @@ TEST_CASE_FIXTURE(DoorGame, "a door won't shut on someone standing in it") {
   CHECK(doorOpen(at(door)));
 }
 
+TEST_CASE_FIXTURE(DoorGame, "a door won't shut on an animal, body or head") {
+  placeDoor(door); // shuts across the west side of its cell
+  run(UseDoor{door});
+  const glm::vec3 floor(door.x + 0.5f, door.y, door.z + 0.5f);
+  auto camel = game.entities().spawn(EntityKind::Camel, floor);
+  REQUIRE(camel);
+  Entity &e = *game.entities().find(*camel);
+  e.yaw = 90.0f; // facing +X
+
+  auto evs = run(UseDoor{door});
+  CHECK(reason(evs) == "door: something's in the way");
+  CHECK(doorOpen(at(door)));
+  bool told = false;
+  for (const Event &ev : evs)
+    if (const auto *n = std::get_if<Notice>(&ev)) told |= n->text == "Something's in the way";
+  CHECK(told);
+
+  // Stood outside, but looking in: the head's still in the doorway.
+  e.body.position.x = door.x - 1.0f;
+  CHECK(reason(run(UseDoor{door})) == "door: something's in the way");
+  CHECK(doorOpen(at(door)));
+
+  // Backed right off, it shuts.
+  e.body.position.x = door.x - 2.5f;
+  run(UseDoor{door});
+  CHECK_FALSE(doorOpen(at(door)));
+}
+
+TEST_CASE_FIXTURE(DoorGame, "a door won't shut on any kind of creature") {
+  placeDoor(door);
+  run(UseDoor{door});
+  const glm::vec3 floor(door.x + 0.5f, door.y, door.z + 0.5f);
+  int tried = 0;
+  for (int i = 0; i < 256; ++i) {
+    const auto kind = static_cast<EntityKind>(i);
+    if (!isValidEntityKind(kind)) continue;
+    if (!isAnimal(kind) && !isFish(kind) && !isEnemy(kind) && !isAggressive(kind) &&
+        !isVehicle(kind))
+      continue;
+    CAPTURE(entityType(kind).name);
+    auto id = game.entities().spawn(kind, floor);
+    REQUIRE(id);
+    CHECK(reason(run(UseDoor{door})) == "door: something's in the way");
+    CHECK(doorOpen(at(door)));
+    game.entities().remove(*id);
+    ++tried;
+  }
+  CHECK(tried > 10);
+  run(UseDoor{door}); // all gone: it shuts
+  CHECK_FALSE(doorOpen(at(door)));
+}
+
 TEST_CASE_FIXTURE(DoorGame, "breaking either half takes the whole door and drops one") {
   for (glm::ivec3 hit : {door, door + glm::ivec3(0, 1, 0)}) {
     CAPTURE(hit.y - door.y);
