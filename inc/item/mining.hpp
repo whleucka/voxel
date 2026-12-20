@@ -9,7 +9,7 @@
 
 struct Toughness {
   bool breakable = true;
-  int hand_ms = 0;                  // with bare hands (or the wrong tool)
+  int hand_ms = 0;                  // base time; a right tool divides it
   ToolKind best = ToolKind::None;   // the tool that speeds it up
   ToolKind also = ToolKind::None;   // a second one that does (swords on leaves)
   Tier needs = Tier::Hand;          // to drop anything, a `best` tool of at least this
@@ -18,7 +18,8 @@ struct Toughness {
 Toughness toughness(BlockType block);
 
 // Milliseconds to break `block` holding `held` (NONE: bare hands); -1 if it
-// can't be broken at all.
+// can't be broken at all. Where a block has a preferred tool, bare hands or
+// the wrong one are slower than `hand_ms` (leaves aside).
 int breakMs(BlockType block, ItemId held);
 
 // Whether breaking `block` with `held` gives its drop.

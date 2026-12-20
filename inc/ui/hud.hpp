@@ -39,6 +39,9 @@ public:
   // damage flash. Drawn with the hotbar during play.
   void drawVitals(const HudLayout &layout, const VitalsChanged &v, double now);
   // Full-screen "You died" while waiting to respawn.
+  // The armor bar under the hearts: points left of what's worn. Nothing with
+  // no armor on.
+  void drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn);
   void drawDeathScreen();
   // Seen from inside lava: the view swims in orange (under the rest of the HUD).
   void drawInLava();

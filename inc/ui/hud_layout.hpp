@@ -35,6 +35,7 @@ public:
   // ─── In-game hotbar ─────────────────────────────────────────────────
   Rect hotbarSlot(int i) const;  // 0..kHotbarSlots-1, bottom centre
   Rect barStrip() const;         // hearts (left) and stamina bolts (right)
+  Rect armorStrip() const;       // the armor bar, under the hearts
   Rect breathStrip() const;      // breath bubbles, above the bar strip
   Rect nameArea() const;         // held-item name popup, above the breath strip
   Rect noticeArea() const;       // "New recipe!" popup, above the name popup
@@ -50,6 +51,8 @@ public:
   Rect screenPanel() const;
   // Any inventory slot: storage rows on top, the hotbar row at the bottom.
   Rect screenSlot(int i) const;
+  // The panel above it with the armor slots (screenSlot takes their ids).
+  Rect armorPanel() const;
   std::optional<int> hitTestScreen(float px, float py) const;
 
   // ─── Creative palette (right of the inventory screen) ───────────────

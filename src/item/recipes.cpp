@@ -1,4 +1,5 @@
 #include "item/recipes.hpp"
+#include "item/armor.hpp"
 #include "block/block_type.hpp"
 #include "block/fence.hpp"
 #include "block/stairs.hpp"
@@ -151,6 +152,16 @@ const std::vector<Recipe> &recipes() {
     // A stalk of bamboo's as good as sticks. (Recipes go by their place in
     // this list, over the network too: new ones go on the end.)
     list.push_back(anywhere({ItemId::STICKS, 2}, {{{block(BlockType::BAMBOO)}, 1}}));
+    // Armor, material by material, at a table.
+    for (int m = 0; m < kArmorMaterials; ++m) {
+      const auto material = static_cast<ArmorMaterial>(m);
+      for (int p = 0; p < kArmorPieces; ++p) {
+        const auto piece = static_cast<ArmorPiece>(p);
+        list.push_back(atTable({armorItem(material, piece), 1},
+                               {{{armorIngredient(material)},
+                                 static_cast<uint16_t>(armorCost(piece))}}));
+      }
+    }
     return list;
   }();
   return all;

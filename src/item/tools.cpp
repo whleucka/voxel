@@ -1,4 +1,5 @@
 #include "item/tools.hpp"
+#include "item/armor.hpp"
 #include <array>
 
 namespace {
@@ -44,6 +45,7 @@ int maxUses(Tier tier) {
 int usesOf(ItemId id) {
   if (id == ItemId::FISHING_ROD) return 64;
   if (id == ItemId::WATERING_CAN) return kCanSplashes;
+  if (armorOf(id)) return armorPoints(id);
   Tool t = toolOf(id);
   return t.kind == ToolKind::None ? 0 : maxUses(t.tier);
 }

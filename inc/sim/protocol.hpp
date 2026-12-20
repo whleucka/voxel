@@ -241,7 +241,10 @@ struct JoinRefused { std::string reason; };
 
 // The owner's full inventory, sent after joining and after every change.
 // 40 slots is small enough that a snapshot beats tracking deltas.
-struct InventoryContents { Inventory::Slots slots{}; };
+struct InventoryContents {
+  Inventory::Slots slots{};
+  Inventory::ArmorSlots armor{};
+};
 
 // The owner's vitals, sent after joining and whenever a shown value changes.
 struct VitalsChanged {
@@ -293,6 +296,7 @@ struct PlayerView {
   EntityId riding = 0;      // sitting in this boat (0: on foot)
   uint8_t seat = 0;
   PlayerLook look = {};
+  ArmorLook armor = {};     // what they're wearing
 };
 
 // Every entity and other player within range of this player, sent every tick.

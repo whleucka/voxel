@@ -382,6 +382,7 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   move_rate.reset();
   last_rejection.clear();
   inventory_view = {};
+  inventory_screen.setArmor({});
   vitals_view = {Vitals::kMax, Vitals::kMax, Vitals::kMax, true, false};
   sleep_view.reset();
   riding_view.reset();
@@ -588,7 +589,14 @@ void Engine::handleEvents() {
       last_rejection = rejected->reason;
     }
     else if (const auto *contents = std::get_if<InventoryContents>(&ev)) {
+      // Armor that lost points while staying on took a hit: flash, as for
+      // hearts. (A hit moves nothing in the inventory, unlike a swap.)
+      if (contents->slots == inventory_view) for (int i = 0; i < kArmorPieces; ++i) {
+        const ItemStack &was = inventory_screen.armor()[i], &is = contents->armor[i];
+        if (is.id == was.id && is.wear > was.wear) hud.flashDamage(glfwGetTime());
+      }
       inventory_view = contents->slots;
+      inventory_screen.setArmor(contents->armor);
       inventory_screen.sync(inventory_view);
     }
     else if (const auto *caught = std::get_if<Caught>(&ev)) {
@@ -771,6 +779,7 @@ void Engine::render() {
     me.id = player_id;
     me.name = g_settings.player_name;
     me.look = g_settings.player_look;
+    me.armor = wornBy(inventory_screen.armor());
     me.position = player->getPosition();
     me.yaw = camera.yaw;
     const glm::vec3 velocity = player->getVelocity();
@@ -856,8 +865,10 @@ void Engine::render() {
   } else {
     hud.drawHotbar(layout, inventory_view, player->getSelectedHotbarSlot(),
                    glfwGetTime());
-    if (rulesFor(game_mode).damage) // creative: nothing hurts or runs down
+    if (rulesFor(game_mode).damage) { // creative: nothing hurts or runs down
       hud.drawVitals(layout, vitals_view, glfwGetTime());
+      hud.drawArmor(layout, inventory_screen.armor());
+    }
     if (g_settings.show_minimap && !vitals_view.dead)
       hud.drawMinimap(layout, minimap, player->getPosition(), player->getCamera().yaw,
                       waypoints ? &*waypoints : nullptr, mapPlayers(map_players, player_views));

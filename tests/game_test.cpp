@@ -801,7 +801,7 @@ TEST_CASE_FIXTURE(EditGame, "a break before its time is refused, and the block s
 
   // Starting on another block starts over.
   run(StartBreak{rock});
-  for (int t = 0; t < 7500; t += Game::kTickMs) game.tick();
+  for (int t = 0; t < breakMs(BlockType::STONE, ItemId::NONE); t += Game::kTickMs) game.tick();
   run(StartBreak{{6, ground + 1, 5}});
   pollAll(conn);
   CHECK(reason(run(BreakBlock{rock})) == "break: not yet");
@@ -1080,6 +1080,49 @@ TEST_CASE_FIXTURE(SmallGame, "only the first join takes the saved inventory") {
   CHECK(game.findPlayer(jb.id)->inventory.slots() == Game::starterKit().slots());
 }
 
+TEST_CASE_FIXTURE(EditGame, "worn armor and its wear survive a save and reload") {
+  ScopedSeed seed;
+  TempDir dir;
+  CHECK_FALSE(game.load(dir.path.string()));
+  run(GiveItem{ItemId::IRON_CHESTPLATE, 1});
+  for (int i = 0; i < kHotbarSlots; ++i)
+    if (inventory().slot(i).id == ItemId::IRON_CHESTPLATE) run(MoveItems{i, kArmorSlot0 + 1, 0});
+  REQUIRE(inventory().armor()[1].id == ItemId::IRON_CHESTPLATE);
+  run(Save{});
+
+  ScopedRenderDistance rd2{0};
+  Game loaded;
+  REQUIRE(loaded.load(dir.path.string()));
+  LocalConnection c;
+  const PlayerId id = join(loaded, c).id;
+  CHECK(loaded.findPlayer(id)->inventory.armor()[1] ==
+        ItemStack{ItemId::IRON_CHESTPLATE, 1});
+}
+
+TEST_CASE_FIXTURE(EditGame, "armor moves between a chest and its slot, and mends on the way") {
+  run(GiveItem{ItemId::IRON_HELMET, 1});
+  run(GiveItem{ItemId::COAL, 1});
+  auto find = [&](ItemId item) {
+    for (int i = 0; i < kInventorySlots; ++i)
+      if (inventory().slot(i).id == item) return i;
+    return -1;
+  };
+  const glm::ivec3 pos{5, ground + 1, 5};
+  game.world().setBlockAt(glm::vec3(pos) + 0.5f, BlockType::CHEST);
+  run(OpenContainer{pos});
+  const int chest = kContainerSlot0;
+  run(MoveItems{find(ItemId::IRON_HELMET), chest, 0});
+  run(MoveItems{chest, kArmorSlot0, 0});
+  CHECK(inventory().armor()[0].id == ItemId::IRON_HELMET);
+  run(MoveItems{kArmorSlot0, chest, 0});
+  CHECK(inventory().armor()[0].empty());
+  // Coal in the chest can't swap its way onto a head.
+  run(MoveItems{chest, kArmorSlot0, 0});
+  run(MoveItems{find(ItemId::COAL), chest, 0});
+  run(MoveItems{kArmorSlot0, chest, 0});
+  CHECK(inventory().armor()[0].id == ItemId::IRON_HELMET);
+}
+
 // ─── Vitals ────────────────────────────────────────────────────────────
 
 namespace {
@@ -1139,6 +1182,71 @@ TEST_CASE_FIXTURE(VitalsGame, "joining sends full vitals") {
   auto v = lastVitals(pollAll(c));
   REQUIRE(v);
   CHECK(*v == VitalsChanged{20, 20, 20, true, false});
+}
+
+namespace {
+
+// The host wearing a full copper set (22 points), put there by their save.
+struct ArmoredGame : SmallGame {
+  LocalConnection conn;
+  PlayerId id = 0;
+
+  ArmoredGame() {
+    std::vector<ItemStack> saved(kInventorySlots + kArmorPieces);
+    for (int p = 0; p < kArmorPieces; ++p)
+      saved[kInventorySlots + p] = {
+          armorItem(ArmorMaterial::Copper, static_cast<ArmorPiece>(p)), 1};
+    game.restore({}, {}, std::nullopt, saved);
+    id = join(game, conn).id;
+    pollAll(conn);
+  }
+
+  const PlayerState &me() const { return *game.findPlayer(id); }
+
+  void send(Command cmd) {
+    conn.send(std::move(cmd));
+    game.pump();
+  }
+
+  void fall(float height) {
+    send(at({0.5f, 100.0f + height, 0.5f}, true));
+    send(at({0.5f, 100.0f + height - 0.1f, 0.5f}, false));
+    send(at({0.5f, 100.0f, 0.5f}, true));
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(ArmoredGame, "armor takes a fall's damage and its owner is told") {
+  CHECK(me().inventory.armorLeft() == 22);
+  fall(10.0f); // 7 damage
+  CHECK(me().vitals.health() == 20);
+  CHECK(me().inventory.armorLeft() == 15);
+  auto evs = pollAll(conn);
+  int told = 0;
+  for (const Event &e : evs)
+    if (const auto *c = std::get_if<InventoryContents>(&e)) {
+      ++told;
+      int worn = 0;
+      for (const ItemStack &s : c->armor) worn += s.wear;
+      CHECK(worn == 7);
+    }
+  CHECK(told == 1);
+}
+
+TEST_CASE_FIXTURE(ArmoredGame, "armor is no help against drowning") {
+  MovePlayer under = at({0.5f, 60.0f, 0.5f}, false);
+  under.in_water = under.eyes_underwater = true;
+  send(under);
+  game.advance(12.0f);
+  CHECK(me().vitals.health() < 20);
+  CHECK(me().inventory.armorLeft() == 22);
+}
+
+TEST_CASE_FIXTURE(ArmoredGame, "a worn piece can be taken off into a chestless inventory") {
+  send(MoveItems{kArmorSlot0, 12, 0});
+  CHECK(me().inventory.armor()[0].empty());
+  CHECK(me().inventory.slot(12).id == ItemId::COPPER_HELMET);
 }
 
 TEST_CASE_FIXTURE(VitalsGame, "a long fall hurts its owner, who alone is told") {

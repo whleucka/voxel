@@ -11,7 +11,8 @@
 // slot; the actual change is a single MoveItems when it is dropped. Nothing is
 // in flight while a stack is held, so cancelling can never lose items.
 //
-// Slots are indices into Inventory::Slots, or kContainerSlot0.. for an open
+// Slots are indices into Inventory::Slots, kArmorSlot0.. for what's worn, or
+// kContainerSlot0.. for an open
 // furnace's or chest's slots; std::nullopt means "not on a slot".
 class InventoryScreen {
 public:
@@ -31,6 +32,9 @@ public:
   const std::optional<Container> &container() const { return container_; }
 
   std::optional<int> held() const { return held_; }
+  // What's worn (from InventoryContents): slots kArmorSlot0.. here.
+  void setArmor(const Inventory::ArmorSlots &armor) { armor_ = armor; }
+  const Inventory::ArmorSlots &armor() const { return armor_; }
 
   // Not holding: pick up a non-empty stack. Holding: drop it on another slot
   // (move/merge/swap); clicking the source or off the grid cancels.
@@ -52,6 +56,7 @@ public:
 private:
   std::optional<int> held_;
   std::optional<Container> container_;
+  Inventory::ArmorSlots armor_{};
 
   bool usable(MaybeSlot slot) const;
   bool isContainerSlot(int slot) const;

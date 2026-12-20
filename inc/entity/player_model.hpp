@@ -2,6 +2,7 @@
 
 #include "entity/entity_type.hpp"
 #include "entity/player_look.hpp"
+#include "item/armor.hpp"
 #include <glm/glm.hpp>
 #include <optional>
 #include <string_view>
@@ -9,10 +10,11 @@
 
 // How players look: a blocky figure in the colours they chose.
 // The figure (1.8 tall, 0.6 wide, facing -Z), legs and arms swinging.
-std::vector<ModelBox> playerModel(const ResolvedLook &look);
+// Any armor worn goes over it, after all the figure's own boxes.
+std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor = {});
 // The same figure sitting: hips at the feet position (a seat's top), legs
 // out in front, arms down, nothing swinging.
-std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look);
+std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor = {});
 // PlayerView::yaw is the camera's (0 = +X, -90 = -Z); models use 0 = -Z.
 inline float playerModelYaw(float camera_yaw) { return camera_yaw + 90.0f; }
 

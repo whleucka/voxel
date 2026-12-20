@@ -485,6 +485,86 @@ def meat(cooked):
     return draw
 
 
+# ─── Armor ───────────────────────────────────────────────────────────────
+
+# (fill, dark edge) material by material, in ItemId order; the tool tiers'
+# colours where there is one, so armor matches tools.
+ARMOR_COLOURS = [TIERS[2],                          # copper
+                 ((245, 205, 60), (140, 100, 10)),  # gold
+                 TIERS[3], TIERS[5], TIERS[4], TIERS[6]]  # iron, emerald, ruby, diamond
+
+
+def shades(fill, dark):
+    light = tuple((c + 2 * 255) // 3 if c > 150 else min(255, c + 80) for c in fill)
+    shade = tuple((c + d) // 2 for c, d in zip(fill, dark))
+    return fill + (255,), dark + (255,), light + (255,), shade + (255,)
+
+
+def armor(shape):
+    def make(fill, dark):
+        def draw():
+            img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+            shape(img, ImageDraw.Draw(img), *shades(fill, dark))
+            return img
+        return draw
+    return make
+
+
+def helmet(img, d, fill, dark, light, shade):
+    # A dome with an open face between two cheek guards.
+    d.polygon([(5, 25), (5, 13), (8, 8), (12, 5), (19, 5), (23, 8), (26, 13), (26, 25),
+               (20, 25), (20, 17), (11, 17), (11, 25)], fill=fill, outline=dark)
+    d.line([(6, 15), (25, 15)], fill=shade, width=2)  # brow band
+    d.line([(8, 12), (9, 10), (13, 7)], fill=light, width=2)
+
+
+def chestplate(img, d, fill, dark, light, shade):
+    # Broad shoulders, a scooped neck and a narrower waist.
+    d.polygon([(3, 7), (10, 4), (13, 8), (18, 8), (21, 4), (28, 7), (29, 14), (24, 15),
+               (23, 28), (8, 28), (7, 15), (2, 14)], fill=fill, outline=dark)
+    d.line([(15, 11), (15, 27)], fill=shade, width=2)
+    d.line([(9, 23), (22, 23)], fill=shade)
+    d.line([(5, 9), (9, 7)], fill=light, width=2)
+    d.line([(10, 13), (10, 19)], fill=light, width=2)
+
+
+def leggings(img, d, fill, dark, light, shade):
+    # A belt over two long legs with a clear gap between them.
+    d.polygon([(7, 3), (24, 3), (26, 29), (19, 29), (17, 14), (14, 14), (12, 29), (5, 29)],
+              fill=fill, outline=dark)
+    d.rectangle([7, 3, 24, 7], fill=shade, outline=dark)  # belt
+    d.rectangle([14, 4, 17, 6], fill=light)               # buckle
+    d.line([(10, 10), (8, 25)], fill=light, width=2)
+
+
+def gloves(img, d, fill, dark, light, shade):
+    # A pair of gauntlets, mirrored: mitt, thumb inward, flared cuff.
+    hand = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    h = ImageDraw.Draw(hand)
+    h.polygon([(2, 9), (4, 6), (9, 6), (11, 9), (11, 16), (13, 13), (15, 15), (11, 22),
+               (3, 22)], fill=fill, outline=dark)
+    h.polygon([(2, 22), (12, 22), (13, 27), (1, 27)], fill=shade, outline=dark)  # cuff
+    for x in (5, 8):
+        h.line([(x, 7), (x, 11)], fill=dark)  # fingers
+    h.line([(4, 14), (4, 19)], fill=light, width=2)
+    img.alpha_composite(hand)
+    img.alpha_composite(hand.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+
+
+def boots(img, d, fill, dark, light, shade):
+    # A pair seen from the side, toes pointing right, one behind the other.
+    for x, y in ((11, 3), (2, 11)):
+        d.polygon([(x, y), (x + 9, y), (x + 9, y + 9), (x + 17, y + 12), (x + 17, y + 17),
+                   (x, y + 17)], fill=fill, outline=dark)
+        d.rectangle([x, y, x + 9, y + 3], fill=shade, outline=dark)           # cuff
+        d.rectangle([x, y + 14, x + 17, y + 17], fill=shade, outline=dark)    # sole
+        d.line([(x + 3, y + 6), (x + 3, y + 11)], fill=light, width=2)
+
+
+ARMOR = [armor(shape)(*colour) for colour in ARMOR_COLOURS
+         for shape in (helmet, chestplate, leggings, gloves, boots)]
+
+
 FISHING = [fishing_rod] + [fish(*c, cooked=cooked) for c in FISH for cooked in (False, True)] + [soggy_boot]
 
 # Animal products, crafted and smelted items, after the shape-based
@@ -494,7 +574,7 @@ DRAWN = [wool, berries, shell, petals, sticks,
          ingot((214, 120, 64), (120, 60, 28), (246, 170, 120)),     # copper
          ingot((240, 200, 60), (150, 110, 20), (255, 236, 140)),    # gold
          charcoal] + TOOLS + FISHING + [treasure_key, wooden_door] + [bed(c) for c in BED_COLOURS] + FARMING + [boat] + [
-         compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)]
+         compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)] + ARMOR
 
 
 def main():

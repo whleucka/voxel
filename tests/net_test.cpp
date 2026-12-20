@@ -103,7 +103,7 @@ TEST_CASE_FIXTURE(LoopbackHost, "a guest's edit reaches the host's world and eve
   guest.send(StartBreak{{5, ground, 5}});
   guest.send(SelectSlot{-1});
   REQUIRE(until(guest, got, has<CommandRejected>));
-  for (int i = 0; i < 12000 / Game::kTickMs; ++i) game.tick();
+  for (int i = 0; i < 30000 / Game::kTickMs; ++i) game.tick();
   guest.send(BreakBlock{{5, ground, 5}});
   got.clear();
   host_events.clear();
@@ -124,6 +124,24 @@ TEST_CASE_FIXTURE(LoopbackHost, "guests see the host in snapshots") {
       if (auto *s = std::get_if<EntitySnapshot>(&e); s && !s->players.empty()) return true;
     return false;
   }));
+}
+
+TEST_CASE_FIXTURE(LoopbackHost, "a guest sees the host's armor, however late they join") {
+  game.setMode(GameMode::Creative);
+  host.send(GiveItem{ItemId::DIAMOND_HELMET, 1});
+  host.send(MoveItems{1, kArmorSlot0, 0}); // the kit has slot 0
+  step();
+  NetConnection guest;
+  std::vector<Event> got;
+  join(guest, got, "Kid");
+  auto wearing = [](const std::vector<Event> &evs) {
+    for (const Event &e : evs)
+      if (const auto *s = std::get_if<EntitySnapshot>(&e))
+        for (const PlayerView &p : s->players)
+          if (p.armor[0] == ItemId::DIAMOND_HELMET) return true;
+    return false;
+  };
+  CHECK(until(guest, got, wearing));
 }
 
 TEST_CASE_FIXTURE(LoopbackHost, "a guest who disconnects leaves the game and is remembered") {

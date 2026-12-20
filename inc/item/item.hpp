@@ -101,11 +101,18 @@ enum class ItemId : uint16_t {
   PANCAKES,
   RAW_MEAT,          // hunting: any hunted animal's
   COOKED_MEAT,
+  // Armor, material by material (see item/armor.hpp).
+  COPPER_HELMET, COPPER_CHESTPLATE, COPPER_LEGGINGS, COPPER_GLOVES, COPPER_BOOTS,
+  GOLD_HELMET, GOLD_CHESTPLATE, GOLD_LEGGINGS, GOLD_GLOVES, GOLD_BOOTS,
+  IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_GLOVES, IRON_BOOTS,
+  EMERALD_HELMET, EMERALD_CHESTPLATE, EMERALD_LEGGINGS, EMERALD_GLOVES, EMERALD_BOOTS,
+  RUBY_HELMET, RUBY_CHESTPLATE, RUBY_LEGGINGS, RUBY_GLOVES, RUBY_BOOTS,
+  DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_GLOVES, DIAMOND_BOOTS,
   // Append only: the numeric value is persisted in inventory saves.
 };
 
 constexpr ItemId kFirstMaterialItem = ItemId::COAL;
-constexpr ItemId kLastMaterialItem = ItemId::COOKED_MEAT;
+constexpr ItemId kLastMaterialItem = ItemId::DIAMOND_BOOTS;
 
 struct ItemIcon {
   enum class Atlas : uint8_t { Block, Item };

@@ -27,7 +27,15 @@ Rect HudLayout::hotbarSlot(int i) const {
 Rect HudLayout::barStrip() const {
   Rect first = hotbarSlot(0);
   float strip_h = std::round(slot * 0.35f);
-  return {first.x, first.y - 2 * gap_ - strip_h, rowWidth(), strip_h};
+  // Room is kept below for the armor bar, so hearts don't jump about.
+  return {first.x, armorStrip().y - gap_ - strip_h, rowWidth(), strip_h};
+}
+
+Rect HudLayout::armorStrip() const {
+  Rect first = hotbarSlot(0);
+  float strip_h = std::round(slot * 0.2f);
+  // As wide as the row of hearts.
+  return {first.x, first.y - 2 * gap_ - strip_h, std::round(slot * 0.35f * 12.0f), strip_h};
 }
 
 Rect HudLayout::breathStrip() const {
@@ -94,6 +102,11 @@ Rect HudLayout::screenSlot(int i) const {
   float left = panel.x + pad;
   float top = panel.y + pad;
 
+  if (Inventory::armorSlot(i)) {
+    Rect worn = armorPanel();
+    return {worn.x + pad + (i - kArmorSlot0) * (slot + gap_), worn.y + pad, slot, slot};
+  }
+
   if (i < kHotbarSlots) {
     float y = top + kStorageRows * slot + (kStorageRows - 1) * gap_ + separator(slot);
     return {left + i * (slot + gap_), y, slot, slot};
@@ -103,7 +116,17 @@ Rect HudLayout::screenSlot(int i) const {
   return {left + col * (slot + gap_), top + row * (slot + gap_), slot, slot};
 }
 
+Rect HudLayout::armorPanel() const {
+  Rect inv = screenPanel();
+  float pad = padding(slot);
+  float pw = kArmorPieces * slot + (kArmorPieces - 1) * gap_ + 2 * pad;
+  float ph = slot + 2 * pad;
+  return {std::round(inv.center().x - pw * 0.5f), inv.y - gap_ * 2 - ph, pw, ph};
+}
+
 std::optional<int> HudLayout::hitTestScreen(float px, float py) const {
+  for (int i = kArmorSlot0; i < kArmorSlot0 + kArmorPieces; ++i)
+    if (screenSlot(i).contains(px, py)) return i;
   for (int i = 0; i < kInventorySlots; ++i)
     if (screenSlot(i).contains(px, py)) return i;
   return std::nullopt;

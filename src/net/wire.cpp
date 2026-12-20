@@ -147,7 +147,8 @@ template <class IO> void fields(IO &io, PlayerLook &m) {
   io(m.figure, m.shirt, m.hair, m.skin, m.eyes);
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
-  io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look);
+  io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,
+     m.armor);
 }
 
 // Commands
@@ -205,7 +206,7 @@ template <class IO> void fields(IO &io, BlockChanged &m) { io(m.pos, m.type); }
 template <class IO> void fields(IO &io, PlayerJoined &m) { io(m.id, m.name); }
 template <class IO> void fields(IO &io, PlayerLeft &m) { io(m.id); }
 template <class IO> void fields(IO &io, CommandRejected &m) { io(m.reason); }
-template <class IO> void fields(IO &io, InventoryContents &m) { io(m.slots); }
+template <class IO> void fields(IO &io, InventoryContents &m) { io(m.slots, m.armor); }
 template <class IO> void fields(IO &io, KnownItems &m) { io(m.ids); }
 template <class IO> void fields(IO &io, ToolBroke &m) { io(m.item); }
 template <class IO> void fields(IO &io, Caught &m) { io(m.item); }

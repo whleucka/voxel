@@ -231,3 +231,113 @@ TEST_CASE("other players are interpolated between snapshots") {
   CHECK_FALSE(views[1].moving);
   CHECK(views[1].crouch);
 }
+
+namespace {
+ArmorLook fullSet(ArmorMaterial material) {
+  ArmorLook armor{};
+  for (int i = 0; i < kArmorPieces; ++i)
+    armor[i] = armorItem(material, static_cast<ArmorPiece>(i));
+  return armor;
+}
+bool sameBox(const ModelBox &a, const ModelBox &b) {
+  return a.offset == b.offset && a.size == b.size && a.color == b.color && a.swing == b.swing &&
+         a.pivot_y == b.pivot_y;
+}
+// Two faces pointing the same way, in one plane and overlapping: they flicker.
+bool flicker(const ModelBox &a, const ModelBox &b) {
+  const glm::vec3 a1 = a.offset + a.size, b1 = b.offset + b.size;
+  for (int k = 0; k < 3; ++k) {
+    bool overlap = true;
+    for (int j : {(k + 1) % 3, (k + 2) % 3})
+      overlap &= std::min(a1[j], b1[j]) - std::max(a.offset[j], b.offset[j]) > 1e-4f;
+    if (overlap && (std::abs(a.offset[k] - b.offset[k]) < 1e-4f || std::abs(a1[k] - b1[k]) < 1e-4f))
+      return true;
+  }
+  return false;
+}
+} // namespace
+
+TEST_CASE("armor goes on top of the figure, which stays as it was") {
+  for (PlayerLook chosen : {kAllChosen, asGirl(kAllChosen)}) {
+    const ResolvedLook look = resolveLook(chosen, "Bea");
+    for (bool seated : {false, true}) {
+      auto build = [&](const ArmorLook &armor) {
+        return seated ? seatedPlayerModel(look, armor) : playerModel(look, armor);
+      };
+      const auto bare = build({});
+      const auto worn = build(fullSet(ArmorMaterial::Ruby));
+      REQUIRE(worn.size() > bare.size());
+      for (size_t i = 0; i < bare.size(); ++i) CHECK(sameBox(bare[i], worn[i]));
+      for (size_t i = bare.size(); i < worn.size(); ++i) {
+        if (seated) CHECK(worn[i].swing == 0);
+        for (size_t j = 0; j < worn.size(); ++j) {
+          if (i == j) continue;
+          CAPTURE(i);
+          CAPTURE(j);
+          CAPTURE(seated);
+          CAPTURE(look.girl);
+          CHECK_FALSE(flicker(worn[i], worn[j]));
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("each armor piece shows alone, in its material's own colour") {
+  const ResolvedLook look = resolveLook({}, "Bea");
+  const size_t bare = playerModel(look).size();
+  std::set<std::tuple<float, float, float>> colours;
+  for (int material = 0; material < kArmorMaterials; ++material) {
+    for (int piece = 0; piece < kArmorPieces; ++piece) {
+      ArmorLook armor{};
+      armor[piece] = armorItem(static_cast<ArmorMaterial>(material), static_cast<ArmorPiece>(piece));
+      const auto model = playerModel(look, armor);
+      REQUIRE(model.size() > bare);
+      const glm::vec3 c = model[bare].color;
+      colours.insert({c.r, c.g, c.b});
+    }
+  }
+  CHECK(colours.size() == kArmorMaterials);
+}
+
+TEST_CASE("armor on limbs swings with them") {
+  const ResolvedLook look = resolveLook({}, "Bea");
+  const size_t bare = playerModel(look).size();
+  const auto model = playerModel(look, fullSet(ArmorMaterial::Iron));
+  int swinging = 0;
+  for (size_t i = bare; i < model.size(); ++i) {
+    const ModelBox &b = model[i];
+    if (!b.swing) continue;
+    ++swinging;
+    const float x = b.offset.x + b.size.x * 0.5f;
+    const bool arm = b.pivot_y == 1.40f;
+    CHECK((arm || b.pivot_y == 0.75f));
+    CHECK(b.swing == ((x < 0.0f) != arm ? 1 : -1)); // as the limb under it
+  }
+  CHECK(swinging == 18);
+}
+
+TEST_CASE("a chestplate covers the arms from shoulder to hand") {
+  for (PlayerLook chosen : {PlayerLook{}, asGirl({})}) {
+    const ResolvedLook look = resolveLook(chosen, "Bea");
+    ArmorLook armor{};
+    armor[static_cast<int>(ArmorPiece::Chestplate)] = ItemId::IRON_CHESTPLATE;
+    const size_t bare = playerModel(look).size();
+    const auto model = playerModel(look, armor);
+    // Up each arm's middle, clear of the hand: armor all the way.
+    for (const ModelBox &arm : playerModel(look)) {
+      if (!arm.swing || arm.offset.y != 0.90f) continue;
+      const float x = arm.offset.x + arm.size.x * 0.5f;
+      for (float y = 0.92f; y < 1.40f; y += 0.01f) {
+        bool covered = false;
+        for (size_t i = bare; i < model.size(); ++i) {
+          const ModelBox &b = model[i];
+          covered |= x > b.offset.x && x < b.offset.x + b.size.x && y >= b.offset.y &&
+                     y <= b.offset.y + b.size.y && b.swing == arm.swing;
+        }
+        CAPTURE(y);
+        CHECK(covered);
+      }
+    }
+  }
+}

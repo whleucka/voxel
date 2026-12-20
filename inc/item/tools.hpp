@@ -22,7 +22,8 @@ ItemId toolItem(ToolKind kind, Tier tier);
 
 int miningSpeed(Tier tier); // how many times faster than a bare hand
 int maxUses(Tier tier);     // before it breaks
-// Uses before this item breaks: a tool's tier uses, the fishing rod's, or 0
+// Uses before this item breaks: a tool's tier uses, the fishing rod's, a
+// piece of armor's points (it doesn't break, see item/armor.hpp), or 0
 // for anything that doesn't wear. The watering can's is the splashes a full
 // can holds; it empties instead of breaking.
 constexpr int kCanSplashes = 10;

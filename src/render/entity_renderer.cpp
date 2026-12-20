@@ -410,9 +410,9 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
   for (const PlayerView &p : players) {
     const ResolvedLook look = resolveLook(p.look, p.name);
     if (p.riding)
-      drawModel(seatedPlayerModel(look), p.position, playerModelYaw(p.yaw), false, world, now);
+      drawModel(seatedPlayerModel(look, p.armor), p.position, playerModelYaw(p.yaw), false, world, now);
     else
-      drawModel(playerModel(look), p.position, playerModelYaw(p.yaw), p.moving, world, now,
+      drawModel(playerModel(look, p.armor), p.position, playerModelYaw(p.yaw), p.moving, world, now,
                 p.sleeping);
   }
 

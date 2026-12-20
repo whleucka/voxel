@@ -501,6 +501,9 @@ private:
   // Where a player's map points home: their bed, or the world spawn.
   glm::ivec3 home(const PlayerState &ps);
   Client *clientOf(PlayerId id);
+  // Damage from the world or a creature: armor takes it first. (Drowning
+  // goes straight to Vitals: armor's no help there.)
+  void hurt(PlayerState &ps, int amount);
   // A Treasure Key held: it's used up and the chest is filled with loot.
   // False (nothing changed) without a key.
   bool unlockTreasure(Client &client, PlayerState &ps, glm::ivec3 pos);

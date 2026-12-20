@@ -4,6 +4,7 @@
 #include "block/door.hpp"
 #include "block/plant.hpp"
 #include "block/stairs.hpp"
+#include <algorithm>
 
 Toughness toughness(BlockType b) {
   using enum BlockType;
@@ -74,14 +75,24 @@ bool rightTool(const Toughness &t, ToolKind kind) {
   return kind != ToolKind::None && (kind == t.best || kind == t.also);
 }
 
+// Time without a right tool: stone and wood far slower, earth twice as slow,
+// but never pushed past half a minute (and never quicker than the base).
+int untooledMs(const Toughness &t) {
+  constexpr int kCapMs = 30000;
+  // Leaves (the blocks a sword also cuts) and things with no tool: unchanged.
+  if (t.best == ToolKind::None || t.also == ToolKind::Sword) return t.hand_ms;
+  int times = t.best == ToolKind::Shovel ? 2 : 3;
+  return std::max(t.hand_ms, std::min(t.hand_ms * times, kCapMs));
+}
+
 } // namespace
 
 int breakMs(BlockType block, ItemId held) {
   Toughness t = toughness(block);
   if (!t.breakable) return -1;
   Tool tool = toolOf(held);
-  int speed = rightTool(t, tool.kind) ? miningSpeed(tool.tier) : 1;
-  return t.hand_ms / speed;
+  if (!rightTool(t, tool.kind)) return untooledMs(t);
+  return t.hand_ms / miningSpeed(tool.tier);
 }
 
 bool dropsWith(BlockType block, ItemId held) {

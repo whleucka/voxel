@@ -4,25 +4,43 @@
 #include "item/mining.hpp"
 
 TEST_CASE("bare hands: slow, and stone and ore give nothing") {
-  CHECK(breakMs(BlockType::DIRT, ItemId::NONE) == 750);
-  CHECK(breakMs(BlockType::OAK_LOG, ItemId::NONE) == 3000);
-  CHECK(breakMs(BlockType::STONE, ItemId::NONE) == 7500);
-  CHECK(breakMs(BlockType::DIAMOND_ORE, ItemId::NONE) == 12000);
+  CHECK(breakMs(BlockType::DIRT, ItemId::NONE) == 1500);
+  CHECK(breakMs(BlockType::OAK_LOG, ItemId::NONE) == 9000);
+  CHECK(breakMs(BlockType::STONE, ItemId::NONE) == 22500);
+  CHECK(breakMs(BlockType::DIAMOND_ORE, ItemId::NONE) == 30000);
   CHECK(dropsWith(BlockType::DIRT, ItemId::NONE));
   CHECK(dropsWith(BlockType::OAK_LOG, ItemId::NONE)); // you can always get started
   CHECK_FALSE(dropsWith(BlockType::STONE, ItemId::NONE));
   CHECK_FALSE(dropsWith(BlockType::COAL_ORE, ItemId::NONE));
 }
 
-TEST_CASE("the right tool divides the time by its speed; the wrong one doesn't help") {
+TEST_CASE("the right tool divides the time by its speed; the wrong one is slow") {
   CHECK(breakMs(BlockType::STONE, ItemId::WOOD_PICKAXE) == 3750);
   CHECK(breakMs(BlockType::STONE, ItemId::DIAMOND_PICKAXE) == 625);
   CHECK(breakMs(BlockType::OAK_LOG, ItemId::STONE_AXE) == 750);
   CHECK(breakMs(BlockType::SAND, ItemId::IRON_SHOVEL) == 93);
-  CHECK(breakMs(BlockType::STONE, ItemId::DIAMOND_SHOVEL) == 7500);
-  CHECK(breakMs(BlockType::OAK_LOG, ItemId::DIAMOND_PICKAXE) == 3000);
+  CHECK(breakMs(BlockType::STONE, ItemId::DIAMOND_SHOVEL) == 22500);
+  CHECK(breakMs(BlockType::OAK_LOG, ItemId::DIAMOND_PICKAXE) == 9000);
   CHECK(breakMs(BlockType::OAK_LEAF, ItemId::WOOD_SWORD) == 150); // swords cut leaves
-  CHECK(breakMs(BlockType::STONE, itemForBlock(BlockType::DIRT)) == 7500); // a block in hand
+  CHECK(breakMs(BlockType::STONE, itemForBlock(BlockType::DIRT)) == 22500); // a block in hand
+}
+
+TEST_CASE("without the right tool it is slower, up to half a minute") {
+  CHECK(breakMs(BlockType::COBBLESTONE, ItemId::WOOD_AXE) == 22500);
+  CHECK(breakMs(BlockType::DIRT, ItemId::DIAMOND_PICKAXE) == 1500);
+  CHECK(breakMs(BlockType::SNOW, ItemId::NONE) == 1500);
+  CHECK(breakMs(BlockType::CRAFTING_TABLE, ItemId::NONE) == 9000);
+  CHECK(breakMs(BlockType::GLASS, ItemId::NONE) == 1800);
+  CHECK(breakMs(BlockType::COAL_ORE, ItemId::NONE) == 30000);
+  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::NONE) == 60000); // already past the cap
+  CHECK(breakMs(BlockType::OAK_LEAF, ItemId::NONE) == 300);   // leaves don't care
+  CHECK(breakMs(BlockType::OAK_LEAF, ItemId::WOOD_PICKAXE) == 300);
+  CHECK(breakMs(BlockType::TNT, ItemId::NONE) == 0);
+  // With the right tool nothing has changed.
+  CHECK(breakMs(BlockType::DIRT, ItemId::WOOD_SHOVEL) == 375);
+  CHECK(breakMs(BlockType::OAK_LOG, ItemId::WOOD_AXE) == 1500);
+  CHECK(breakMs(BlockType::DIAMOND_ORE, ItemId::IRON_PICKAXE) == 1500);
+  CHECK(breakMs(BlockType::OBSIDIAN, ItemId::DIAMOND_PICKAXE) == 5000);
 }
 
 TEST_CASE("ore gates: each ore needs a good enough pickaxe to drop") {
@@ -77,7 +95,7 @@ TEST_CASE("every breakable block breaks in a sensible time") {
     }
     CHECK(ms >= 300);
     // Obsidian is meant to be a slog (5 s with a diamond pickaxe).
-    CHECK(ms <= (b == BlockType::OBSIDIAN ? 60000 : 12000));
+    CHECK(ms <= (b == BlockType::OBSIDIAN ? 60000 : 30000));
     CHECK(breakMs(b, ItemId::DIAMOND_PICKAXE) <= ms);
   }
 }

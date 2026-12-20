@@ -108,7 +108,7 @@ TEST_CASE_FIXTURE(Sessions, "edits made after joining reach the guest's world") 
   // Survival breaking takes time: start, then give it long enough.
   host->connection().send(StartBreak{{5, ground, 5}});
   host->game()->pump();
-  for (int i = 0; i < 12000 / Game::kTickMs; ++i) host->game()->tick();
+  for (int i = 0; i < 30000 / Game::kTickMs; ++i) host->game()->tick();
   host->connection().send(BreakBlock{{5, ground, 5}});
   got.clear();
   REQUIRE(until(*guest, got, has<BlockChanged>));

@@ -37,6 +37,7 @@ bool InventoryScreen::usable(MaybeSlot slot) const {
 }
 
 const ItemStack &InventoryScreen::at(int slot, const Inventory::Slots &inv) const {
+  if (Inventory::armorSlot(slot)) return armor_[slot - kArmorSlot0];
   return isContainerSlot(slot) ? container_->slots[slot - kContainerSlot0] : inv[slot];
 }
 
@@ -75,6 +76,17 @@ std::optional<MoveItems> InventoryScreen::shiftClick(MaybeSlot slot,
     if (auto to = roomFor(moving, inv, 0, kInventorySlots)) return MoveItems{*slot, *to, 0};
     return std::nullopt;
   }
+
+  if (Inventory::armorSlot(*slot)) { // take it off
+    for (auto [begin, end] : {std::pair{kHotbarSlots, kInventorySlots}, {0, kHotbarSlots}})
+      if (auto to = roomFor(moving, inv, begin, end)) return MoveItems{*slot, *to, 0};
+    return std::nullopt;
+  }
+
+  // Put armor on, if that place is bare (and nothing's open to put it in).
+  if (const std::optional<Armor> a = armorOf(moving.id);
+      a && !container_ && armor_[static_cast<int>(a->piece)].empty())
+    return MoveItems{*slot, kArmorSlot0 + static_cast<int>(a->piece), 0};
 
   if (container_) {
     const std::vector<ItemStack> &there = container_->slots;

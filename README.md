@@ -36,6 +36,7 @@
 - **TNT:** craft it from coal and sand, light it with a torch, and stand back ([more below](#tnt)).
 - **Farming:** till soil with a hoe, plant wheat, carrots and strawberries, keep them watered, and harvest them for food ([more below](#farming)).
 - **Tools and weapons:** pickaxes, axes, shovels, swords and hoes from wood to diamond; mining takes time and the best ore needs the best picks ([more below](#tools-and-weapons)).
+- **Armor:** helmets, chestplates, leggings, gloves and boots in copper, gold, iron, emerald, ruby and diamond ([more below](#armor)).
 - **Creative mode:** fly, build without running out, and pick from every block, including planks, bricks, glass, eight bright colors, lamps and glowing lava. Lava is hot: it burns, and you keep burning a moment after you climb out, unless you jump in water. It runs slowly, falling off ledges and spreading up to three blocks across the ground, and dries up if you plug its source. Where it meets water it hardens: a source into **obsidian** (dig it with an iron pickaxe or better), flowing lava into cobblestone.
 - **Water:** dig into a lake or the sea and the water runs out after you: it pours over ledges and spreads up to four blocks across the ground from where it lands, sloping down as it goes, so a waterfall into a cave makes a pool at its foot instead of flooding the cave. Plug what feeds it and it dries up; a hole dug in the sea's surface just fills back in.
 - **Play together:** host a world on your home network, and up to 8 players can join from the title screen.
@@ -266,8 +267,10 @@ everything in it.
 ## Tools and weapons
 
 In survival, blocks take time to break: **hold** the left button and a ring
-round the crosshair fills up. Bare hands are slow, and stone and ore give
-nothing without a pickaxe, so start by punching a tree.
+round the crosshair fills up. The wrong tool or a bare hand is very slow
+(stone and wood take three times as long, dirt, sand and snow twice), and
+stone and ore give nothing without a pickaxe, so start by punching a tree and
+making tools.
 
 Make tools at a Crafting Table from sticks and a material:
 
@@ -286,6 +289,12 @@ the game tells you which pickaxe you need. Tools wear out (watch the bar under t
 icon). Gem tools have a trick each: a ruby sword sets enemies alight, an
 emerald pickaxe sometimes doubles ore, and diamond is the fastest and
 toughest. Creative breaks everything in one hit, as before.
+
+## Armor
+
+Craft armor at a Crafting Table from ingots (copper, gold, iron) or gems (emerald, ruby, diamond): a helmet takes 5, a chestplate 8, leggings 7, gloves 4 and boots 4. Open your inventory and shift-click a piece to put it on (or move it into its slot above the inventory). Other players see what you're wearing.
+
+Armor points take damage before your health does, from everything but drowning. The bar under your hearts shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
 
 ## Chests and treasure
 

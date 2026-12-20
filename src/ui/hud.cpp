@@ -176,6 +176,22 @@ void Hud::drawInventoryScreen(const HudLayout &layout, const Inventory::Slots &i
   std::optional<int> held = screen.held();
   std::optional<int> hover = layout.hitTestScreen(mouse.x, mouse.y);
 
+  // What's worn, above: a faint iron piece shows what goes in an empty slot.
+  const Inventory::ArmorSlots &worn = screen.armor();
+  Rect above = layout.armorPanel();
+  dl->AddRectFilled(ImVec2(above.x, above.y), ImVec2(above.right(), above.bottom()),
+                    rgba(30, 30, 36, 0.92f), layout.slotSize() * 0.12f);
+  for (int i = 0; i < kArmorPieces; ++i) {
+    const Rect r = layout.screenSlot(kArmorSlot0 + i);
+    const bool is_held = held && *held == kArmorSlot0 + i;
+    drawSlot(dl, r, worn[i], hover && *hover == kArmorSlot0 + i, is_held ? 0.35f : 1.0f, -1);
+    if (worn[i].empty())
+      drawIcon(dl, r, armorItem(ArmorMaterial::Iron, static_cast<ArmorPiece>(i)), 0.2f);
+  }
+  auto stackAt = [&](int i) -> const ItemStack & {
+    return Inventory::armorSlot(i) ? worn[i - kArmorSlot0] : inv[i];
+  };
+
   // A stack held from a furnace slot is drawn by drawFurnace.
   if (held && !Inventory::validSlot(*held)) held.reset();
   for (int i = 0; i < kInventorySlots; ++i) {
@@ -187,13 +203,21 @@ void Hud::drawInventoryScreen(const HudLayout &layout, const Inventory::Slots &i
   // Draw on the foreground list so the carried stack and tooltip sit above
   // everything, including the panel.
   ImDrawList *fg = ImGui::GetForegroundDrawList();
-  if (held && !inv[*held].empty()) {
+  if (held && !stackAt(*held).empty()) {
     float s = layout.slotSize();
     Rect carried{mouse.x - s * 0.5f, mouse.y - s * 0.5f, s, s};
-    drawIcon(fg, carried, inv[*held].id, 1.0f);
-    drawCount(fg, carried, inv[*held].count, 1.0f);
-  } else if (hover && !inv[*hover].empty()) {
-    std::string name(itemDef(inv[*hover].id).name);
+    drawIcon(fg, carried, stackAt(*held).id, 1.0f);
+    drawCount(fg, carried, stackAt(*held).count, 1.0f);
+  } else if (hover && !stackAt(*hover).empty()) {
+    const ItemStack &over = stackAt(*hover);
+    std::string name(itemDef(over.id).name);
+    if (const std::optional<Armor> a = armorOf(over.id)) {
+      name += "  " + std::to_string(std::max(0, armorPoints(over.id) - over.wear)) + "/" +
+              std::to_string(armorPoints(over.id)) + " AP";
+      if (over.wear > 0)
+        name += "  (repair: drop " + std::string(itemDef(armorIngredient(a->material)).name) +
+                " on it)";
+    }
     float size = std::round(layout.slotSize() * 0.3f);
     ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
     ImVec2 pos(mouse.x + 14, mouse.y - ext.y - 6);
@@ -629,6 +653,27 @@ void Hud::drawVitals(const HudLayout &layout, const VitalsChanged &v, double now
     fg->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(e, d.y), red, clear, clear, red);
     fg->AddRectFilledMultiColor(ImVec2(d.x - e, 0), d, clear, red, red, clear);
   }
+}
+
+void Hud::drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn) {
+  int left = 0, max = 0;
+  for (const ItemStack &s : worn) {
+    left += std::max(0, armorPoints(s.id) - s.wear);
+    max += armorPoints(s.id);
+  }
+  if (max == 0) return; // nothing on: no bar
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const Rect r = layout.armorStrip();
+  dl->AddRectFilled(ImVec2(r.x - 1, r.y - 1), ImVec2(r.right() + 1, r.bottom() + 1),
+                    IM_COL32(0, 0, 0, 200));
+  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), IM_COL32(60, 60, 60, 230));
+  const float fill = std::round(r.w * static_cast<float>(left) / max);
+  dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.x + fill, r.bottom()),
+                    IM_COL32(150, 190, 235, 255));
+  const std::string text = std::to_string(left) + " AP";
+  const float size = std::round(r.h * 1.9f);
+  shadowText(dl, size, ImVec2(r.right() + r.h, r.y + (r.h - size) * 0.5f),
+             rgba(255, 255, 255, 1.0f), 1.0f, text.c_str());
 }
 
 void Hud::drawSleep(float fade, int sleepers, int living) {

@@ -16,7 +16,7 @@
 //          values; strings are u16 length + bytes.
 namespace wire {
 
-constexpr uint16_t kProtocolVersion = 39; // 39: worldgen v11 (climate, new biomes, savanna blocks)
+constexpr uint16_t kProtocolVersion = 40; // 39: worldgen v11 (climate, new biomes, savanna blocks)
 constexpr uint32_t kMaxFrame = 4 * 1024 * 1024;
 
 std::vector<uint8_t> encode(const Command &cmd);

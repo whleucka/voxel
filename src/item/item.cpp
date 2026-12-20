@@ -97,8 +97,40 @@ constexpr std::array<Material, kMaterialCount> kMaterials = {{
     {"Pancakes", 6},
     {"Raw Meat", 2},
     {"Cooked Meat", 8},
+    {"Copper Helmet", 0, 1},
+    {"Copper Chestplate", 0, 1},
+    {"Copper Leggings", 0, 1},
+    {"Copper Gloves", 0, 1},
+    {"Copper Boots", 0, 1},
+    {"Gold Helmet", 0, 1},
+    {"Gold Chestplate", 0, 1},
+    {"Gold Leggings", 0, 1},
+    {"Gold Gloves", 0, 1},
+    {"Gold Boots", 0, 1},
+    {"Iron Helmet", 0, 1},
+    {"Iron Chestplate", 0, 1},
+    {"Iron Leggings", 0, 1},
+    {"Iron Gloves", 0, 1},
+    {"Iron Boots", 0, 1},
+    {"Emerald Helmet", 0, 1},
+    {"Emerald Chestplate", 0, 1},
+    {"Emerald Leggings", 0, 1},
+    {"Emerald Gloves", 0, 1},
+    {"Emerald Boots", 0, 1},
+    {"Ruby Helmet", 0, 1},
+    {"Ruby Chestplate", 0, 1},
+    {"Ruby Leggings", 0, 1},
+    {"Ruby Gloves", 0, 1},
+    {"Ruby Boots", 0, 1},
+    {"Diamond Helmet", 0, 1},
+    {"Diamond Chestplate", 0, 1},
+    {"Diamond Leggings", 0, 1},
+    {"Diamond Gloves", 0, 1},
+    {"Diamond Boots", 0, 1},
 }};
 constexpr int kItemAtlasCols = 8;
+// Only the atlas's left half is used: past it an icon would draw blank.
+static_assert(kMaterialCount <= kItemAtlasCols * 16, "the item atlas is full");
 
 bool isPlaceableBlock(uint16_t v) {
   if (v == 0 || v > static_cast<uint16_t>(kLastBlockType)) return false;

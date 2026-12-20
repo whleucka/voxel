@@ -1,4 +1,5 @@
 #include "entity/player_model.hpp"
+#include <utility>
 
 namespace {
 
@@ -49,9 +50,111 @@ ModelBox cuff(glm::vec3 offset, glm::vec3 size, glm::vec3 color, int swing, floa
   return box;
 }
 
+// By ArmorMaterial.
+glm::vec3 armorColor(ArmorMaterial material) {
+  constexpr std::array<std::array<int, 3>, kArmorMaterials> kRgb = {{{200, 117, 73},
+                                                                     {245, 205, 60},
+                                                                     {200, 204, 210},
+                                                                     {46, 190, 100},
+                                                                     {210, 40, 70},
+                                                                     {90, 220, 225}}};
+  const auto &c = kRgb[static_cast<int>(material)];
+  return glm::vec3(c[0], c[1], c[2]) / 255.0f;
+}
+
+// The worn pieces, a little bigger than what they cover. No two faces lie in
+// the same plane where they overlap, which would flicker.
+void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLook &armor,
+              bool seated) {
+  const Build b = buildOf(look);
+  const float drop = seated ? -0.75f : 0.0f; // everything above the hips
+  glm::vec3 color{}, trim{};
+  auto wears = [&](ArmorPiece piece) {
+    const std::optional<Armor> a = armorOf(armor[static_cast<int>(piece)]);
+    if (!a) return false;
+    color = armorColor(a->material);
+    trim = color * 0.65f;
+    return true;
+  };
+  // By opposite corners. `pivot_y` matters to swinging boxes only.
+  auto box = [&](glm::vec3 lo, glm::vec3 hi, glm::vec3 c, int swing = 0, float pivot_y = -1.0f) {
+    m.push_back(cuff(lo, hi - lo, c, seated ? 0 : swing, pivot_y));
+  };
+  // Left then right: where each leg starts and its swing.
+  const std::array<std::pair<float, int>, 2> legs = {
+      {{-b.leg_x, +1}, {-b.leg_x + b.leg_w + 0.02f, -1}}};
+  // A box around a leg, reaching `out` beyond its outer side and `in` beyond
+  // its inner one (small, or the two legs' boxes would meet).
+  auto aroundLeg = [&](int i, float out, float in, float y0, float y1, float z0, float z1,
+                       glm::vec3 c) {
+    const float x = legs[i].first;
+    box({x - (i == 0 ? out : in), y0, z0}, {x + b.leg_w + (i == 0 ? in : out), y1, z1}, c,
+        legs[i].second, 0.75f);
+  };
+  // The same for an arm, mirrored about the body's middle.
+  auto aroundArm = [&](int i, float out, float in, float y0, float y1, float z, glm::vec3 c) {
+    const float lo = -b.arm_x - out, hi = -b.body_x + in;
+    box({i == 0 ? lo : -hi, y0 + drop, -z}, {i == 0 ? hi : -lo, y1 + drop, z}, c,
+        i == 0 ? -1 : +1, 1.40f);
+  };
+
+  if (wears(ArmorPiece::Helmet)) {
+    const float y = 1.40f + drop; // the head's bottom; the face stays bare
+    box({-0.245f, y + 0.29f, -0.245f}, {0.245f, y + 0.45f, 0.245f}, color);
+    box({-0.252f, y + 0.288f, -0.252f}, {0.252f, y + 0.325f, 0.252f}, trim); // brim
+    box({-0.035f, y + 0.43f, -0.20f}, {0.035f, y + 0.485f, 0.20f}, trim);    // crest
+    for (float x : {-0.235f, 0.205f}) // over the ears
+      box({x, y + 0.05f, -0.17f}, {x + 0.03f, y + 0.30f, 0.232f}, color);
+    box({-0.23f, y + 0.06f, 0.19f}, {0.23f, y + 0.305f, 0.238f}, color); // neck guard
+  }
+  if (wears(ArmorPiece::Chestplate)) {
+    const float x = b.body_x + 0.012f;
+    box({-x, 0.80f + drop, -0.145f}, {x, 1.41f + drop, 0.145f}, color);
+    box({-0.07f, 1.10f + drop, -0.157f}, {0.07f, 1.26f + drop, -0.14f}, trim); // emblem
+    for (int i : {0, 1}) { // shoulders, and sleeves down to the hands
+      aroundArm(i, 0.017f, 0.007f, 0.915f, 1.18f, 0.133f, color);
+      aroundArm(i, 0.025f, 0.005f, 1.17f, 1.43f, 0.138f, color);
+      aroundArm(i, 0.031f, 0.008f, 1.166f, 1.21f, 0.151f, trim);
+    }
+  }
+  if (wears(ArmorPiece::Leggings)) {
+    const float hips = b.body_x + 0.006f, belt = b.body_x + 0.024f;
+    box({-hips, 0.73f + drop, -0.138f}, {hips, 0.83f + drop, 0.138f}, color);
+    box({-belt, 0.765f + drop, -0.15f}, {belt, 0.815f + drop, 0.15f}, trim);
+    for (int i : {0, 1}) {
+      const float x = legs[i].first;
+      if (seated) {
+        aroundLeg(i, 0.015f, 0.006f, -0.006f, 0.252f, -0.25f, 0.134f, color);
+        box({x + 0.05f, 0.24f, -0.20f}, {x + b.leg_w - 0.05f, 0.266f, -0.11f}, trim); // knee
+      } else {
+        aroundLeg(i, 0.015f, 0.006f, 0.22f, 0.76f, -0.134f, 0.134f, color);
+        box({x + 0.05f, 0.40f, -0.148f}, {x + b.leg_w - 0.05f, 0.49f, -0.12f}, trim,
+            legs[i].second, 0.75f);
+      }
+    }
+  }
+  if (wears(ArmorPiece::Gloves)) {
+    for (int i : {0, 1}) {
+      aroundArm(i, 0.014f, 0.014f, 0.77f, 0.93f, 0.137f, color);
+      aroundArm(i, 0.02f, 0.019f, 0.89f, 0.938f, 0.142f, trim);
+    }
+  }
+  if (wears(ArmorPiece::Boots)) {
+    for (int i : {0, 1}) {
+      if (seated) { // the feet point forwards
+        aroundLeg(i, 0.018f, 0.008f, -0.01f, 0.29f, -0.495f, -0.24f, color);
+        aroundLeg(i, 0.023f, 0.009f, -0.014f, 0.296f, -0.285f, -0.233f, trim);
+      } else {
+        aroundLeg(i, 0.018f, 0.008f, -0.005f, 0.24f, -0.155f, 0.15f, color);
+        aroundLeg(i, 0.023f, 0.009f, 0.20f, 0.246f, -0.162f, 0.157f, trim);
+      }
+    }
+  }
+}
+
 } // namespace
 
-std::vector<ModelBox> playerModel(const ResolvedLook &look) {
+std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor) {
   const glm::vec3 pants{0.20f, 0.24f, 0.40f}, shoes{0.15f, 0.12f, 0.10f};
   const Build b = buildOf(look);
   const float right_leg = -b.leg_x + b.leg_w + 0.02f;
@@ -67,10 +170,11 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look) {
       cuff({b.body_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, +1, 1.40f),
   };
   addHead(m, look, 1.40f);
+  addArmor(m, look, armor, false);
   return m;
 }
 
-std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look) {
+std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor) {
   const glm::vec3 pants{0.20f, 0.24f, 0.40f}, shoes{0.15f, 0.12f, 0.10f};
   const Build b = buildOf(look);
   const float right_leg = -b.leg_x + b.leg_w + 0.02f;
@@ -87,6 +191,7 @@ std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look) {
       cuff({b.body_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f),
   };
   addHead(m, look, 0.65f);
+  addArmor(m, look, armor, true);
   return m;
 }
 

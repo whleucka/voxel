@@ -24,6 +24,20 @@
 
 namespace {
 
+// An inventory as the save keeps it: its slots, then the armor worn. Older
+// files have only the first part.
+std::vector<ItemStack> savedSlots(const Inventory &inv) {
+  std::vector<ItemStack> out(inv.slots().begin(), inv.slots().end());
+  out.insert(out.end(), inv.armor().begin(), inv.armor().end());
+  return out;
+}
+
+void restoreSlots(Inventory &inv, const std::vector<ItemStack> &saved) {
+  for (int i = 0; i < static_cast<int>(saved.size()) && i < kInventorySlots + kArmorPieces; ++i)
+    inv.set(i < kInventorySlots ? i : kArmorSlot0 + i - kInventorySlots, saved[i]);
+}
+
+
 // The files of a saved world, other than its guests.
 constexpr const char *kWorldFiles[] = {"level.dat",     "player.dat",     "edits.dat",
                                        "inventory.dat", "discovered.dat", "furnaces.dat",
@@ -167,7 +181,7 @@ bool Game::save() {
   // Same rule for the inventory; with neither a host nor a saved one there is
   // nothing to write, and the next join gets the starter kit.
   std::optional<std::vector<ItemStack>> inv = saved_inventory;
-  if (host) inv.emplace(host->inventory.slots().begin(), host->inventory.slots().end());
+  if (host) inv = savedSlots(host->inventory);
   std::optional<std::vector<ItemId>> discovered = saved_discovered;
   if (host) discovered = seenList(host->seen);
   std::optional<JournalProgress> journal = saved_journal;
@@ -282,7 +296,7 @@ void Game::storeGuest(const PlayerState &ps) {
   WorldSave::GuestRecord rec;
   rec.player = {standingPosition(ps), ps.yaw, ps.pitch, ps.selected_slot,
                 static_cast<uint8_t>(ps.fly ? 1 : 0), ps.bed, ps.pins};
-  rec.inventory.assign(ps.inventory.slots().begin(), ps.inventory.slots().end());
+  rec.inventory = savedSlots(ps.inventory);
   rec.discovered = seenList(ps.seen);
   rec.journal = ps.journal;
   guest_records[ps.name] = std::move(rec);
@@ -373,7 +387,8 @@ void Game::sendInventory(Client &client, PlayerState &ps) {
   // Every way an item arrives (pickups, crafting, the palette, the kit, a
   // loaded save) ends here, so this is where items count as seen.
   for (const ItemStack &s : ps.inventory.slots()) see(ps.seen, s.id);
-  client.link->deliver(InventoryContents{ps.inventory.slots()});
+  for (const ItemStack &s : ps.inventory.armor()) see(ps.seen, s.id);
+  client.link->deliver(InventoryContents{ps.inventory.slots(), ps.inventory.armor()});
   SeenItems fresh = ps.seen & ~ps.seen_sent;
   if (fresh.any()) {
     client.link->deliver(KnownItems{seenList(fresh)});
@@ -562,7 +577,7 @@ void Game::sendEntitySnapshots() {
                               other.crouch, other.sleeping_in.has_value(), false,
                               other.riding ? other.riding->boat : 0,
                               static_cast<uint8_t>(other.riding ? other.riding->seat : 0),
-                              other.look});
+                              other.look, wornBy(other.inventory.armor())});
     }
     client.link->deliver(std::move(snap));
   }
@@ -788,13 +803,11 @@ void Game::apply(Client &client, const Join &cmd) {
   // A guest gets their record's inventory and the host takes over the saved
   // one, like the saved player; anyone without one starts with the kit.
   if (rec) {
-    for (int i = 0; i < kInventorySlots && i < static_cast<int>(rec->inventory.size()); ++i)
-      ps.inventory.set(i, rec->inventory[i]);
+    restoreSlots(ps.inventory, rec->inventory);
     for (ItemId id : rec->discovered) see(ps.seen, id);
     ps.journal = rec->journal;
   } else if (client.role == Role::Host && saved_inventory) {
-    for (int i = 0; i < kInventorySlots && i < static_cast<int>(saved_inventory->size()); ++i)
-      ps.inventory.set(i, (*saved_inventory)[i]);
+    restoreSlots(ps.inventory, *saved_inventory);
     saved_inventory.reset();
   } else {
     ps.inventory = starterKit();
@@ -890,7 +903,7 @@ void Game::apply(Client &client, const MovePlayer &cmd) {
   const bool on_ladder = body.onLadder(&world_);
   int fall = ps->fall.update(cmd.position.y, cmd.on_ground, cmd.in_water || on_ladder, cmd.fly);
   if (fall > 0 && rules().damage) {
-    ps->vitals.damage(fall);
+    hurt(*ps, fall);
     ps->hurt_by = "fell too far";
   }
 }
@@ -2101,8 +2114,13 @@ void Game::apply(Client &client, const MoveItems &cmd) {
   ItemStack src = isContainerSlot(cmd.from) ? *slotOf(cmd.from) : ps->inventory.slot(cmd.from);
   ItemStack dst = isContainerSlot(cmd.to) ? *slotOf(cmd.to) : ps->inventory.slot(cmd.to);
   bool swapping = !dst.empty() && dst.id != src.id;
-  if (src.empty() || !takes(cmd.to, src.id) || (swapping && !takes(cmd.from, dst.id)) ||
-      !moveStack(src, dst, cmd.count))
+  // Mending works across a chest and the inventory too; anything else is a
+  // move, which both ends must allow.
+  if (src.empty() ||
+      !(repairArmor(src, dst) ||
+        (takes(cmd.to, src.id) && (!swapping || takes(cmd.from, dst.id)) &&
+         Inventory::accepts(cmd.to, src.id) &&
+         (!swapping || Inventory::accepts(cmd.from, dst.id)) && moveStack(src, dst, cmd.count))))
     return reject(client, "move: not allowed");
 
   auto store = [&](int slot, const ItemStack &s) {
@@ -2624,7 +2642,9 @@ void Game::apply(Client &client, const ReelIn &) {
     dropItem(left, ps->position + glm::vec3(0.0f, 0.5f, 0.0f), glm::vec3(0.0f),
              kBreakDropDelayMs);
   client.link->deliver(Caught{got.id});
-  if (rules().timed_mining) spendUse(client, *ps);
+  // Only the rod wears, even if they've switched since the line's last check.
+  if (rules().timed_mining && ps->inventory.slot(ps->selected_slot).id == ItemId::FISHING_ROD)
+    spendUse(client, *ps);
   sendInventory(client, *ps);
 }
 
@@ -2727,10 +2747,19 @@ void Game::prickPlayers() {
         for (int x = lo.x; x <= hi.x && !touching; ++x)
           touching = world_.getBlockAt(glm::vec3(x, y, z) + 0.5f) == BlockType::CACTUS;
     if (!touching) continue;
-    ps.vitals.damage(kPrickDamage);
+    hurt(ps, kPrickDamage);
     ps.hurt_by = "was pricked by a cactus";
     ps.prick_cooldown_ms = kPrickCooldownMs;
   }
+}
+
+void Game::hurt(PlayerState &ps, int amount) {
+  if (ps.vitals.dead() || amount <= 0) return;
+  const int through = ps.inventory.absorb(amount);
+  ps.vitals.damage(through);
+  if (ps.sleeping_in) ps.sleep_health = Vitals::kMax + 1; // a hit wakes, felt or not
+  if (through == amount) return;
+  if (Client *c = clientOf(ps.id)) sendInventory(*c, ps);
 }
 
 void Game::burnPlayers() {
@@ -2745,7 +2774,7 @@ void Game::burnPlayers() {
       ps.burn_tick_ms += kTickMs;
       if (ps.burn_tick_ms >= kLavaIntervalMs) {
         ps.burn_tick_ms -= kLavaIntervalMs;
-        ps.vitals.damage(kLavaDamage);
+        hurt(ps, kLavaDamage);
         ps.hurt_by = "tried to swim in lava";
       }
       continue;
@@ -2760,7 +2789,7 @@ void Game::burnPlayers() {
     ps.burn_tick_ms += kTickMs;
     if (ps.burn_tick_ms >= 1000) {
       ps.burn_tick_ms -= 1000;
-      ps.vitals.damage(kLavaBurnDamage);
+      hurt(ps, kLavaBurnDamage);
       ps.hurt_by = "burned to a crisp";
     }
     if (ps.burning_ms <= 0) ps.burn_tick_ms = 0;
@@ -2797,7 +2826,7 @@ void Game::enemyAttacks() {
       const EntityTypeDef &def = entityType(e.kind);
       if (def.swims && ps->riding && !mounted) continue; // safe in a boat
       const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
-      ps->vitals.damage(scaledDamage(damage, g_settings.difficulty));
+      hurt(*ps, scaledDamage(damage, g_settings.difficulty));
       ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)
                               : "was " + std::string(def.aggressive->verb) + " by a " +
                                     std::string(def.name);
@@ -2951,7 +2980,7 @@ void Game::explode(const Blast &blast) {
     if (rules().damage) {
       const int damage = static_cast<int>(std::lround(kBlastDamage * hit->first));
       if (damage > 0) {
-        ps->vitals.damage(damage);
+        hurt(*ps, damage);
         ps->hurt_by = "was blown up by TNT";
       }
     }
