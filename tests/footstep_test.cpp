@@ -346,8 +346,8 @@ TEST_CASE("audio: every effect recording ships and decodes") {
     files.insert(paths[e].begin(), paths[e].end());
   }
   // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT,
-  // 40 from the sound pass, 8 lava
-  CHECK(files.size() == 126u);
+  // 40 from the sound pass, 8 lava, 2 levelling
+  CHECK(files.size() == 128u);
   // Each surface sounds like itself: no two step sets share recordings,
   // except dirt, which is grass's pitched down.
   for (std::size_t a = 0; a < kStepSetCount; ++a)
@@ -667,6 +667,42 @@ TEST_CASE("pickups and crafting play as if in your ear, wherever the cue says") 
   auto knock = cues.sound({Cue::Craft, here}, here);
   CHECK(knock->effect == Effect::Craft);
   CHECK(knock->volume == doctest::Approx(CueSounds::kCraftVolume));
+}
+
+TEST_CASE("a level-up is in your own ears, and others hear it from further off") {
+  CueSounds cues(11);
+  const glm::vec3 here{0, 64, 0};
+  auto own = cues.sound({Cue::LevelUp, here + glm::vec3(0, -1.6f, 0)}, here);
+  REQUIRE(own);
+  CHECK(own->effect == Effect::LevelUp);
+  CHECK_FALSE(own->positional);
+  CHECK(own->volume == doctest::Approx(1.0f));
+  CHECK(own->pitch == doctest::Approx(1.0f));
+
+  const glm::vec3 there = here + glm::vec3(20, 0, 0); // past other cues' earshot
+  auto other = cues.sound({Cue::LevelUp, there}, here);
+  REQUIRE(other);
+  CHECK(other->positional);
+  CHECK(other->position == there);
+  CHECK(other->hearing == CueSounds::kLevelUpHearing);
+  CHECK_FALSE(cues.sound({Cue::LevelUp, here + glm::vec3(CueSounds::kLevelUpHearing + 1, 0, 0)}, here));
+}
+
+TEST_CASE("the XP blip is quiet, in your ear, and not quite the same pitch twice") {
+  CueSounds cues(12);
+  const glm::vec3 here{0, 64, 0};
+  std::set<float> pitches;
+  for (int i = 0; i < 20; ++i) {
+    auto e = cues.sound({Cue::XpGain, here + glm::vec3(100, 0, 0)}, here);
+    REQUIRE(e);
+    CHECK(e->effect == Effect::XpGain);
+    CHECK_FALSE(e->positional);
+    CHECK(e->volume == doctest::Approx(CueSounds::kXpGainVolume));
+    CHECK(e->pitch >= 0.92f);
+    CHECK(e->pitch <= 1.08f);
+    pitches.insert(e->pitch);
+  }
+  CHECK(pitches.size() > 1u);
 }
 
 TEST_CASE("gems, raw gold and ingots are shiny; nothing else is") {

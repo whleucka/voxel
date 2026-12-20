@@ -43,12 +43,13 @@ Joined join(Game &game, LocalConnection &conn) {
   auto events = pollAll(conn);
   // Chat (the backlog and "joined the game") is checked on its own.
   std::erase_if(events, [](const Event &e) { return std::holds_alternative<ChatMessage>(e); });
-  REQUIRE(events.size() == 5);
+  REQUIRE(events.size() == 6);
   REQUIRE(std::holds_alternative<Joined>(events[0]));
   REQUIRE(std::holds_alternative<InventoryContents>(events[1]));
   REQUIRE(std::holds_alternative<KnownItems>(events[2])); // the starter kit, at least
-  REQUIRE(std::holds_alternative<VitalsChanged>(events[3]));
-  REQUIRE(std::holds_alternative<Waypoints>(events[4]));
+  REQUIRE(std::holds_alternative<ProgressState>(events[3]));
+  REQUIRE(std::holds_alternative<VitalsChanged>(events[4]));
+  REQUIRE(std::holds_alternative<Waypoints>(events[5]));
   return std::get<Joined>(events[0]);
 }
 
@@ -890,6 +891,78 @@ TEST_CASE_FIXTURE(EditGame, "a diamond pickaxe doubles ore about half the time")
   const int coal = heldCount(inventory(), ItemId::COAL);
   CHECK(coal > kOres + kOres * 7 / 20);
   CHECK(coal < kOres + kOres * 13 / 20);
+}
+
+TEST_CASE_FIXTURE(EditGame, "digging the world earns XP, digging what was put there doesn't") {
+  const glm::ivec3 pos{5, ground, 5};
+  const auto xp = [&] { return game.findPlayer(id)->xp; };
+  wield(ItemId::DIAMOND_SHOVEL);
+  auto evs = mine(pos);
+  CHECK(xp() == 1);
+  bool told = false;
+  for (const Event &e : evs)
+    if (const auto *p = std::get_if<ProgressState>(&e))
+      told |= p->xp == 1 && p->gained == 1 && p->source == XpSource::Mining;
+  CHECK(told);
+  game.world().setBlockAt(pos, BlockType::DIRT);
+  mine(pos);
+  CHECK(xp() == 1);
+}
+
+TEST_CASE_FIXTURE(EditGame, "only the first of a thing crafted earns XP") {
+  PlayerState &me = *game.findPlayer(id);
+  me.inventory.set(0, {itemForBlock(BlockType::OAK_LOG), 3});
+  me.seen.set(static_cast<size_t>(itemForBlock(BlockType::OAK_LOG)));
+  run(Craft{0, false});
+  CHECK(me.xp == kXpNewCraft);
+  run(Craft{0, false});
+  CHECK(me.xp == kXpNewCraft);
+}
+
+TEST_CASE_FIXTURE(EditGame, "going up a level is heard and told, and survives a reload") {
+  ScopedSeed seed;
+  TempDir dir;
+  CHECK_FALSE(game.load(dir.path.string()));
+  PlayerState &me = *game.findPlayer(id);
+  me.xp = xpCost(0) - kXpNewCraft;
+  me.inventory.set(0, {itemForBlock(BlockType::OAK_LOG), 1});
+  me.seen.set(static_cast<size_t>(itemForBlock(BlockType::OAK_LOG)));
+  auto evs = run(Craft{0, false});
+  CHECK(levelFor(me.xp) == 1);
+  bool heard = false, said = false;
+  for (const Event &e : evs) {
+    if (const auto *cue = std::get_if<SoundCue>(&e)) heard |= cue->cue == Cue::LevelUp;
+    if (const auto *chat = std::get_if<ChatMessage>(&e))
+      said |= chat->text.find("reached level 1") != std::string::npos;
+  }
+  CHECK(heard);
+  CHECK(said);
+  run(Save{});
+
+  ScopedRenderDistance rd2{0};
+  Game loaded;
+  REQUIRE(loaded.load(dir.path.string()));
+  LocalConnection c;
+  const PlayerState &back = *loaded.findPlayer(join(loaded, c).id);
+  CHECK(back.xp == xpCost(0));
+  CHECK(back.crafted == me.crafted);
+}
+
+TEST_CASE_FIXTURE(EditGame, "a bush put back has to ripen: no picking it over and over") {
+  const glm::ivec3 pos{5, ground + 1, 5};
+  game.world().setBlockAt(pos - glm::ivec3(0, 1, 0), BlockType::GRASS);
+  PlayerState &me = *game.findPlayer(id);
+  me.inventory.set(me.selected_slot, {itemForBlock(BlockType::BERRY_BUSH), 1});
+  run(PlaceBlock{pos});
+  CHECK(game.world().getBlockAt(glm::vec3(pos) + 0.5f) == BlockType::BERRY_BUSH_BARE);
+}
+
+TEST_CASE_FIXTURE(EditGame, "creative earns no XP") {
+  game.setMode(GameMode::Creative);
+  PlayerState &me = *game.findPlayer(id);
+  me.inventory.set(0, {itemForBlock(BlockType::OAK_LOG), 1});
+  run(Craft{0, false});
+  CHECK(me.xp == 0);
 }
 
 TEST_CASE_FIXTURE(SmallGame, "save without a bound directory fails") {

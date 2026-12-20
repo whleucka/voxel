@@ -362,6 +362,7 @@ private:
   std::optional<std::vector<ItemStack>> saved_inventory;
   std::optional<std::vector<ItemId>> saved_discovered; // the host's, like saved_inventory
   std::optional<JournalProgress> saved_journal;        // the host's, likewise
+  std::optional<WorldSave::Progress> saved_progress;   // and theirs
 
   // Every furnace in the world, by block, ticking whether or not its chunk
   // is loaded.
@@ -509,6 +510,10 @@ private:
   // Damage from the world or a creature: armor takes it first. (Drowning
   // goes straight to Vitals: armor's no help there.)
   void hurt(PlayerState &ps, int amount);
+  // XP for something they did (nothing outside survival): tells its owner,
+  // and everyone when it takes them up a level.
+  void awardXp(PlayerState &ps, uint32_t amount, XpSource source);
+  void awardKill(const Entity &e);
   // A Treasure Key held: it's used up and the chest is filled with loot.
   // False (nothing changed) without a key.
   bool unlockTreasure(Client &client, PlayerState &ps, glm::ivec3 pos);

@@ -26,16 +26,23 @@ Rect HudLayout::hotbarSlot(int i) const {
 
 Rect HudLayout::barStrip() const {
   Rect first = hotbarSlot(0);
-  float strip_h = armorStrip().h; // the same as the armor bar's
+  float strip_h = barHeight();
   // Room is kept below for the armor bar, so these don't jump about.
   return {first.x, armorStrip().y - gap_ - strip_h, rowWidth(), strip_h};
 }
 
 Rect HudLayout::armorStrip() const {
-  Rect first = hotbarSlot(0);
-  float strip_h = std::round(slot * 0.35f);
-  return {first.x, first.y - 2 * gap_ - strip_h, barWidth(), strip_h};
+  Rect xp = xpBar();
+  return {xp.x, xp.y - gap_ - barHeight(), barWidth(), barHeight()};
 }
+
+Rect HudLayout::xpBar() const {
+  Rect first = hotbarSlot(0);
+  return {first.x, first.y - 2 * gap_ - barHeight(), rowWidth(), barHeight()};
+}
+
+// One height for every labelled bar.
+float HudLayout::barHeight() const { return std::round(slot * 0.35f); }
 
 // Two bars share the hotbar's width, with a clear space between them.
 float HudLayout::barWidth() const { return std::floor(rowWidth() * 0.46f); }

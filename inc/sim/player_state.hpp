@@ -26,6 +26,9 @@ struct PlayerState {
   bool crouch = false;
   Inventory inventory;
   SeenItems seen;          // every item they've ever had: unlocks recipes
+  uint32_t xp = 0;         // toward their level (progress/progress.hpp)
+  uint32_t xp_tenths = 0;  // of a point, left over from catching up
+  SeenItems crafted;       // what they've made before
   SeenItems seen_sent;     // the part of `seen` their client has been told
   JournalProgress journal;                    // deeds, creatures met, stamps
   std::optional<JournalProgress> journal_sent; // last JournalState sent to the owner

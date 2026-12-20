@@ -37,6 +37,7 @@
 - **Farming:** till soil with a hoe, plant wheat, carrots and strawberries, keep them watered, and harvest them for food ([more below](#farming)).
 - **Tools and weapons:** pickaxes, axes, shovels, swords and hoes from wood to diamond; mining takes time and the best ore needs the best picks ([more below](#tools-and-weapons)).
 - **Armor:** helmets, chestplates, leggings, gloves and boots in copper, gold, iron, emerald, ruby and diamond ([more below](#armor)).
+- **Levels:** playing earns XP, from level 0 to 20 ([more below](#levels)).
 - **Creative mode:** fly, build without running out, and pick from every block, including planks, bricks, glass, eight bright colors, lamps and glowing lava. Lava is hot: it burns, and you keep burning a moment after you climb out, unless you jump in water. It runs slowly, falling off ledges and spreading up to three blocks across the ground, and dries up if you plug its source. Where it meets water it hardens: a source into **obsidian** (dig it with an iron pickaxe or better), flowing lava into cobblestone.
 - **Water:** dig into a lake or the sea and the water runs out after you: it pours over ledges and spreads up to four blocks across the ground from where it lands, sloping down as it goes, so a waterfall into a cave makes a pool at its foot instead of flooding the cave. Plug what feeds it and it dries up; a hole dug in the sea's surface just fills back in.
 - **Play together:** host a world on your home network, and up to 8 players can join from the title screen.
@@ -297,6 +298,12 @@ Creative breaks everything in one hit, as before.
 Craft armor at a Crafting Table from ingots (copper, gold, iron) or gems (emerald, ruby, diamond): a helmet takes 5, a chestplate 8, leggings 7, gloves 4 and boots 4. Open your inventory and shift-click a piece to put it on (or move it into its slot above the inventory). Other players see what you're wearing.
 
 Armor points take damage before your health does, from everything but drowning. The AP bar under your HP bar shows what's left. A full set holds 22 in copper, 33 in gold, 44 in iron, 66 in emerald or ruby, and 88 in diamond. A spent piece stays on but protects nothing until it's repaired: in the inventory, put one of its own ingots or gems on it to give back half its points.
+
+## Levels
+
+In survival, almost everything you do earns XP: digging the world's own blocks (ore is worth the most, and blocks someone placed are worth nothing), fighting, harvesting, feeding animals, fishing, making something for the first time and filling in your journal. The bar above the hotbar shows your level and how far the next one is.
+
+Everyone starts at level 0, and 20 is the top: a long haul. Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. For now a level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove); what else it brings is planned in [docs/levels.md](docs/levels.md).
 
 ## Chests and treasure
 

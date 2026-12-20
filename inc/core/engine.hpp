@@ -11,6 +11,7 @@
 #include "audio/lava_bubbles.hpp"
 #include "core/frame_profile.hpp"
 #include "core/session.hpp"
+#include "ui/xp_view.hpp"
 #include "ui/chat_view.hpp"
 #include "ui/hud.hpp"
 #include "ui/journal_view.hpp"
@@ -64,6 +65,7 @@ private:
   SendRate move_rate{60.0};       // MovePlayer pace, whatever the frame rate
   std::unique_ptr<Player> player; // the local player; created on Joined
   std::string last_rejection;     // latest CommandRejected, for the debug panel
+  XpView xp_view;                    // the XP bar and level-up show
   Inventory::Slots inventory_view{}; // the Game's latest InventoryContents
   GameMode game_mode = GameMode::Survival;   // the world's, from Joined
   PauseMenu pause;

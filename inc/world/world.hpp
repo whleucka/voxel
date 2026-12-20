@@ -71,6 +71,8 @@ public:
   void setLoadedEdits(std::span<const BlockEdit> list);
   // Thread-safe copy of all player edits, for writing to disk.
   WorldEdits snapshotEdits() const;
+  // Whether this cell has ever been changed from what was generated.
+  bool edited(glm::ivec3 pos) const;
   // The same edits as a flat list in world coordinates (for Welcome).
   std::vector<BlockEdit> editList() const;
   // The player edit at a block, loaded chunk or not (nothing if unedited).

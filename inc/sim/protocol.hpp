@@ -1,5 +1,6 @@
 #pragma once
 
+#include "progress/progress.hpp"
 #include "world/worldgen_version.hpp"
 #include "block/block_type.hpp"
 #include "core/game_mode.hpp"
@@ -297,6 +298,7 @@ struct PlayerView {
   uint8_t seat = 0;
   PlayerLook look = {};
   ArmorLook armor = {};     // what they're wearing
+  uint8_t level = 0;        // for their name tag
 };
 
 // Every entity and other player within range of this player, sent every tick.
@@ -349,13 +351,23 @@ enum class Cue : uint8_t { DoorOpen, DoorClose, GateOpen, GateClose, BlockBreak,
                            BoatPlace, ChestOpen, ChestClose, TntFuse,
                            Punch, Slash, KnockOut, Hurt, Drop, Eat, FurnaceOpen, FurnaceClose,
                            ToolSnap, Pickup, PickupShiny, Craft,
-                           Hiss }; // lava hardening, or something falling in
-inline constexpr Cue kLastCue = Cue::Hiss;
+                           Hiss,   // lava hardening, or something falling in
+                           LevelUp,  // a player went up a level
+                           XpGain }; // the owner's XP ticked up (client-made)
+inline constexpr Cue kLastCue = Cue::XpGain;
 struct SoundCue {
   Cue cue = Cue::DoorOpen;
   glm::vec3 position{0.0f};
   BlockType block = BlockType::AIR; // BlockBreak, BlockPlace: which block
   bool operator==(const SoundCue &) const = default;
+};
+
+// The owner's total XP: on joining (gained 0) and whenever it goes up, with
+// what the latest was for.
+struct ProgressState {
+  uint32_t xp = 0;
+  uint32_t gained = 0;
+  XpSource source = XpSource::Mining;
 };
 
 using Event = std::variant<Joined, BlockChanged, PlayerJoined, PlayerLeft,
@@ -364,4 +376,5 @@ using Event = std::variant<Joined, BlockChanged, PlayerJoined, PlayerLeft,
                            Welcome, TimeSync, Disconnected, KnownItems,
                            ContainerView, ToolBroke, Caught, SleepState, Notice,
                            ChatMessage, Waypoints, Riding, MapPlayers,
-                           SoundCue, JournalState, BlocksChanged, Exploded>;
+                           SoundCue, JournalState, BlocksChanged, Exploded,
+                           ProgressState>;

@@ -940,6 +940,17 @@ void World::setLoadedEdits(WorldEdits e) {
 }
 
 
+bool World::edited(glm::ivec3 pos) const {
+  if (pos.y < 0 || pos.y >= kChunkHeight) return false;
+  const int cx = static_cast<int>(std::floor(static_cast<float>(pos.x) / kChunkWidth));
+  const int cz = static_cast<int>(std::floor(static_cast<float>(pos.z) / kChunkDepth));
+  const uint32_t idx = (pos.x - cx * kChunkWidth) +
+                       kChunkWidth * ((pos.z - cz * kChunkDepth) + kChunkDepth * pos.y);
+  std::lock_guard lk(edits_mutex);
+  const auto chunk = edits.find({cx, cz});
+  return chunk != edits.end() && chunk->second.contains(idx);
+}
+
 WorldEdits World::snapshotEdits() const {
   std::lock_guard lk(edits_mutex);
   return edits;

@@ -42,7 +42,26 @@ void restoreSlots(Inventory &inv, const std::vector<ItemStack> &saved) {
 constexpr const char *kWorldFiles[] = {"level.dat",     "player.dat",     "edits.dat",
                                        "inventory.dat", "discovered.dat", "furnaces.dat",
                                        "chests.dat",    "farms.dat",      "boats.dat",
-                                       "pets.dat",      "journal.dat"};
+                                       "pets.dat",      "journal.dat",
+                                       "progress.dat"};
+
+// What digging a block that was there all along earns (0: nothing). Only the
+// world's own blocks count, so there's nothing in putting one down to dig it.
+uint32_t xpForBlock(BlockType b) {
+  using enum BlockType;
+  switch (b) {
+  case COAL_ORE: return 3;
+  case COPPER_ORE: return 4;
+  case IRON_ORE: return 6;
+  case GOLD_ORE: return 8;
+  case RUBY_ORE: case EMERALD_ORE: case DIAMOND_ORE: return 15;
+  case STONE: case DIRT: case GRASS: case DRY_GRASS: case SAND: case SANDSTONE:
+  case SNOW: case SNOW_DIRT: case SNOW_STONE: case OBSIDIAN:
+  case OAK_LOG: case PINE_LOG: case PALM_LOG: case CHERRY_LOG:
+    return 1;
+  default: return 0;
+  }
+}
 
 std::vector<ItemId> seenList(const SeenItems &seen) {
   std::vector<ItemId> out;
@@ -101,6 +120,9 @@ bool Game::load(const std::string &dir) {
   if (std::vector<ItemId> ids; WorldSave::loadDiscovered(dir, ids))
     saved_discovered = std::move(ids);
   else setAside("discovered.dat");
+  saved_progress.reset();
+  if (WorldSave::Progress pr; WorldSave::loadProgress(dir, pr)) saved_progress = pr;
+  else setAside("progress.dat");
   saved_journal.reset();
   if (JournalProgress j; WorldSave::loadJournal(dir, j)) saved_journal = j;
   else setAside("journal.dat");
@@ -186,6 +208,8 @@ bool Game::save() {
   if (host) discovered = seenList(host->seen);
   std::optional<JournalProgress> journal = saved_journal;
   if (host) journal = host->journal;
+  std::optional<WorldSave::Progress> progress = saved_progress;
+  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted)};
 
   // Guests in the game now, then everyone who has ever played here.
   for (const Client &c : clients)
@@ -244,7 +268,8 @@ bool Game::save() {
       !WorldSave::savePets(save_dir, pets) ||
       (inv && !WorldSave::saveInventory(save_dir, *inv)) ||
       (discovered && !WorldSave::saveDiscovered(save_dir, *discovered)) ||
-      (journal && !WorldSave::saveJournal(save_dir, *journal)) || !guests_ok) {
+      (journal && !WorldSave::saveJournal(save_dir, *journal)) ||
+      (progress && !WorldSave::saveProgress(save_dir, *progress)) || !guests_ok) {
     std::cerr << "Failed to save world '" << g_settings.world_name << "'\n";
     return false;
   }
@@ -299,6 +324,7 @@ void Game::storeGuest(const PlayerState &ps) {
   rec.inventory = savedSlots(ps.inventory);
   rec.discovered = seenList(ps.seen);
   rec.journal = ps.journal;
+  rec.progress = {ps.xp, seenList(ps.crafted)};
   guest_records[ps.name] = std::move(rec);
 }
 
@@ -607,7 +633,8 @@ void Game::sendEntitySnapshots() {
                               other.crouch, other.sleeping_in.has_value(), false,
                               other.riding ? other.riding->boat : 0,
                               static_cast<uint8_t>(other.riding ? other.riding->seat : 0),
-                              other.look, wornBy(other.inventory.armor())});
+                              other.look, wornBy(other.inventory.armor()),
+                              static_cast<uint8_t>(levelFor(other.xp))});
     }
     client.link->deliver(std::move(snap));
   }
@@ -680,6 +707,7 @@ void Game::killEntity(EntityId id) {
   for (const ChanceDrop &drop : def.chance_drops)
     if (roll(rng_) < drop.chance)
       dropItem(drop.stack, at, {side(rng_), 4.0f, side(rng_)}, kBreakDropDelayMs);
+  awardKill(*e);
   entities_.remove(id);
 }
 
@@ -836,6 +864,8 @@ void Game::apply(Client &client, const Join &cmd) {
     restoreSlots(ps.inventory, rec->inventory);
     for (ItemId id : rec->discovered) see(ps.seen, id);
     ps.journal = rec->journal;
+    ps.xp = rec->progress.xp;
+    for (ItemId id : rec->progress.crafted) see(ps.crafted, id);
   } else if (client.role == Role::Host && saved_inventory) {
     restoreSlots(ps.inventory, *saved_inventory);
     saved_inventory.reset();
@@ -850,6 +880,11 @@ void Game::apply(Client &client, const Join &cmd) {
   if (client.role == Role::Host && saved_journal) {
     ps.journal = *saved_journal;
     saved_journal.reset();
+  }
+  if (client.role == Role::Host && saved_progress) {
+    ps.xp = saved_progress->xp;
+    for (ItemId id : saved_progress->crafted) see(ps.crafted, id);
+    saved_progress.reset();
   }
   // A pet tamed before the journal still counts.
   if (mode_ == GameMode::Survival)
@@ -872,6 +907,7 @@ void Game::apply(Client &client, const Join &cmd) {
   client.link->deliver(Joined{joined.id, joined.position, joined.yaw, joined.pitch,
                               joined.selected_slot, joined.fly, mode_});
   sendInventory(client, joined);
+  client.link->deliver(ProgressState{joined.xp, 0, XpSource::Mining});
   retakeSeat(client, joined, saved_host);
   size_t skip = chat_history.size() > kChatOnJoin ? chat_history.size() - kChatOnJoin : 0;
   for (size_t i = skip; i < chat_history.size(); ++i) {
@@ -977,6 +1013,10 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
     ps->breaking.reset();
   }
 
+  const bool natural = !world_.edited(cmd.pos); // asked before it's cleared
+  const BlockType dug = target;
+  const bool ripe = isCrop(target) && cropRipe(target);
+
   clearBlock(cmd.pos);
   // One sound for what was hit; whatever falls with it is quiet.
   broadcast(SoundCue{Cue::BlockBreak, glm::vec3(cmd.pos) + 0.5f, target});
@@ -1024,6 +1064,8 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
   // What's picked at once (crops, plants, torches) doesn't wear the tool.
   if (rules().timed_mining && toughness(target).hand_ms > 0) wearHeldTool(client, *ps);
   sendInventory(client, *ps);
+  if (ripe) awardXp(*ps, kXpHarvest, XpSource::Farming);
+  else if (natural && dropsWith(dug, held)) awardXp(*ps, xpForBlock(dug), XpSource::Mining);
 }
 
 void Game::apply(Client &client, const StartBreak &cmd) {
@@ -1130,6 +1172,11 @@ void Game::apply(Client &client, const PlaceBlock &cmd) {
     return reject(client, "place: something is there");
   if (overlapsBoat(pos)) return reject(client, "place: a boat is there");
 
+  // A bush put back has to ripen again: moving one mustn't be a free harvest.
+  if (placed == BlockType::BERRY_BUSH && rules().consume_blocks) {
+    placed = BlockType::BERRY_BUSH_BARE;
+    crops_[pos] = {kBushRipenMs};
+  }
   world_.setBlockAt(pos, placed);
   broadcast(BlockChanged{pos, placed});
   broadcast(SoundCue{Cue::BlockPlace, glm::vec3(pos) + 0.5f, placed});
@@ -1558,6 +1605,7 @@ void Game::sendMapPlayers() {
 
 void Game::recordDeed(PlayerState &ps, Deed deed) {
   if (mode_ != GameMode::Survival) return;
+  if (!ps.journal.did(deed)) awardXp(ps, kXpDeed, XpSource::Journal);
   ps.journal.set(deed);
 }
 
@@ -1592,6 +1640,7 @@ void Game::tickJournal() {
       for (int index : chainsToStamp(ps.seen, ps.journal)) {
         const Chain &chain = chains()[index];
         ps.journal.stamps.set(static_cast<size_t>(index));
+        awardXp(ps, kXpStamp, XpSource::Journal);
         ItemStack left = ps.inventory.add(chain.gift);
         while (!left.empty()) {
           ItemStack stack = split(left, itemDef(left.id).max_stack);
@@ -1605,6 +1654,10 @@ void Game::tickJournal() {
         lines.push_back(ps.name + " finished " + std::string(chain.title) + "!");
       }
 
+    // What they arrived with isn't a find; who's standing by them then is.
+    if (!ps.journal_noted)
+      ps.journal_noted = PlayerState::JournalNoted{ps.seen, ps.journal};
+
     if (!ps.vitals.dead()) noticeSights(ps);
     if (!ps.vitals.dead())
       for (const auto &[eid, e] : entities_.all()) {
@@ -1613,14 +1666,12 @@ void Game::tickJournal() {
         if (glm::distance(e.body.position, ps.position) <= kMeetRange) ps.journal.meet(e.kind);
       }
 
-    if (!ps.journal_noted) {
-      ps.journal_noted = PlayerState::JournalNoted{ps.seen, ps.journal};
-      continue;
-    }
     const auto &noted = *ps.journal_noted;
     for (const Entry *e : newlyFilled(noted.seen, noted.progress, ps.seen, ps.journal))
-      if (client)
+      if (client) {
         client->link->deliver(Notice{"New in your journal: " + std::string(entryName(*e))});
+        awardXp(ps, kXpNewEntry, XpSource::Journal);
+      }
     for (int p = 0; p < kPageCount; ++p) {
       const JournalPage page = static_cast<JournalPage>(p);
       const PageCount was = pageCount(page, noted.seen, noted.progress);
@@ -1841,6 +1892,7 @@ void Game::pickBerries(Client &client, PlayerState &ps, glm::ivec3 pos) {
   setFarmBlock(pos, BlockType::BERRY_BUSH_BARE);
   crops_[pos] = {kBushRipenMs};
   giveOrDrop(ps, {ItemId::BERRIES, kBerriesPicked}, pos);
+  awardXp(ps, kXpHarvest, XpSource::Farming);
   sendInventory(client, ps);
 }
 
@@ -2372,6 +2424,8 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   ps->attack_cooldown_ms = kAttackCooldownMs;
   const ItemId held = ps->inventory.slot(ps->selected_slot).id;
   e->health -= attackDamage(held);
+  e->last_hit_by = ps->id;
+  e->last_hit_age_ms = e->age_ms;
   e->hurt_ms = kHurtFlashMs;
   if (held == ItemId::RUBY_SWORD) e->burning_ms = kBurnMs; // and it catches fire
   if (rules().timed_mining && wearHeldTool(client, *ps)) sendInventory(client, *ps);
@@ -2406,8 +2460,9 @@ void Game::apply(Client &client, const SpawnDebugEntity &cmd) {
   if (!isValidEntityKind(cmd.kind)) return reject(client, "spawn: unknown kind");
   float yaw = glm::radians(ps->yaw);
   glm::vec3 ahead{std::cos(yaw), 0.0f, std::sin(yaw)};
-  if (!entities_.spawn(cmd.kind, ps->position + ahead * 3.0f + glm::vec3(0, 0.5f, 0)))
-    reject(client, "spawn: entity cap reached");
+  const auto id = entities_.spawn(cmd.kind, ps->position + ahead * 3.0f + glm::vec3(0, 0.5f, 0));
+  if (!id) return reject(client, "spawn: entity cap reached");
+  entities_.find(*id)->no_xp = true; // conjured: nothing earned
 }
 
 // Reach is measured to the nearest point of the entity's box, matching the
@@ -2440,6 +2495,7 @@ void Game::apply(Client &client, const InteractEntity &cmd) {
   ps->inventory.take(ps->selected_slot, 1);
   sendInventory(client, *ps);
   recordDeed(*ps, Deed::FedAnimal);
+  awardXp(*ps, kXpFeed, XpSource::Farming);
   e->happy_ms = kHappyMs;
   e->fed_cooldown_ms = kFedCooldownMs;
   if (isAggressive(e->kind)) { // calmed, not grateful: no gift
@@ -2624,6 +2680,11 @@ void Game::apply(Client &client, const Craft &cmd) {
   if (made == 0) return reject(client, "craft: no room in your inventory");
   sendInventory(client, *ps);
   client.link->deliver(SoundCue{Cue::Craft, ps->eyePosition()});
+  const auto made_id = static_cast<size_t>(recipe.makes.id);
+  if (made_id < ps->crafted.size() && !ps->crafted.test(made_id) && rules().xp) {
+    see(ps->crafted, recipe.makes.id);
+    awardXp(*ps, kXpNewCraft, XpSource::Crafting);
+  }
 }
 
 void Game::apply(Client &client, const EatItem &) {
@@ -2690,6 +2751,7 @@ void Game::apply(Client &client, const ReelIn &) {
     dropItem(left, ps->position + glm::vec3(0.0f, 0.5f, 0.0f), glm::vec3(0.0f),
              kBreakDropDelayMs);
   client.link->deliver(Caught{got.id});
+  awardXp(*ps, kXpFish, XpSource::Fishing);
   // Only the rod wears, even if they've switched since the line's last check.
   if (rules().timed_mining && ps->inventory.slot(ps->selected_slot).id == ItemId::FISHING_ROD)
     spendUse(client, *ps);
@@ -2808,6 +2870,39 @@ void Game::hurt(PlayerState &ps, int amount) {
   if (ps.sleeping_in) ps.sleep_health = Vitals::kMax + 1; // a hit wakes, felt or not
   if (through == amount) return;
   if (Client *c = clientOf(ps.id)) sendInventory(*c, ps);
+}
+
+void Game::awardXp(PlayerState &ps, uint32_t amount, XpSource source) {
+  if (!rules().xp || amount == 0) return;
+  int highest = 0;
+  for (const auto &[id, other] : players) highest = std::max(highest, levelFor(other.xp));
+  const int before = levelFor(ps.xp);
+  amount = std::min(withCatchUp(amount, before, highest, ps.xp_tenths), maxXp() - std::min(ps.xp, maxXp()));
+  if (amount == 0) return; // at the top
+  ps.xp += amount;
+  if (Client *c = clientOf(ps.id)) c->link->deliver(ProgressState{ps.xp, amount, source});
+  const int after = levelFor(ps.xp);
+  if (after == before) return;
+  broadcast(SoundCue{Cue::LevelUp, ps.position + glm::vec3(0.0f, ps.height() / 2, 0.0f)});
+  std::string line = ps.name + " reached level " + std::to_string(after) + "!";
+  if (levelTitle(after) != levelTitle(before))
+    line += " (" + std::string(levelTitle(after)) + ")";
+  postChat(0, "", line);
+}
+
+void Game::awardKill(const Entity &e) {
+  // Only a fight's end pays: not lava finding something hit long ago.
+  if (e.no_xp || e.last_hit_by == 0 || e.age_ms - e.last_hit_age_ms > kKillCreditMs) return;
+  const EntityTypeDef &def = entityType(e.kind);
+  if (isEnemy(e.kind) || isAggressive(e.kind)) { // everyone there shares it
+    for (auto &[id, ps] : players)
+      if (id == e.last_hit_by ||
+          (!ps.vitals.dead() && glm::distance(ps.position, e.body.position) <= kXpShareRange))
+        awardXp(ps, xpForMonster(def.max_health), XpSource::Fighting);
+  } else if (def.animal) {
+    if (auto it = players.find(e.last_hit_by); it != players.end())
+      awardXp(it->second, kXpFarmAnimal, XpSource::Fighting);
+  }
 }
 
 void Game::burnPlayers() {

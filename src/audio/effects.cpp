@@ -49,7 +49,9 @@ bool quietBreak(BlockType b) { return isPlant(b) || isCrop(b) || isTorch(b) || i
 
 namespace {
 // Played as if at the listener: only the player who did it gets these.
-bool personal(Cue c) { return c == Cue::Pickup || c == Cue::PickupShiny || c == Cue::Craft; }
+bool personal(Cue c) {
+  return c == Cue::Pickup || c == Cue::PickupShiny || c == Cue::Craft || c == Cue::XpGain;
+}
 } // namespace
 
 std::vector<SoundEvent> CueSounds::sounds(const SoundCue &cue, glm::vec3 listener) {
@@ -67,7 +69,9 @@ std::vector<SoundEvent> CueSounds::sounds(const SoundCue &cue, glm::vec3 listene
 }
 
 std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listener) {
-  const float hearing = cue.cue == Cue::Eat ? kEatHearing : kHearing;
+  const float hearing = cue.cue == Cue::Eat       ? kEatHearing
+                        : cue.cue == Cue::LevelUp ? kLevelUpHearing
+                                                  : kHearing;
   if (!personal(cue.cue) && glm::distance(cue.position, listener) > hearing) return std::nullopt;
   auto pick = [&](Effect effect) {
     SoundEvent e;
@@ -117,6 +121,23 @@ std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listen
     SoundEvent e = pick(Effect::LavaHiss);
     e.volume = kHissVolume;
     e.pitch = wobble();
+    return e;
+  }
+  if (cue.cue == Cue::LevelUp) {
+    SoundEvent e = pick(Effect::LevelUp); // no wobble: it's a tune
+    e.hearing = kLevelUpHearing;
+    if (glm::distance(cue.position, listener) <= kLevelUpOwn) {
+      e.positional = false;
+      e.position = listener;
+    }
+    return e;
+  }
+  if (cue.cue == Cue::XpGain) {
+    SoundEvent e = pick(Effect::XpGain);
+    e.positional = false;
+    e.position = listener;
+    e.volume = kXpGainVolume;
+    e.pitch = std::uniform_real_distribution<float>(0.92f, 1.08f)(rng);
     return e;
   }
   if (personal(cue.cue)) {

@@ -28,9 +28,10 @@ struct ModeRules {
   bool palette;        // the inventory offers every item (anyone may GiveItem)
   bool timed_mining;   // blocks take time to break, by tool; tools wear out
   bool journal;        // J opens the journal, which keeps notes and gives stamps
+  bool xp;             // playing earns XP and levels
 };
 
 constexpr ModeRules rulesFor(GameMode m) {
-  if (m == GameMode::Creative) return {true, false, false, false, false, false, true, false, false};
-  return {false, true, true, true, true, true, false, true, true};
+  if (m == GameMode::Creative) return {true, false, false, false, false, false, true, false, false, false};
+  return {false, true, true, true, true, true, false, true, true, true};
 }

@@ -138,7 +138,9 @@ TEST_CASE("armor: slots and bar have their own room at every screen size") {
     CHECK(l.healthBar().right() < l.staminaBar().x);
     CHECK(l.armorStrip().w == l.healthBar().w);
     CHECK(l.armorStrip().h == l.healthBar().h);
-    CHECK(l.armorStrip().bottom() <= l.hotbarSlot(0).y);
+    CHECK(l.armorStrip().bottom() <= l.xpBar().y);
+    CHECK(l.xpBar().h == l.healthBar().h);
+    CHECK(l.xpBar().bottom() <= l.hotbarSlot(0).y);
   }
 }
 

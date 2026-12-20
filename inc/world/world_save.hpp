@@ -94,6 +94,16 @@ bool saveDiscovered(const std::string &dir, std::span<const ItemId> ids);
 bool loadJournal(const std::string &dir, JournalProgress &out);
 bool saveJournal(const std::string &dir, const JournalProgress &j);
 
+// What a player has earned toward their level, and what they've made before
+// (the first of each thing gives XP).
+struct Progress {
+  uint32_t xp = 0;
+  std::vector<ItemId> crafted;
+};
+// progress.dat — the host's. Worlds from before levels have none.
+bool loadProgress(const std::string &dir, Progress &out);
+bool saveProgress(const std::string &dir, const Progress &p);
+
 // furnaces.dat — every furnace's slots and timers, by block position.
 // Worlds from before smelting have none.
 struct FurnaceRecord {
@@ -173,6 +183,8 @@ struct GuestRecord {
   std::vector<ItemId> discovered;
   // Their journal: another trailing section, after the pins.
   JournalProgress journal;
+  // Their level: another, after the journal.
+  Progress progress;
 };
 bool saveGuest(const std::string &dir, const std::string &name, const GuestRecord &rec);
 // Every readable record under dir/players/, keyed by name. Missing folder:

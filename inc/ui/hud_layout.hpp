@@ -38,6 +38,7 @@ public:
   Rect healthBar() const;        // its left half
   Rect staminaBar() const;       // and its right
   Rect armorStrip() const;       // the armor bar, under the HP bar
+  Rect xpBar() const;            // full width, between those and the hotbar
   Rect breathStrip() const;      // breath bubbles, above the bar strip
   Rect nameArea() const;         // held-item name popup, above the breath strip
   Rect noticeArea() const;       // "New recipe!" popup, above the name popup
@@ -101,4 +102,5 @@ private:
   float slot, gap_;
   float rowWidth() const;
   float barWidth() const;
+  float barHeight() const;
 };

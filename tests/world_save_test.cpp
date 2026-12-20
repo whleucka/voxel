@@ -143,6 +143,7 @@ TEST_CASE("guest records round-trip, one file per name") {
   WorldSave::GuestRecord bea;
   bea.player = {{1.5f, 70.0f, -3.25f}, 45.0f, -10.0f, 3, 1, glm::ivec3(2, 64, -3), {}};
   bea.inventory = {{ItemId::COAL, 5}, {}, {ItemId::DIAMOND, 1}};
+  bea.progress = {1234, {ItemId::BREAD}};
   WorldSave::GuestRecord cy;
   cy.player.position = {-8.0f, 90.0f, 2.0f};
   REQUIRE(WorldSave::saveGuest(dir.path.string(), "Bea", bea));
@@ -161,6 +162,9 @@ TEST_CASE("guest records round-trip, one file per name") {
   CHECK(b.player.bed == glm::ivec3(2, 64, -3));
   CHECK_FALSE(loaded.at("cy_2").player.bed);
   CHECK(b.inventory == bea.inventory);
+  CHECK(b.progress.xp == 1234);
+  CHECK(b.progress.crafted == std::vector<ItemId>{ItemId::BREAD});
+  CHECK(loaded.at("cy_2").progress.xp == 0);
   CHECK(loaded.at("cy_2").player.position == cy.player.position);
 }
 
@@ -203,7 +207,7 @@ TEST_CASE("guest discoveries round-trip; a record from before crafting has none"
 
   // Drop the trailing section, as an older build wrote it.
   auto file = dir.path / "players" / "Bea.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 8); // and the journal (2 + 4 + 2)
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 16); // and the journal (2 + 4 + 2) and level (4 + 4)
   loaded.clear();
   REQUIRE(WorldSave::loadGuests(dir.path.string(), loaded));
   CHECK(loaded.at("Bea").inventory == bea.inventory);

@@ -48,7 +48,14 @@ TEST_CASE("the bar strip, breath strip and name area stack above the hotbar") {
   for (auto [w, h] : kSizes) {
     HudLayout l(w, h);
     Rect strip = l.barStrip(), breath = l.breathStrip(), name = l.nameArea();
-    CHECK(strip.bottom() <= l.hotbarSlot(0).y);
+    Rect xp = l.xpBar();
+    CHECK(strip.bottom() <= l.armorStrip().y);
+    CHECK(l.armorStrip().bottom() <= xp.y);
+    CHECK(xp.bottom() <= l.hotbarSlot(0).y);
+    CHECK(xp.h == strip.h);
+    CHECK(xp.x == l.hotbarSlot(0).x);
+    CHECK(xp.right() == doctest::Approx(l.hotbarSlot(kHotbarSlots - 1).right()));
+    CHECK(inside(xp, w, h));
     CHECK(breath.bottom() <= strip.y);
     CHECK(name.bottom() <= breath.y);
     CHECK(breath.h == strip.h);
@@ -179,6 +186,7 @@ TEST_CASE("chat sits bottom-left beside the hotbar, clear of the rest of the HUD
       CHECK(r.w >= 250.0f); // room for a readable line
       for (int i = 0; i < kHotbarSlots; ++i) CHECK_FALSE(overlaps(r, l.hotbarSlot(i)));
       CHECK_FALSE(overlaps(r, l.barStrip()));
+      CHECK_FALSE(overlaps(r, l.xpBar()));
       CHECK_FALSE(overlaps(r, l.breathStrip()));
       CHECK_FALSE(overlaps(r, l.nameArea()));
       CHECK_FALSE(overlaps(r, l.noticeArea()));

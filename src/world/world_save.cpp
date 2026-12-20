@@ -51,6 +51,7 @@ constexpr char kFarmMagic[4]    = {'V', 'X', 'F', 'A'};
 constexpr char kBoatMagic[4]    = {'V', 'X', 'B', 'O'};
 constexpr char kPetMagic[4]     = {'V', 'X', 'P', 'E'};
 constexpr char kJournalMagic[4] = {'V', 'X', 'J', 'O'};
+constexpr char kProgressMagic[4] = {'V', 'X', 'X', 'P'};
 
 constexpr uint32_t kChunkVolume = kChunkWidth * kChunkDepth * kChunkHeight;
 
@@ -476,6 +477,25 @@ bool saveChests(const std::string &dir, std::span<const ChestRecord> chests) {
   });
 }
 
+// ─── progress.dat ───────────────────────────────────────────────────────────
+
+bool loadProgress(const std::string &dir, Progress &out) {
+  std::ifstream in(dir + "/progress.dat", std::ios::binary);
+  if (!in || !checkHeader(in, kProgressMagic)) return false;
+  Progress p;
+  if (!rd(in, p.xp) || !readIds(in, p.crafted)) return false;
+  out = std::move(p);
+  return true;
+}
+
+bool saveProgress(const std::string &dir, const Progress &p) {
+  return writeAtomic(dir + "/progress.dat", [&](std::ostream &o) {
+    writeHeader(o, kProgressMagic);
+    wr(o, p.xp);
+    writeIds(o, p.crafted);
+  });
+}
+
 // ─── players/<name>.dat ─────────────────────────────────────────────────────
 
 bool saveGuest(const std::string &dir, const std::string &name, const GuestRecord &rec) {
@@ -489,6 +509,8 @@ bool saveGuest(const std::string &dir, const std::string &name, const GuestRecor
     writeBed(o, rec.player);
     writePins(o, rec.player);
     writeJournal(o, rec.journal);
+    wr(o, rec.progress.xp);
+    writeIds(o, rec.progress.crafted);
   });
 }
 
@@ -515,6 +537,8 @@ bool loadGuests(const std::string &dir, std::map<std::string, GuestRecord> &out)
       readBed(in, rec.player);     // from before beds: none
       readPins(in, rec.player);    // from before the map: none
       if (!readJournal(in, rec.journal)) rec.journal = {}; // from before the journal
+      // From before levels: none yet.
+      if (!rd(in, rec.progress.xp) || !readIds(in, rec.progress.crafted)) rec.progress = {};
     }
     out[name] = std::move(rec);
   }

@@ -148,7 +148,7 @@ template <class IO> void fields(IO &io, PlayerLook &m) {
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
   io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,
-     m.armor);
+     m.armor, m.level);
 }
 
 // Commands
@@ -237,6 +237,12 @@ template <class IO> void fields(IO &io, VitalsChanged &m) {
   int32_t h = m.health, s = m.stamina, b = m.breath, f = m.fed_s;
   io(h, s, b, m.can_sprint, m.dead, f, m.regen_blocked);
   m.health = h, m.stamina = s, m.breath = b, m.fed_s = f;
+}
+template <class IO> void fields(IO &io, ProgressState &m) {
+  uint8_t source = static_cast<uint8_t>(m.source);
+  io(m.xp, m.gained, source);
+  m.source = source <= static_cast<uint8_t>(kLastXpSource) ? static_cast<XpSource>(source)
+                                                           : XpSource::Mining;
 }
 template <class IO> void fields(IO &io, Respawned &m) { io(m.position, m.respawn); }
 template <class IO> void fields(IO &io, EntitySnapshot &m) { io(m.tick, m.entities, m.players); }

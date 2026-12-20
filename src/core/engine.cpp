@@ -383,6 +383,7 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   last_rejection.clear();
   inventory_view = {};
   inventory_screen.setArmor({});
+  xp_view.reset();
   vitals_view = {Vitals::kMax, Vitals::kMax, Vitals::kMax, true, false};
   sleep_view.reset();
   riding_view.reset();
@@ -698,6 +699,18 @@ void Engine::handleEvents() {
       for (const SoundEvent &sound : cue_sounds.sounds(*cue, player->getCamera().position))
         audio.play(sound, g_settings.sfx_volume);
     }
+    else if (const auto *progress = std::get_if<ProgressState>(&ev)) {
+      if (progress->gained == 0) {
+        xp_view.set(progress->xp); // just joined: where they're up to
+      } else {
+        xp_view.gained(progress->xp, progress->gained, progress->source, glfwGetTime());
+        if (player)
+          for (const SoundEvent &sound : cue_sounds.sounds(
+                   SoundCue{Cue::XpGain, player->getCamera().position},
+                   player->getCamera().position))
+            audio.play(sound, g_settings.sfx_volume);
+      }
+    }
     else if (const auto *snap = std::get_if<EntitySnapshot>(&ev)) {
       entity_interp.push(*snap);
       last_snapshot_time = glfwGetTime();
@@ -868,6 +881,7 @@ void Engine::render() {
     if (rulesFor(game_mode).damage) { // creative: nothing hurts or runs down
       hud.drawVitals(layout, vitals_view, glfwGetTime());
       hud.drawArmor(layout, inventory_screen.armor());
+      if (rulesFor(game_mode).xp) xp_view.draw(layout, glfwGetTime());
     }
     if (g_settings.show_minimap && !vitals_view.dead)
       hud.drawMinimap(layout, minimap, player->getPosition(), player->getCamera().yaw,
@@ -930,13 +944,15 @@ void Engine::renderNameTags(const glm::mat4 &view_projection) {
     auto at = projectToScreen(above, view_projection, static_cast<float>(win_width),
                               static_cast<float>(win_height));
     if (!at) continue;
-    ImVec2 size = ImGui::CalcTextSize(p.name.c_str());
+    const std::string tag =
+        rulesFor(game_mode).xp ? p.name + "  Lv " + std::to_string(p.level) : p.name;
+    ImVec2 size = ImGui::CalcTextSize(tag.c_str());
     ImVec2 lo(at->x - size.x * 0.5f - 4.0f, at->y - size.y - 2.0f);
     ImVec2 hi(at->x + size.x * 0.5f + 4.0f, at->y + 2.0f);
     draw->AddRectFilled(lo, hi, IM_COL32(0, 0, 0, 120), 3.0f);
     const glm::vec3 c = resolveLook(p.look, p.name).shirt;
     draw->AddText(ImVec2(lo.x + 4.0f, lo.y + 2.0f),
-                  IM_COL32(255, 255, 255, 255), p.name.c_str());
+                  IM_COL32(255, 255, 255, 255), tag.c_str());
     // A small stripe in their colour, to match the shirt.
     draw->AddRectFilled(ImVec2(lo.x, hi.y - 2.0f), ImVec2(hi.x, hi.y),
                         IM_COL32(c.r * 255, c.g * 255, c.b * 255, 255));

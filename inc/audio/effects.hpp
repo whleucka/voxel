@@ -26,8 +26,9 @@ enum class Effect : uint8_t {
   FurnaceOpen, FurnaceClose, ToolSnap,
   BagOpen, BagClose, BookOpen, BookClose, PageTurn, // the inventory and journal
   LavaPop, LavaHiss, // tools/gen_lava_sounds.py
+  LevelUp, XpGain,   // tools/gen_xp_sounds.py
 };
-inline constexpr std::size_t kEffectCount = 37;
+inline constexpr std::size_t kEffectCount = 39;
 
 // How many recordings each effect has. Dirt shares grass's, a little lower
 // (see effectPaths and FootstepDirector).
@@ -36,7 +37,8 @@ inline constexpr std::array<int, kEffectCount> kEffectVariants = {5, 5, 5, 5, 5,
                                                                   3,  5,  3,  1,
                                                                   5,  2,  5,  5,  2,  1, 1, 5,
                                                                   1,  1,  5,  1,  1,  1, 1, 3,
-                                                                  5,  3};
+                                                                  5,  3,
+                                                                  1,  1};
 
 inline Effect stepEffect(StepSet s) { return static_cast<Effect>(s); }
 
@@ -83,6 +85,11 @@ public:
   static constexpr float kEatHearing = 8.0f;
   static constexpr float kSecondBite = 0.15f; // eating: two bites, this far apart
   static constexpr float kHissVolume = 0.7f;
+  // A level-up carries further than other cues; within kLevelUpOwn (the one
+  // who levelled, whose camera may be a few blocks back) it's in your ears.
+  static constexpr float kLevelUpHearing = 32.0f;
+  static constexpr float kLevelUpOwn = 6.0f;
+  static constexpr float kXpGainVolume = 0.35f;
 
   explicit CueSounds(uint32_t seed = std::random_device{}()) : rng(seed) {}
 

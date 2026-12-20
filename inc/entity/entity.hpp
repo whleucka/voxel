@@ -45,6 +45,9 @@ struct Entity {
   bool attacking = false;   // aggressive ones: on the attack (contact hurts)
   glm::vec3 flee_from{0.0f};
 
+  uint32_t last_hit_by = 0; // the PlayerId to credit if it falls
+  int last_hit_age_ms = 0;  // age_ms at that hit
+  bool no_xp = false;       // spawned by the debug panel
   bool ridden = false; // horses: someone's on it, so only the Game moves it
 
   // Pets only
