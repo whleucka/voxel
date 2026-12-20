@@ -134,6 +134,9 @@ void Player::processKeyboard(float /*dt*/, const PlayerInput& input) {
   } else {
     speed = kPlayerMoveSpeed;
   }
+  // Wading with feet on the bottom is walking.
+  const bool swimming = body.underwater || (body.at_water_surface && !body.on_ground);
+  speed *= swimming ? swim_scale : walk_scale;
   if (body.in_lava) speed *= kLavaSpeedFactor; // wading through something thick
 
   // Direction on XZ plane (no vertical component for walking)

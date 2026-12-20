@@ -2,6 +2,7 @@
 
 #include "core/difficulty.hpp"
 #include "entity/entity_store.hpp"
+#include <functional>
 #include <glm/glm.hpp>
 #include <span>
 #include <vector>
@@ -26,6 +27,12 @@ struct SpawnRule {
   bool hostile = false; // enemies: none on Peaceful; caps, intervals and health scaled by difficulty
 };
 
+// What the Game adds: where nothing may appear, and what a newcomer gets.
+struct SpawnHooks {
+  std::function<bool(const SpawnRule &, glm::vec3)> allow;
+  std::function<void(Entity &, const SpawnRule &)> spawned;
+};
+
 class Spawner {
 public:
   static constexpr float kMinDistance = 24.0f;
@@ -42,7 +49,7 @@ public:
   // Called every Game tick.
   void tick(EntityStore &store, const World &world, Rng &rng,
             std::span<const glm::vec3> players, float time_of_day,
-            Difficulty difficulty = Difficulty::Normal);
+            Difficulty difficulty = Difficulty::Normal, const SpawnHooks &hooks = {});
 
   // A spot to stand on near (x, z): the top solid block of that column with
   // two air blocks above it, in a loaded chunk. Nothing otherwise.

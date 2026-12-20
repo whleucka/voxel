@@ -28,7 +28,7 @@ std::optional<EntityId> EntityStore::spawn(EntityKind kind, glm::vec3 pos) {
   e.body.height = def.height;
   e.body.eye_height = def.height * 0.85f;
   e.body.swims = def.fish.has_value() || def.swims;
-  e.health = def.max_health;
+  e.health = e.max_health = def.max_health;
   if (def.brain) e.brain = def.brain();
 
   EntityId id = e.id;

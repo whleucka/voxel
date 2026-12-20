@@ -9,6 +9,7 @@
 #include "biome/plants.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
+#include "progress/creature_level.hpp"
 #include "item/tools.hpp"
 #include "entity/animals.hpp"
 #include "entity/boat.hpp"
@@ -585,7 +586,7 @@ void Game::tick() {
   prickPlayers();
   burnPlayers();
   spawner_.tick(entities_, world_, rng_, positions, clock_.fractionOfDay(),
-                g_settings.difficulty);
+                g_settings.difficulty, spawnHooks());
   releaseAnimalProducts();
   burnEntities();
   tickFurnaces();
@@ -596,6 +597,7 @@ void Game::tick() {
   pickUpDroppedItems();
   tickSleep();
   if (tick_count % (1000 / kTickMs) == 0) tickJournal();
+  if (tick_count % (1000 / kTickMs) == 0) announceZones();
   announceDeaths();
 
   ++tick_count;
@@ -633,7 +635,9 @@ void Game::sendEntitySnapshots() {
                                e.hurt_ms > 0, e.happy_ms > 0, e.burning_ms > 0, e.owner,
                                e.biting, false, static_cast<uint8_t>(e.pet ? e.pet->collar : 0),
                                e.pet && !isMount(e.kind) && (e.pet->sitting || !e.follow),
-                               tntFlash(e)});
+                               tntFlash(e), e.level,
+                               static_cast<uint16_t>(std::clamp(e.health, 0, 65535)),
+                               static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535))});
     }
     for (const auto &[pid, other] : players) {
       if (pid == ps->id || other.vitals.dead()) continue;
@@ -671,6 +675,62 @@ void Game::flushVitals() {
 glm::vec3 Game::respawnPoint() {
   if (!respawn_point) respawn_point = world_.findSpawn();
   return *respawn_point;
+}
+
+// ─── Zones and creature levels ─────────────────────────────────────────
+
+float Game::distanceFromSpawn(glm::vec3 at) {
+  const glm::vec3 spawn = respawnPoint();
+  return glm::distance(glm::vec2(at.x, at.z), glm::vec2(spawn.x, spawn.z));
+}
+
+bool Game::nearBed(glm::vec3 at) const {
+  constexpr float kSafe = 32.0f;
+  auto close = [&](const std::optional<glm::ivec3> &bed) {
+    return bed && glm::distance(glm::vec3(*bed) + 0.5f, at) <= kSafe &&
+           bedStillAt(*bed); // a bed taken away guards nothing
+  };
+  for (const auto &[id, ps] : players)
+    if (close(ps.bed)) return true;
+  for (const auto &[name, rec] : guest_records) // theirs too, while they're away
+    if (close(rec.player.bed)) return true;
+  return false;
+}
+
+SpawnHooks Game::spawnHooks() {
+  SpawnHooks hooks;
+  hooks.allow = [this](const SpawnRule &rule, glm::vec3 at) {
+    return !rule.hostile || !nearBed(at);
+  };
+  hooks.spawned = [this](Entity &e, const SpawnRule &rule) {
+    const int zone = zoneAt(distanceFromSpawn(e.body.position));
+    const bool cave =
+        rule.placement == Placement::Cave || rule.placement == Placement::CaveWater;
+    const float day = clock_.fractionOfDay();
+    std::uniform_int_distribution<int> roll(0, kZones[zone].max_level - kZones[zone].min_level);
+    e.level = static_cast<uint8_t>(
+        creatureLevel(zone, roll(rng_), cave ? depthLevels(e.body.position.y, kSeaLevel) : 0,
+                      isNight(day)));
+    e.health = e.max_health = creatureHealth(e.health, e.level);
+  };
+  return hooks;
+}
+
+void Game::announceZones() {
+  if (!rules().xp) return;
+  for (Client &client : clients) {
+    PlayerState *ps = playerFor(client);
+    if (!ps || ps->vitals.dead()) continue;
+    const float distance = distanceFromSpawn(ps->position);
+    const int now = ps->zone < 0 ? zoneAt(distance) : zoneFrom(ps->zone, distance);
+    if (ps->zone >= 0 && now != ps->zone) {
+      const Zone &z = kZones[now];
+      client.link->deliver(Notice{std::string(z.name) + ": creatures level " +
+                                  std::to_string(z.min_level) + " to " +
+                                  std::to_string(z.max_level)});
+    }
+    ps->zone = now;
+  }
 }
 
 // Back to their bed, or the world spawn, with full vitals. The inventory is
@@ -1020,6 +1080,7 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
   // the StartBreak on this block (judged by what's held now).
   if (rules().timed_mining) {
     int need = breakMs(target, held);
+    if (rules().xp) need = minedMs(need, miningPercent(levelFor(ps->xp)));
     bool started = ps->breaking && ps->breaking->pos == cmd.pos;
     if (!started || nowMs() - ps->breaking->since_ms + kBreakSlackMs < static_cast<uint64_t>(need))
       return reject(client, "break: not yet");
@@ -2436,7 +2497,10 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
 
   ps->attack_cooldown_ms = kAttackCooldownMs;
   const ItemId held = ps->inventory.slot(ps->selected_slot).id;
-  e->health -= attackDamage(held);
+  const int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
+  e->damage_carry += attackDamage(held) * power;
+  e->health -= std::max(1, e->damage_carry / 100); // a hit always tells
+  e->damage_carry %= 100;
   e->last_hit_by = ps->id;
   e->last_hit_age_ms = e->age_ms;
   e->hurt_ms = kHurtFlashMs;
@@ -2579,6 +2643,9 @@ void Game::interactPet(Client &client, PlayerState &ps, Entity &e) {
   e.pet = PetOwner{client.role == Role::Host, ps.name, static_cast<uint8_t>(colour(rng_)),
                    false};
   e.flee_ms = 0;
+  e.level = 0; // pets have none, so theirs is the same after a reload
+  e.max_health = def.max_health;
+  e.health = std::min(e.health, e.max_health);
   if (def.mount) {
     client.link->deliver(Notice{"The " + std::string(def.name) + " is yours! Right-click to ride"});
     return;
@@ -2912,10 +2979,13 @@ void Game::awardKill(const Entity &e) {
     for (auto &[id, ps] : players)
       if (id == e.last_hit_by ||
           (!ps.vitals.dead() && glm::distance(ps.position, e.body.position) <= kXpShareRange))
-        awardXp(ps, xpForMonster(def.max_health), XpSource::Fighting);
+        awardXp(ps, xpForKill(xpForMonster(def.max_health), e.level, levelFor(ps.xp)),
+                XpSource::Fighting);
   } else if (def.animal) {
     if (auto it = players.find(e.last_hit_by); it != players.end())
-      awardXp(it->second, kXpFarmAnimal, XpSource::Fighting);
+      awardXp(it->second,
+              xpForKill(xpForAnimal(def.max_health), e.level, levelFor(it->second.xp)),
+              XpSource::Fighting);
   }
 }
 
@@ -2984,7 +3054,8 @@ void Game::enemyAttacks() {
       if (def.swims && ps->riding && !mounted) continue; // safe in a boat
       const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
       // Scaled after the difficulty, so its rounding is as it always was.
-      hurt(*ps, scaledDamage(damage, g_settings.difficulty) * Vitals::kHpScale);
+      hurt(*ps, creatureDamage(scaledDamage(damage, g_settings.difficulty) * Vitals::kHpScale,
+                               e.level));
       ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)
                               : "was " + std::string(def.aggressive->verb) + " by a " +
                                     std::string(def.name);

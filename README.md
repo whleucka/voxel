@@ -303,7 +303,23 @@ Armor points take damage before your health does, from everything but drowning; 
 
 In survival, almost everything you do earns XP: digging the world's own blocks (ore is worth the most, and blocks someone placed are worth nothing), fighting, harvesting, feeding animals, fishing, making something for the first time and filling in your journal. The bar above the hotbar shows your level and how far the next one is.
 
-Everyone starts at level 0, and 20 is the top: a long haul. Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. A level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove) and makes you tougher: HP and SP start at 60 and grow by 5 a level, to 160, armor soaks more, and levelling up fills both bars. What's still to come is planned in [docs/levels.md](docs/levels.md).
+Everyone starts at level 0, and 20 is the top: a long haul. Creatures have levels too (below). Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. A level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove) and makes you tougher: HP and SP start at 60 and grow by 5 a level, to 160, armor soaks more, and levelling up fills both bars. It also makes you handier: mining goes from 80% of the old speed up to 130%, hitting from 75% to 125%, swimming from 85% to 130%, and walking from 98% to 110%. What's still to come is planned in [docs/levels.md](docs/levels.md).
+
+### Creature levels
+
+Where a creature appears sets its level, so the further from the world spawn you go, the tougher it gets:
+
+| Zone | Blocks from spawn | Levels |
+|---|---|---|
+| The Grove | 0 to 300 | 0 to 2 |
+| The Meadows | 300 to 700 | 3 to 6 |
+| The Wilds | 700 to 1200 | 7 to 11 |
+| The Deepwild | 1200 to 1800 | 12 to 16 |
+| The Far Reaches | beyond 1800 | 17 to 20 |
+
+Deep caves add up to 5 levels, and night adds 2 outside the Grove. A level 20 creature has 4 times the health and hits 2.6 times as hard. No monsters appear within 32 blocks of a bed.
+
+Aim at a creature to see its name, level and health before you go near. The colour compares it with you: grey (trivial), green, yellow (a fair fight), orange, red, and a skull for 6 or more levels above you. Kills pay more XP the higher the creature's level, and very little once you're well past it.
 
 ## Chests and treasure
 

@@ -48,7 +48,7 @@ TEST_CASE("xp view: levelling runs the bar through full and wraps") {
     if (s.level == 0 && s.fill == 1.0f) full = true;
   }
   CHECK(full);
-  CHECK(xpBarState(v.bar(), v.xp()).label == "LVL 1  XP 30/175");
+  CHECK(xpBarState(v.bar(), v.xp()).label == "LVL 1  XP 30/188");
 }
 
 TEST_CASE("xp view: level-ups and new titles come from the totals") {

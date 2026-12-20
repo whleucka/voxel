@@ -1,7 +1,7 @@
 # Player levels (proposal)
 
-Stages 1 (XP, levels, the XP bar) and 2 (HP, SP and armor by level) are
-built; the rest is not yet. All numbers
+Stages 1 (XP, levels, the XP bar), 2 (HP, SP and armor by level) and 3
+(mining, damage, swimming and walking by level) are built; the rest is not yet. All numbers
 are starting points to playtest.
 
 ## Shape
@@ -21,7 +21,7 @@ are starting points to playtest.
 | Mining speed | 80% | 105% | 115% | 130% |
 | Melee damage | 75% | 100% | 110% | 125% |
 | Swim speed | 85% | 108% | 117% | 130% |
-| Walk and sprint speed | 98% | 104% | 107% | 110% |
+| Walk and sprint speed | 98% | 104% | 106% | 110% |
 
 HP, SP and damage from the world go up five times over today's numbers, so
 today's 20 HP is 100. Percentages are against today's game.
@@ -48,7 +48,7 @@ today's 20 HP is 100. Percentages are against today's game.
 | Coal / copper / iron / gold ore | 3 / 4 / 6 / 8 |
 | Ruby, emerald, diamond ore | 15 |
 | Monster | 10 to 20, by toughness |
-| Farm animal | 2 |
+| Farm animal | 1 to 5, a point per 3 health |
 | Ripe harvest, feeding an animal | 2 |
 | Fish | 3 |
 | First time crafting a recipe | 10 |
@@ -59,15 +59,15 @@ crafting only the first time, nothing for pets.
 
 ## Pace
 
-Going from level L to L+1 costs `100 + 75 * L^1.5`. Level 20 is meant to be a
-long haul.
+Going from level L to L+1 costs `(100 + 75 * L^1.5) * (1 + L / 14)`: the first
+levels come quickly and the climb steepens.
 
-| Level | Total XP | Play time (guess, about 30 XP a minute) |
+| Level | Total XP | Play time (guess, about 40 XP a minute) |
 |---|---|---|
 | 1 | 100 | 3 minutes |
-| 5 | about 1,800 | 1 hour |
-| 10 | about 9,300 | 5 hours |
-| 20 | about 52,000 | 30 hours |
+| 5 | about 2,100 | 1 hour |
+| 10 | about 13,700 | 6 hours |
+| 20 | about 104,000 | 40 hours |
 
 ## Adventurer flavour (D&D, the Grumblegrove way)
 

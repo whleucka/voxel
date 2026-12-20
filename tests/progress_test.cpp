@@ -8,8 +8,7 @@ TEST_CASE("levels: the curve starts quick and gets long") {
   CHECK(levelFor(100) == 1);
   for (int level = 1; level < kMaxLevel; ++level) CHECK(xpCost(level) > xpCost(level - 1));
   // About the thirty hours of docs/levels.md.
-  CHECK(maxXp() > 50000);
-  CHECK(maxXp() < 55000);
+  CHECK(maxXp() == 103781);
 }
 
 TEST_CASE("levels: progress toward the next, and the top") {
@@ -35,6 +34,11 @@ TEST_CASE("levels: catching up earns more, up to double") {
   uint32_t total = 0;
   for (int i = 0; i < 10; ++i) total += withCatchUp(1, 2, 5, carry);
   CHECK(total == 13);
+  CHECK(xpForAnimal(3) == 1);  // a Bunny
+  CHECK(xpForAnimal(4) == 2);  // a Chicken
+  CHECK(xpForAnimal(8) == 3);  // a Pig
+  CHECK(xpForAnimal(10) == 4); // a Cow
+  CHECK(xpForAnimal(14) == 5); // a Giraffe
   CHECK(xpForMonster(4) == 10);
   CHECK(xpForMonster(20) == 20);
 }

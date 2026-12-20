@@ -66,6 +66,9 @@ private:
   std::unique_ptr<Player> player; // the local player; created on Joined
   std::string last_rejection;     // latest CommandRejected, for the debug panel
   XpView xp_view;                    // the XP bar and level-up show
+  // Our level where levels count, else -1.
+  int ownLevel() const;
+  void applyLevelSpeeds();
   Inventory::Slots inventory_view{}; // the Game's latest InventoryContents
   GameMode game_mode = GameMode::Survival;   // the world's, from Joined
   PauseMenu pause;
@@ -195,6 +198,7 @@ private:
   void setInventoryOpen(bool open);
   void render();
   void renderCrosshair();
+  void renderCreatureTag(const glm::mat4 &view_projection);
   void renderNameTags(const glm::mat4 &view_projection);
   void debug();
   void debugInventory();

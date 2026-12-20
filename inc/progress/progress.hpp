@@ -10,9 +10,11 @@
 
 constexpr int kMaxLevel = 20;
 
-// XP to go from `level` to the next one.
+// XP to go from `level` to the next one. The first few come quickly; the
+// climb steepens, so the top is a long haul.
 inline uint32_t xpCost(int level) {
-  return static_cast<uint32_t>(std::lround(100.0 + 75.0 * std::pow(level, 1.5)));
+  return static_cast<uint32_t>(
+      std::lround((100.0 + 75.0 * std::pow(level, 1.5)) * (1.0 + level / 14.0)));
 }
 
 struct LevelProgress {
@@ -66,11 +68,15 @@ constexpr uint32_t kXpNewCraft = 10; // the first of each thing made
 constexpr uint32_t kXpNewEntry = 20; // the journal's
 constexpr uint32_t kXpDeed = 50;
 constexpr uint32_t kXpStamp = 100;
-constexpr uint32_t kXpFarmAnimal = 2;
 // A monster's kill counts for everyone this close to it.
 constexpr float kXpShareRange = 48.0f;
 // How long after the last hit a fall still counts.
 constexpr int kKillCreditMs = 30000;
+
+// A farm animal's worth: a point for every three of its health, rounded up.
+inline uint32_t xpForAnimal(int max_health) {
+  return static_cast<uint32_t>((std::max(0, max_health) + 2) / 3);
+}
 
 // A monster's (or fierce animal's) worth, by how tough it is.
 inline uint32_t xpForMonster(int max_health) {
@@ -97,3 +103,20 @@ inline uint32_t maxXp() {
 // The damage one armor point soaks, in twentieths of an HP: 4 HP at level 0,
 // up to 7 at the top.
 constexpr int armorCover(int level) { return 80 + 3 * level; }
+
+// ─── What a level does to what you can do ──────────────────────────────
+// Percentages of the game before levels, front-loaded so the slow start
+// passes quickly (docs/levels.md).
+
+inline int levelPercent(int at_start, int at_top, int level) {
+  const double t = std::sqrt(std::clamp(level, 0, kMaxLevel) / static_cast<double>(kMaxLevel));
+  return static_cast<int>(std::lround(at_start + (at_top - at_start) * t));
+}
+inline int miningPercent(int level) { return levelPercent(80, 130, level); }
+inline int meleePercent(int level) { return levelPercent(75, 125, level); }
+inline int swimPercent(int level) { return levelPercent(85, 130, level); }
+inline int walkPercent(int level) { return levelPercent(98, 110, level); }
+
+// A break time at a mining speed. The client's timer and the Game's check
+// both use this, so they agree.
+inline int minedMs(int ms, int percent) { return ms > 0 ? ms * 100 / percent : ms; }

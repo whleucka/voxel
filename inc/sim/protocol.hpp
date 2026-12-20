@@ -284,6 +284,9 @@ struct EntityView {
   uint8_t collar = 0;         // pets: 1..8 a collar colour (0: a stray, none)
   bool sitting = false;       // pets: sitting, or waiting for their owner
   bool flash = false;         // lit TNT: blinking white
+  uint8_t level = 0;          // creatures
+  uint16_t health = 0;        // what's left, of max_health
+  uint16_t max_health = 0;    // 0: nothing that can be hurt
 };
 
 // Another living player, as a client draws them.

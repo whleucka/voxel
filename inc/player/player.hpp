@@ -67,6 +67,8 @@ public:
   bool isSprinting() const { return sprinting; }
   // The Game decides when stamina allows sprinting.
   void setSprintAllowed(bool allowed) { sprint_allowed = allowed; }
+  // By level: times the usual speeds, on land and in water.
+  void setSpeedScale(float walk, float swim) { walk_scale = walk, swim_scale = swim; }
   // Put the player somewhere new (respawn) with no momentum carried over.
   void respawnAt(glm::vec3 pos);
   // Sitting in a boat: on the seat, eyes a sitting height above it. No
@@ -89,6 +91,7 @@ private:
   bool fly_allowed = true; // tests and the default world; Joined sets it
   bool sprinting = false;
   bool sprint_allowed = true;
+  float walk_scale = 1.0f, swim_scale = 1.0f;
   bool crouching = false;
   float knockback_left = 0.0f; // seconds before input steers again
   // On a ladder: +1 climb (moving or jumping), 0 hold (crouching), -1 slide.

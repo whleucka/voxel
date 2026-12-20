@@ -365,6 +365,16 @@ TEST_CASE_FIXTURE(Ranch, "five treats tame a horse, which gets a saddle and stay
     if (v.id == horse) CHECK_FALSE(v.sitting);
 }
 
+TEST_CASE_FIXTURE(Ranch, "taming takes a creature's level away") {
+  const int base = entityType(EntityKind::Horse).max_health;
+  h()->level = 5;
+  h()->max_health = h()->health = base * 2;
+  tame();
+  CHECK(h()->level == 0);
+  CHECK(h()->max_health == base);
+  CHECK(h()->health == base);
+}
+
 TEST_CASE_FIXTURE(Ranch, "a tamed horse can't be hunted; a wild one can") {
   tame();
   CHECK(rejected(run(a, AttackEntity{horse})));

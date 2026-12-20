@@ -514,6 +514,11 @@ private:
   // XP for something they did (nothing outside survival): tells its owner,
   // and everyone when it takes them up a level.
   void awardXp(PlayerState &ps, uint32_t amount, XpSource source);
+  void announceZones();
+  // Whether an enemy may appear at `at`: not near anyone's bed.
+  bool nearBed(glm::vec3 at) const;
+  float distanceFromSpawn(glm::vec3 at);
+  SpawnHooks spawnHooks();
   void awardKill(const Entity &e);
   // A Treasure Key held: it's used up and the chest is filled with loot.
   // False (nothing changed) without a key.

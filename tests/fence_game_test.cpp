@@ -4,6 +4,7 @@
 #include "block/block_data.hpp"
 #include "entity/entity_store.hpp"
 #include "item/mining.hpp"
+#include "progress/progress.hpp"
 #include "sim/game.hpp"
 #include "sim/local_connection.hpp"
 #include "test_util.hpp"
@@ -76,7 +77,8 @@ struct Yard {
   // Survival mining: start, wait it out, finish.
   std::vector<Event> mine(glm::ivec3 pos) {
     run(StartBreak{pos});
-    int ms = breakMs(at(pos), ps().inventory.slot(ps().selected_slot).id);
+    int ms = minedMs(breakMs(at(pos), ps().inventory.slot(ps().selected_slot).id),
+                     miningPercent(levelFor(ps().xp)));
     for (int t = 0; t < ms; t += Game::kTickMs) game.tick();
     pollAll(a);
     return run(BreakBlock{pos});

@@ -1,10 +1,12 @@
 // Game is exercised through a LocalConnection exactly as Engine drives it,
 // without a window: World::init() (shaders) is never called.
+#include "block/bed.hpp"
 #include "doctest/doctest.h"
 #include "block/door.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
 #include "item/tools.hpp"
+#include "progress/creature_level.hpp"
 #include "core/settings.hpp"
 #include "entity/enemies.hpp"
 #include "entity/fish.hpp"
@@ -13,6 +15,7 @@
 #include "test_util.hpp"
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace {
 
@@ -266,12 +269,19 @@ struct EditGame : SmallGame {
     FAIL("item didn't land in the hotbar");
   }
 
+  // How long the Game asks for: by the block, the tool and our level.
+  int needMs(BlockType b, ItemId tool) const {
+    const int ms = breakMs(b, tool);
+    if (!game.rules().xp) return ms;
+    return minedMs(ms, miningPercent(levelFor(game.findPlayer(id)->xp)));
+  }
+
   // Breaks a block the way a survival player does: start, keep at it for as
   // long as the block and the held tool take, then break. (Creative breaks
   // at once; the wait does no harm.)
   std::vector<Event> mine(glm::ivec3 pos) {
     run(StartBreak{pos});
-    int ms = breakMs(at(pos), inventory().slot(game.findPlayer(id)->selected_slot).id);
+    int ms = needMs(at(pos), inventory().slot(game.findPlayer(id)->selected_slot).id);
     for (int t = 0; t < ms; t += Game::kTickMs) game.tick();
     pollAll(conn);
     pollAll(other); // snapshots and the like from the wait
@@ -804,7 +814,7 @@ TEST_CASE_FIXTURE(EditGame, "a break before its time is refused, and the block s
 
   // Starting on another block starts over.
   run(StartBreak{rock});
-  for (int t = 0; t < breakMs(BlockType::STONE, ItemId::NONE); t += Game::kTickMs) game.tick();
+  for (int t = 0; t < needMs(BlockType::STONE, ItemId::NONE); t += Game::kTickMs) game.tick();
   run(StartBreak{{6, ground + 1, 5}});
   pollAll(conn);
   CHECK(reason(run(BreakBlock{rock})) == "break: not yet");
@@ -815,7 +825,7 @@ TEST_CASE_FIXTURE(EditGame, "the time is judged by what's held when it breaks") 
   game.world().setBlockAt(rock, BlockType::STONE);
   wield(ItemId::DIAMOND_PICKAXE);
   run(StartBreak{rock});
-  for (int t = 0; t < breakMs(BlockType::STONE, ItemId::DIAMOND_PICKAXE); t += Game::kTickMs)
+  for (int t = 0; t < needMs(BlockType::STONE, ItemId::DIAMOND_PICKAXE); t += Game::kTickMs)
     game.tick();
   wield(itemForBlock(BlockType::DIRT)); // swapped to something slow at the last moment
   pollAll(conn);
@@ -1638,6 +1648,18 @@ struct FightGame : EditGame {
 
   Entity *creature() { return game.entities().find(target); }
 
+  // What `hits` blows of `damage` take off a fresh creature at our level.
+  int dealt(int damage, int hits = 1) const {
+    const int power = meleePercent(levelFor(game.findPlayer(id)->xp));
+    int carry = 99, total = 0;
+    for (int i = 0; i < hits; ++i) {
+      carry += damage * power;
+      total += std::max(1, carry / 100); // never a blow that does nothing
+      carry %= 100;
+    }
+    return total;
+  }
+
   // Wait out the cooldown, putting the creature back in place.
   void wait(float seconds) {
     game.advance(seconds);
@@ -1654,7 +1676,7 @@ struct FightGame : EditGame {
 TEST_CASE_FIXTURE(FightGame, "a hit hurts, flashes and knocks the creature away") {
   int max = entityType(EntityKind::TestCreature).max_health;
   CHECK(reason(run(AttackEntity{target})) == "");
-  CHECK(creature()->health == max - attackDamage(ItemId::NONE));
+  CHECK(creature()->health == max - dealt(attackDamage(ItemId::NONE)));
   CHECK(creature()->hurt_ms > 0);
   CHECK(creature()->body.velocity.z < -1.0f); // away from the player (-Z)
   CHECK(creature()->body.velocity.y > 0.0f);
@@ -1664,7 +1686,7 @@ TEST_CASE_FIXTURE(FightGame, "a sword hits harder than a fist, and wears with ea
   int max = entityType(EntityKind::TestCreature).max_health;
   wield(ItemId::IRON_SWORD);
   run(AttackEntity{target});
-  CHECK(creature()->health == max - 6);
+  CHECK(creature()->health == max - dealt(attackDamage(ItemId::IRON_SWORD)));
   PlayerState &me = *game.findPlayer(id);
   CHECK(me.inventory.slot(me.selected_slot).wear == 1);
 }
@@ -1674,20 +1696,21 @@ TEST_CASE_FIXTURE(FightGame, "a ruby sword sets the enemy alight") {
   creature()->health = max;
   wield(ItemId::RUBY_SWORD);
   run(AttackEntity{target});
-  CHECK(creature()->health == max - 7);
+  const int hit = dealt(attackDamage(ItemId::RUBY_SWORD));
+  CHECK(creature()->health == max - hit);
   CHECK(creature()->burning_ms > 0);
   for (int i = 0; i < 3000 / Game::kTickMs; ++i) game.tick();
   REQUIRE(creature());
-  CHECK(creature()->health == max - 7 - 3); // a point a second for three seconds
+  CHECK(creature()->health == max - hit - 3); // a point a second for three seconds
   CHECK(creature()->burning_ms <= 0);
   for (int i = 0; i < 2000 / Game::kTickMs; ++i) game.tick();
-  CHECK(creature()->health == max - 10); // and then it's out
+  CHECK(creature()->health == max - hit - 3); // and then it's out
 }
 
 TEST_CASE_FIXTURE(FightGame, "fire can finish an enemy off") {
   wield(ItemId::RUBY_SWORD);
-  creature()->health = 8;
-  run(AttackEntity{target}); // 7: one left
+  creature()->health = dealt(attackDamage(ItemId::RUBY_SWORD)) + 1;
+  run(AttackEntity{target}); // one left
   REQUIRE(creature());
   for (int i = 0; i < 1000 / Game::kTickMs; ++i) game.tick();
   CHECK_FALSE(creature());
@@ -1706,10 +1729,10 @@ TEST_CASE_FIXTURE(FightGame, "hits have a cooldown") {
   run(AttackEntity{target});
   CHECK(rejected(run(AttackEntity{target})));
   int hit = attackDamage(ItemId::NONE);
-  CHECK(creature()->health == max - hit);
+  CHECK(creature()->health == max - dealt(hit));
   wait(0.4f);
   run(AttackEntity{target});
-  CHECK(creature()->health == max - 2 * hit);
+  CHECK(creature()->health == max - dealt(hit, 2));
 }
 
 TEST_CASE_FIXTURE(FightGame, "creatures out of reach can't be hit") {
@@ -1753,7 +1776,10 @@ TEST_CASE_FIXTURE(FightGame, "killing a creature removes it and drops its loot")
     wait(0.4f);
   }
   CHECK_FALSE(creature());
-  CHECK(hits == entityType(EntityKind::TestCreature).max_health / attackDamage(ItemId::NONE));
+  // The first blow that brings the total to its health.
+  const int max = entityType(EntityKind::TestCreature).max_health;
+  CHECK(dealt(attackDamage(ItemId::NONE), hits - 1) < max);
+  CHECK(dealt(attackDamage(ItemId::NONE), hits) >= max);
   bool loot = false;
   for (const auto &[eid, e] : game.entities().all())
     loot |= e.kind == EntityKind::DroppedItem && e.item.id == ItemId::COAL;
@@ -1769,7 +1795,7 @@ TEST_CASE_FIXTURE(FightGame, "killing enemies drops glowstone, and coal about ha
     auto e = game.entities().spawn(EntityKind::CaveGrumble, spot);
     REQUIRE(e);
     target = *e;
-    for (int hits = 0; creature() && hits < 20; ++hits) {
+    for (int hits = 0; creature() && hits < 30; ++hits) { // a fist at level 0 needs 21
       run(AttackEntity{target});
       wait(0.4f);
     }
@@ -4852,4 +4878,250 @@ TEST_CASE("the host's HP survives a reload; progress from before HP loads full")
   // Stage 1 wrote no HP: the last 4 bytes.
   std::filesystem::resize_file(progress, std::filesystem::file_size(progress) - 4);
   rejoin(Vitals::maxFor(1));
+}
+
+// ─── Levels: mining and fighting ───────────────────────────────────────
+
+TEST_CASE_FIXTURE(EditGame, "a break is accepted at the time the player's level needs") {
+  const glm::ivec3 pos{5, ground + 1, 5};
+  wield(ItemId::NONE);
+  const int plain = breakMs(BlockType::DIRT, ItemId::NONE);
+  const int quick = minedMs(plain, miningPercent(kMaxLevel));
+  REQUIRE(quick < plain);
+  // Starts, waits `ms`, and tries to break.
+  auto after = [&](int ms) {
+    game.world().setBlockAt(pos, BlockType::DIRT);
+    run(StartBreak{pos});
+    for (int t = 0; t < ms; t += Game::kTickMs) game.tick();
+    pollAll(conn);
+    return reason(run(BreakBlock{pos}));
+  };
+
+  CHECK(after(plain) == "break: not yet"); // level 0 is slower than before levels
+  CHECK(after(minedMs(plain, miningPercent(0))) == "");
+  CHECK(after(quick) == "break: not yet");
+
+  game.findPlayer(id)->xp = maxXp();
+  CHECK(after(quick) == "");
+  CHECK(at(pos) == BlockType::AIR);
+}
+
+TEST_CASE_FIXTURE(FightGame, "blows at level 0 carry their fractions from one to the next") {
+  creature()->health = 30;
+  wield(ItemId::STONE_PICKAXE);
+  // A pickaxe's 2 at three quarters: one and a half a blow.
+  for (int left : {28, 27, 25, 24, 22}) {
+    run(AttackEntity{target});
+    CHECK(creature()->health == left);
+    wait(0.4f);
+  }
+}
+
+TEST_CASE_FIXTURE(FightGame, "a fist at level 0 still hurts with every blow") {
+  creature()->health = 30;
+  for (int left : {29, 28, 27, 26, 25}) {
+    run(AttackEntity{target});
+    CHECK(creature()->health == left);
+    wait(0.4f);
+  }
+}
+
+TEST_CASE_FIXTURE(FightGame, "blows at level 20 hit a quarter harder") {
+  game.findPlayer(id)->xp = maxXp();
+  creature()->health = 30;
+  for (int left : {28, 27, 26, 25, 23}) {
+    run(AttackEntity{target});
+    CHECK(creature()->health == left);
+    wait(0.4f);
+  }
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "a levelled enemy hits harder") {
+  foe()->level = 10;
+  tick();
+  CHECK(health() == kFull - creatureDamage(2 * Vitals::kHpScale, 10));
+  CHECK(creatureDamage(2 * Vitals::kHpScale, 10) == 18);
+}
+
+TEST_CASE_FIXTURE(FightGame, "snapshots carry a creature's level and health") {
+  creature()->level = 7;
+  creature()->max_health = 21;
+  creature()->health = 13;
+  bool seen = false;
+  for (int i = 0; i < 10 && !seen; ++i) {
+    game.tick();
+    for (const Event &e : pollAll(conn))
+      if (const auto *snap = std::get_if<EntitySnapshot>(&e))
+        for (const EntityView &v : snap->entities)
+          if (v.id == target) {
+            seen = true;
+            CHECK(v.level == 7);
+            CHECK(v.health == 13);
+            CHECK(v.max_health == 21);
+          }
+  }
+  CHECK(seen);
+}
+
+// ─── Levels: what spawns where ─────────────────────────────────────────
+
+namespace {
+
+constexpr int kSpawnFloor = 200;
+bool onTheFloor(const World &, glm::ivec3 ground, float) { return ground.y == kSpawnFloor; }
+
+// A player above a wide stone floor in the sky, `away` blocks east of the
+// world spawn, with one rule that only spawns on it.
+struct SpawnGame {
+  ScopedWorldgen gen{worldgen::kLakes};
+  ScopedRenderDistance rd{4};
+  ScopedDifficulty difficulty{Difficulty::Hard};
+  Game game;
+  LocalConnection conn;
+  PlayerId id = 0;
+  glm::vec3 me;
+
+  SpawnGame() { game.spawner() = Spawner{}; }
+
+  void start(float away, bool hostile) {
+    const Joined j = join(game, conn);
+    id = j.id;
+    me = {j.position.x + away, kSpawnFloor + 1.0f, j.position.z};
+    conn.send(MovePlayer{me, 0.0f, 0.0f, true, false});
+    game.pump();
+    const int cx = static_cast<int>(std::floor(me.x / kChunkWidth));
+    const int cz = static_cast<int>(std::floor(me.z / kChunkDepth));
+    for (int dx = -4; dx <= 4; ++dx)
+      for (int dz = -4; dz <= 4; ++dz) game.world().loadChunkSync(cx + dx, cz + dz);
+    const glm::ivec3 c(glm::floor(me));
+    fill(game.world(), {c.x - 64, kSpawnFloor, c.z - 64}, {c.x + 64, kSpawnFloor, c.z + 64},
+         BlockType::STONE);
+    SpawnRule rule{EntityKind::Zombie, 8, 100, onTheFloor};
+    rule.hostile = hostile;
+    game.spawner().addRule(rule);
+  }
+
+  struct Arrival {
+    glm::vec3 at;
+    int level, health, max_health;
+  };
+
+  // Twenty seconds at this time of day; everything that appears, as it was
+  // on the tick it did (before it could walk off or vanish).
+  std::vector<Arrival> run(float time_of_day) {
+    conn.send(SetTimeOfDay{time_of_day});
+    conn.send(MovePlayer{me, 0.0f, 0.0f, true, false});
+    game.pump();
+    std::vector<Arrival> out;
+    std::set<EntityId> known;
+    for (int t = 0; t < 20000 / Game::kTickMs; ++t) {
+      game.tick();
+      for (const auto &[eid, e] : game.entities().all())
+        if (e.kind == EntityKind::Zombie && known.insert(eid).second)
+          out.push_back({e.body.position, e.level, e.health, e.max_health});
+    }
+    pollAll(conn);
+    return out;
+  }
+
+  // Everything that appears has a level in [lo, hi] and the health for it.
+  void checkAll(float time_of_day, int lo, int hi) {
+    const int base = scaledHealth(entityType(EntityKind::Zombie).max_health, Difficulty::Hard);
+    const auto arrived = run(time_of_day);
+    CHECK_FALSE(arrived.empty());
+    for (const Arrival &a : arrived) {
+      CHECK(a.level >= lo);
+      CHECK(a.level <= hi);
+      CHECK(a.max_health == creatureHealth(base, a.level));
+      CHECK(a.health == a.max_health);
+    }
+  }
+};
+
+constexpr float kDay = 43200.0f, kNight = 0.0f;
+
+} // namespace
+
+TEST_CASE_FIXTURE(SpawnGame, "spawns by the world spawn are the Grove's, even at night") {
+  start(0.0f, true);
+  checkAll(kNight, kZones[0].min_level, kZones[0].max_level);
+}
+
+TEST_CASE_FIXTURE(SpawnGame, "far spawns are high levels, with health to match") {
+  start(2000.0f, true);
+  checkAll(kDay, kZones[4].min_level, kZones[4].max_level);
+}
+
+TEST_CASE_FIXTURE(SpawnGame, "night adds levels away from the Grove") {
+  start(500.0f, true);
+  checkAll(kNight, kZones[1].min_level + kNightLevels, kZones[1].max_level + kNightLevels);
+}
+
+TEST_CASE_FIXTURE(SpawnGame, "no hostile spawns within 32 blocks of a bed") {
+  start(0.0f, true);
+  const glm::ivec3 bed(glm::floor(me));
+  game.world().setBlockAt(bed, bedBlock(BedColour::Blue, false, DoorFacing{}));
+  game.findPlayer(id)->bed = bed;
+  const auto arrived = run(kNight);
+  CHECK_FALSE(arrived.empty()); // beyond the bed's reach they still come
+  for (const auto &z : arrived) CHECK(glm::distance(glm::vec3(bed) + 0.5f, z.at) > 32.0f);
+}
+
+TEST_CASE_FIXTURE(SpawnGame, "a bed that's been taken away guards nothing") {
+  start(0.0f, true);
+  game.findPlayer(id)->bed = glm::ivec3(glm::floor(me)); // no bed there now
+  bool near = false;
+  for (const auto &z : run(kNight)) near |= glm::distance(me, z.at) <= 32.0f;
+  CHECK(near);
+}
+
+TEST_CASE_FIXTURE(SpawnGame, "a bed doesn't keep harmless creatures away") {
+  start(0.0f, false);
+  game.findPlayer(id)->bed = glm::ivec3(glm::floor(me));
+  bool near = false;
+  for (const auto &z : run(kNight)) near |= glm::distance(me, z.at) <= 32.0f;
+  CHECK(near);
+}
+
+// ─── Levels: zone notices ──────────────────────────────────────────────
+
+namespace {
+
+struct ZoneGame : SmallGame {
+  LocalConnection conn;
+  glm::vec3 spawn;
+
+  ZoneGame() { spawn = join(game, conn).position; }
+
+  // Stands `x` blocks east of the spawn for a couple of seconds and returns
+  // the zone notices heard.
+  std::vector<std::string> at(float x) {
+    std::vector<std::string> out;
+    for (int i = 0; i < 40; ++i) {
+      conn.send(MovePlayer{spawn + glm::vec3(x, 0.0f, 0.0f), 0.0f, 0.0f, true, false});
+      game.pump();
+      game.tick();
+      for (const Event &e : pollAll(conn))
+        if (const auto *n = std::get_if<Notice>(&e))
+          if (n->text.find("creatures level") != std::string::npos) out.push_back(n->text);
+    }
+    return out;
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(ZoneGame, "crossing into a zone is told once, and hovering on its border isn't") {
+  using Heard = std::vector<std::string>;
+  CHECK(at(0.0f).empty()); // where you start goes without saying
+  for (float x : {295.0f, 305.0f, 295.0f, 307.0f}) CHECK(at(x).empty());
+  CHECK(at(310.0f) == Heard{"The Meadows: creatures level 3 to 6"});
+  for (float x : {295.0f, 305.0f, 293.0f}) CHECK(at(x).empty());
+  CHECK(at(290.0f) == Heard{"The Grove: creatures level 0 to 2"});
+}
+
+TEST_CASE_FIXTURE(ZoneGame, "creative hears nothing of zones") {
+  game.setMode(GameMode::Creative);
+  CHECK(at(0.0f).empty());
+  CHECK(at(500.0f).empty());
 }

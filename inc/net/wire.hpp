@@ -16,7 +16,7 @@
 //          values; strings are u16 length + bytes.
 namespace wire {
 
-constexpr uint16_t kProtocolVersion = 42; // 42: HP and SP by level (VitalsChanged maximums)
+constexpr uint16_t kProtocolVersion = 43; // 43: creature levels (EntityView level and health)
 constexpr uint32_t kMaxFrame = 4 * 1024 * 1024;
 
 std::vector<uint8_t> encode(const Command &cmd);

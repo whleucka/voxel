@@ -15,6 +15,7 @@
 #include "imgui/imgui.h"
 #include "entity/player_model.hpp"
 #include "physics/ray.hpp"
+#include "progress/creature_level.hpp"
 #include "util/memory.hpp"
 #include <algorithm>
 #include <string>
@@ -467,6 +468,7 @@ void Engine::processInput(GLFWwindow *window) {
     input.fly_down = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
   }
 
+  applyLevelSpeeds();
   player->processKeyboard(delta_time, input);
 }
 
@@ -855,6 +857,7 @@ void Engine::render() {
 
   renderCrosshair();
   renderNameTags(proj * view);
+  renderCreatureTag(proj * view);
 
   const ImGuiIO &io = ImGui::GetIO();
   HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
@@ -932,6 +935,106 @@ void Engine::pauseAction(PauseMenu::Action action) {
       glfwSetWindowShouldClose(window, true);
       break;
   }
+}
+
+int Engine::ownLevel() const {
+  return rulesFor(game_mode).xp ? levelFor(xp_view.xp()) : -1;
+}
+
+void Engine::applyLevelSpeeds() {
+  const int level = ownLevel();
+  if (level < 0) return player->setSpeedScale(1.0f, 1.0f);
+  player->setSpeedScale(walkPercent(level) / 100.0f, swimPercent(level) / 100.0f);
+}
+
+// ─── Creature tag ──────────────────────────────────────────────────────
+// Aim at a creature to size it up before going near: its name, level and
+// health, coloured by how dangerous it is to you.
+
+void Engine::renderCreatureTag(const glm::mat4 &view_projection) {
+  constexpr float kSizeUpRange = 24.0f;
+  const int level = ownLevel();
+  if (vitals_view.dead || player->isInventoryOpen()) return;
+
+  const Camera &cam = player->getCamera();
+  const RaycastResult ray = world().raycast(cam.position, cam.front, kSizeUpRange);
+  float nearest = ray.hit ? ray.distance : kSizeUpRange;
+  const EntityView *aimed = nullptr;
+  for (const EntityView &v : entity_views) {
+    // Only what can be hurt, and not pets: they have a collar and no level.
+    if (v.max_health == 0 || v.collar != 0 || v.kind == EntityKind::Boat) continue;
+    const EntityTypeDef &def = entityType(v.kind);
+    const glm::vec3 half(def.half_width, 0.0f, def.half_width);
+    auto t = rayAabb(cam.position, cam.front, v.position - half,
+                     v.position + half + glm::vec3(0.0f, def.height, 0.0f));
+    if (t && *t <= nearest) {
+      nearest = *t;
+      aimed = &v;
+    }
+  }
+  if (!aimed) return;
+
+  const EntityTypeDef &def = entityType(aimed->kind);
+  auto at = projectToScreen(aimed->position + glm::vec3(0.0f, def.height + 0.35f, 0.0f),
+                            view_projection, static_cast<float>(win_width),
+                            static_cast<float>(win_height));
+  if (!at) return;
+
+  ImU32 colour = IM_COL32(255, 255, 255, 255);
+  // Where levels don't count (creative) it's plain white.
+  const Threat threat = level < 0 ? Threat::Fair : threatOf(aimed->level, level);
+  if (level >= 0) switch (threat) {
+  case Threat::Trivial: colour = IM_COL32(160, 160, 160, 255); break;
+  case Threat::Easy: colour = IM_COL32(100, 225, 100, 255); break;
+  case Threat::Fair: colour = IM_COL32(255, 230, 80, 255); break;
+  case Threat::Hard: colour = IM_COL32(255, 150, 40, 255); break;
+  case Threat::Deadly:
+  case Threat::Skull: colour = IM_COL32(255, 70, 70, 255); break;
+  }
+
+  ImDrawList *draw = ImGui::GetBackgroundDrawList();
+  ImFont *font = ImGui::GetFont();
+  const float size = std::round(ImGui::GetFontSize() * 1.15f);
+  auto text = [&](float s, ImVec2 pos, ImU32 col, const std::string &str) {
+    draw->AddText(font, s, ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 220), str.c_str());
+    draw->AddText(font, s, pos, col, str.c_str());
+  };
+  const std::string name = std::string(def.name) + "  Lv " + std::to_string(aimed->level);
+  const ImVec2 ext = font->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
+  const float bar_w = std::max(ext.x, size * 7.0f), bar_h = std::round(size * 0.8f);
+  const float x = std::round(at->x - bar_w * 0.5f), y = std::round(at->y - bar_h);
+  const ImVec2 name_at(std::round(at->x - ext.x * 0.5f), y - ext.y - 2.0f);
+  text(size, name_at, colour, name);
+
+  // A skull beside anything far out of your league.
+  if (threat == Threat::Skull) {
+    static constexpr const char *kSkull[] = {".#####.", "#######", "#..#..#", "#..#..#",
+                                             "###.###", ".#####.", ".#.#.#."};
+    const float px = std::max(1.0f, std::round(ext.y / 7.0f));
+    const float sx = name_at.x - px * 9.0f;
+    draw->AddRectFilled(ImVec2(sx - px, name_at.y - px), ImVec2(sx + px * 8, name_at.y + px * 8),
+                        IM_COL32(0, 0, 0, 170));
+    for (int r = 0; r < 7; ++r)
+      for (int c = 0; c < 7; ++c)
+        if (kSkull[r][c] == '#')
+          draw->AddRectFilled(ImVec2(sx + c * px, name_at.y + r * px),
+                              ImVec2(sx + (c + 1) * px, name_at.y + (r + 1) * px), colour);
+  }
+
+  // Health, in the style of the HUD's bars.
+  draw->AddRectFilled(ImVec2(x - 1, y - 1), ImVec2(x + bar_w + 1, y + bar_h + 1),
+                      IM_COL32(0, 0, 0, 200));
+  draw->AddRectFilled(ImVec2(x, y), ImVec2(x + bar_w, y + bar_h), IM_COL32(60, 60, 60, 230));
+  const float left =
+      std::clamp(aimed->health / static_cast<float>(aimed->max_health), 0.0f, 1.0f);
+  draw->AddRectFilled(ImVec2(x, y), ImVec2(x + std::round(bar_w * left), y + bar_h),
+                      IM_COL32(205, 35, 45, 255));
+  const std::string hp =
+      std::to_string(aimed->health) + "/" + std::to_string(aimed->max_health);
+  const float small = std::round(bar_h * 1.05f);
+  const ImVec2 hp_ext = font->CalcTextSizeA(small, FLT_MAX, 0.0f, hp.c_str());
+  text(small, ImVec2(std::round(at->x - hp_ext.x * 0.5f), y + (bar_h - small) * 0.5f),
+       IM_COL32(255, 255, 255, 255), hp);
 }
 
 // ─── Name tags ─────────────────────────────────────────────────────────
@@ -1748,6 +1851,7 @@ void Engine::updateMining(float dt) {
     return;
   }
   int need = breakMs(ray.block_type, held);
+  if (const int level = ownLevel(); level >= 0) need = minedMs(need, miningPercent(level));
   if (need < 0) { // bedrock and the like: nothing to show
     mining->progress = 0.0f;
     return;

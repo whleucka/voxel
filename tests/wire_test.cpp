@@ -223,7 +223,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 42);
+  CHECK(wire::kProtocolVersion == 43);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);
@@ -300,6 +300,20 @@ TEST_CASE("a pet's collar and pose travel in entity snapshots") {
   REQUIRE(back.entities.size() == 1);
   CHECK(back.entities[0].collar == 6);
   CHECK(back.entities[0].sitting);
+}
+
+TEST_CASE("a creature's level and health travel in entity snapshots") {
+  EntitySnapshot snap;
+  EntityView v;
+  v.level = 20;
+  v.health = 513;
+  v.max_health = 65535;
+  snap.entities.push_back(v);
+  auto back = std::get<EntitySnapshot>(*wire::decodeEvent(enc(Event{snap})));
+  REQUIRE(back.entities.size() == 1);
+  CHECK(back.entities[0].level == 20);
+  CHECK(back.entities[0].health == 513);
+  CHECK(back.entities[0].max_health == 65535);
 }
 
 TEST_CASE("fishing messages round-trip") {

@@ -70,7 +70,7 @@ std::optional<glm::ivec3> Spawner::waterAt(const World &world, int x, int z, Rng
 
 void Spawner::tick(EntityStore &store, const World &world, Rng &rng,
                    std::span<const glm::vec3> players, float time_of_day,
-                   Difficulty difficulty) {
+                   Difficulty difficulty, const SpawnHooks &hooks) {
   for (size_t r = 0; r < rules_.size(); ++r) {
     timers_[r] -= EntityStore::kTickMs;
     if (timers_[r] > 0) continue;
@@ -108,9 +108,13 @@ void Spawner::tick(EntityStore &store, const World &world, Rng &rng,
         if (rule.can_spawn && !rule.can_spawn(world, *ground, time_of_day)) continue;
         // Standing on the ground block, or floating low in the water cell.
         float y = water ? ground->y + 0.1f : ground->y + 1.0f;
-        auto id = store.spawn(rule.kind, glm::vec3(x + 0.5f, y, z + 0.5f));
-        if (id && rule.hostile)
-          if (Entity *e = store.find(*id)) e->health = scaledHealth(e->health, difficulty);
+        const glm::vec3 at(x + 0.5f, y, z + 0.5f);
+        if (hooks.allow && !hooks.allow(rule, at)) continue;
+        auto id = store.spawn(rule.kind, at);
+        if (Entity *e = id ? store.find(*id) : nullptr) {
+          if (rule.hostile) e->health = e->max_health = scaledHealth(e->health, difficulty);
+          if (hooks.spawned) hooks.spawned(*e, rule);
+        }
         break;
       }
     }
