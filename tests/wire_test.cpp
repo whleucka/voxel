@@ -80,6 +80,7 @@ TEST_CASE("events round-trip with real values") {
   roundTrip(BlockChanged{{3, 64, -7}, kLastBlockType});
   roundTrip(BlocksChanged{{{{-1, 100, -1}, BlockType::AIR}, {{3, 64, -7}, kLastBlockType}}});
   roundTrip(Exploded{{8.5f, 195.49f, -8.5f}});
+  roundTrip(CombatText{CombatWord::Blocked, {1.5f, 70.0f, -2.25f}, 7});
   roundTrip(SoundCue{Cue::DoorOpen, {5.5f, 65.0f, -3.5f}});
   roundTrip(SoundCue{kLastCue, {0.0f, 0.0f, 0.0f}});
   roundTrip(SoundCue{Cue::BlockBreak, {1.5f, 70.5f, -2.5f}, kLastBlockType});
@@ -223,7 +224,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 45);
+  CHECK(wire::kProtocolVersion == 46);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);

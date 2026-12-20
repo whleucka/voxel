@@ -96,9 +96,8 @@ TEST_CASE("a feat is waiting while a reached pair has no pick") {
   CHECK_FALSE(featWaiting(two | featBit(Feat::MonsterHunter), kMaxLevel));
 }
 
-TEST_CASE("thick hide makes each armor point cover a third more") {
-  CHECK(hideCover(90) == 120);
-  CHECK(hideCover(armorCover(15)) == 166);
+TEST_CASE("thick hide spares one blocked hit in four") {
+  CHECK(kHideOdds == 4);
 }
 
 TEST_CASE("an otter's breath lasts half as long again, and keeps to after a respawn") {

@@ -35,7 +35,7 @@ TEST_CASE("armor: every material has five named pieces that don't stack") {
 }
 
 TEST_CASE("armor: full sets hold more the better the material") {
-  const int expected[kArmorMaterials] = {22, 33, 44, 66, 66, 88};
+  const int expected[kArmorMaterials] = {110, 165, 220, 330, 330, 440};
   for (int m = 0; m < kArmorMaterials; ++m)
     CHECK(dressed(static_cast<ArmorMaterial>(m)).armorMax() == expected[m]);
 }
@@ -57,46 +57,34 @@ TEST_CASE("armor: each piece has a recipe from its ingot or gem") {
     }
 }
 
-TEST_CASE("armor: points soak damage, and what's left over gets through") {
-  Inventory inv = dressed(ArmorMaterial::Copper);
-  CHECK(inv.absorb(5) == 0);
-  CHECK(inv.armorLeft() == 17);
-  CHECK(inv.absorb(20) == 3);
-  CHECK(inv.armorLeft() == 0);
-  CHECK(inv.absorb(4) == 4);
-  // Spent pieces stay on.
-  for (const ItemStack &s : inv.armor()) CHECK_FALSE(s.empty());
-  CHECK(Inventory{}.absorb(3) == 3);
+TEST_CASE("armor: full sets defend more the better the material") {
+  const int expected[kArmorMaterials] = {4, 7, 9, 13, 13, 18};
+  for (int m = 0; m < kArmorMaterials; ++m)
+    CHECK(dressed(static_cast<ArmorMaterial>(m)).defense() == expected[m]);
+  CHECK(Inventory{}.defense() == 0);
+  Inventory one;
+  one.set(kChest, {ItemId::IRON_CHESTPLATE, 1}); // 80 points
+  CHECK(one.defense() == 3);
 }
 
-TEST_CASE("armor: a point's cover grows with level, and what's left of it carries") {
-  CHECK(armorCover(0) == 80);   // 4 HP
-  CHECK(armorCover(20) == 140); // 7 HP
-
-  Inventory low = dressed(ArmorMaterial::Copper);
-  CHECK(low.absorb(5, armorCover(0)) == 0); // two points, 3 HP of the second left
-  CHECK(low.armorLeft() == 20);
-  CHECK(low.absorb(3, armorCover(0)) == 0); // all from what was left
-  CHECK(low.armorLeft() == 20);
-  CHECK(low.absorb(1, armorCover(0)) == 0);
-  CHECK(low.armorLeft() == 19);
-  CHECK(low.absorb(100, armorCover(0)) == 100 - 3 - 19 * 4);
-  CHECK(low.armorLeft() == 0);
-
-  Inventory top = dressed(ArmorMaterial::Copper);
-  CHECK(top.absorb(5, armorCover(20)) == 0); // one point, 2 HP left
-  CHECK(top.armorLeft() == 21);
-  CHECK(top.absorb(2, armorCover(20)) == 0);
-  CHECK(top.armorLeft() == 21);
-  CHECK(top.absorb(1, armorCover(20)) == 0);
-  CHECK(top.armorLeft() == 20);
-  CHECK(top.absorb(200, armorCover(20)) == 200 - 6 - 20 * 7);
-
-  // Taken off, nothing carries over to the next set.
-  Inventory off = dressed(ArmorMaterial::Copper);
-  CHECK(off.absorb(1, armorCover(0)) == 0);
-  for (int p = 0; p < kArmorPieces; ++p) off.set(kArmorSlot0 + p, {});
-  CHECK(off.absorb(1, armorCover(0)) == 1);
+TEST_CASE("armor: each blocked hit spends a point, and spent pieces defend nothing") {
+  Inventory inv = dressed(ArmorMaterial::Copper);
+  CHECK(inv.wearArmor());
+  CHECK(inv.armorLeft() == 109);
+  // The least worn piece goes first: the chestplate (40) had the most.
+  CHECK(inv.slot(kChest).wear == 1);
+  for (int i = 0; i < 108; ++i) CHECK(inv.wearArmor());
+  CHECK(inv.armorLeft() == 1);
+  CHECK(inv.defense() > 0);
+  CHECK(inv.wearArmor());
+  CHECK(inv.defense() == 0);
+  CHECK_FALSE(inv.wearArmor());
+  // Spent pieces stay on.
+  for (const ItemStack &s : inv.armor()) CHECK_FALSE(s.empty());
+  // A spent chestplate drops out of a mixed set's defense.
+  Inventory mixed = dressed(ArmorMaterial::Copper);
+  mixed.set(kChest, {ItemId::COPPER_CHESTPLATE, 1, 40});
+  CHECK(mixed.defense() == 3); // 70 points of the 110
 }
 
 TEST_CASE("armor: a slot takes only its own piece, and add never fills one") {
@@ -116,19 +104,17 @@ TEST_CASE("armor: a slot takes only its own piece, and add never fills one") {
   CHECK(inv.slot(kChest).empty());
 }
 
-TEST_CASE("armor: its own ingot or gem repairs half a piece at a time") {
+TEST_CASE("armor: one of its own ingot or gem repairs a piece fully") {
   Inventory inv;
-  inv.set(kChest, {ItemId::IRON_CHESTPLATE, 1, 16}); // 16 points, all spent
+  inv.set(kChest, {ItemId::IRON_CHESTPLATE, 1, 80}); // 80 points, all spent
   inv.set(0, {ItemId::COPPER_INGOT, 3});
   CHECK_FALSE(inv.move(0, kChest, 0)); // the wrong metal
   inv.set(1, {ItemId::IRON_INGOT, 3});
   CHECK(inv.move(1, kChest, 0));
-  CHECK(inv.slot(kChest).wear == 8);
-  CHECK(inv.slot(1).count == 2);
-  CHECK(inv.move(1, kChest, 1));
   CHECK(inv.slot(kChest).wear == 0);
+  CHECK(inv.slot(1).count == 2);
   CHECK_FALSE(inv.move(1, kChest, 0)); // nothing to mend
-  CHECK(inv.slot(1).count == 1);
+  CHECK(inv.slot(1).count == 2);
   // In the inventory too, not only when worn.
   inv.set(5, {ItemId::DIAMOND_BOOTS, 1, 1});
   inv.set(6, {ItemId::DIAMOND, 1});
@@ -180,6 +166,6 @@ TEST_CASE("armor: repair works on any two stacks, and only the right two") {
   ItemStack ingots{ItemId::GOLD_INGOT, 1}, boots{ItemId::GOLD_BOOTS, 1, 3};
   CHECK(repairArmor(ingots, boots));
   CHECK(ingots.empty());
-  CHECK(boots.wear == 1);
+  CHECK(boots.wear == 0);
   CHECK_FALSE(repairArmor(ingots, boots));
 }

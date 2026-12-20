@@ -33,7 +33,12 @@ struct SmallGame {
   ScopedRenderDistance rd{0};
   Game game;
   // Natural spawning would add animals mid-test; tests that want it add rules.
-  SmallGame() { game.spawner() = Spawner{}; }
+  // Fights roll a plain hit for the middle of each range, so damage is exact;
+  // tests of the dice roll them themselves.
+  SmallGame() {
+    game.spawner() = Spawner{};
+    game.dice().fix(10);
+  }
 };
 
 std::vector<Event> pollAll(LocalConnection &conn) {
@@ -1286,7 +1291,7 @@ TEST_CASE_FIXTURE(VitalsGame, "joining sends full vitals") {
 
 namespace {
 
-// The host wearing a full copper set (22 points), put there by their save.
+// The host wearing a full copper set (110 points), put there by their save.
 struct ArmoredGame : SmallGame {
   LocalConnection conn;
   PlayerId id = 0;
@@ -1317,21 +1322,12 @@ struct ArmoredGame : SmallGame {
 
 } // namespace
 
-TEST_CASE_FIXTURE(ArmoredGame, "armor takes a fall's damage and its owner is told") {
-  CHECK(me().inventory.armorLeft() == 22);
-  fall(10.0f); // 7 blocks of damage, 35 HP: 9 points at 4 HP each
-  CHECK(me().vitals.health() == kFull);
-  CHECK(me().inventory.armorLeft() == 13);
-  auto evs = pollAll(conn);
-  int told = 0;
-  for (const Event &e : evs)
-    if (const auto *c = std::get_if<InventoryContents>(&e)) {
-      ++told;
-      int worn = 0;
-      for (const ItemStack &s : c->armor) worn += s.wear;
-      CHECK(worn == 9);
-    }
-  CHECK(told == 1);
+TEST_CASE_FIXTURE(ArmoredGame, "armor is no help against a fall") {
+  CHECK(me().inventory.armorLeft() == 110);
+  fall(10.0f); // 7 blocks of damage, 35 HP
+  CHECK(me().vitals.health() == kFull - 35);
+  CHECK(me().inventory.armorLeft() == 110);
+  for (const Event &e : pollAll(conn)) CHECK_FALSE(std::holds_alternative<InventoryContents>(e));
 }
 
 TEST_CASE_FIXTURE(ArmoredGame, "armor is no help against drowning") {
@@ -1340,7 +1336,7 @@ TEST_CASE_FIXTURE(ArmoredGame, "armor is no help against drowning") {
   send(under);
   game.advance(12.0f);
   CHECK(me().vitals.health() < kFull);
-  CHECK(me().inventory.armorLeft() == 22);
+  CHECK(me().inventory.armorLeft() == 110);
 }
 
 TEST_CASE_FIXTURE(ArmoredGame, "a worn piece can be taken off into a chestless inventory") {
@@ -2223,6 +2219,127 @@ TEST_CASE_FIXTURE(EnemyGame, "an enemy touching you hurts and knocks you back") 
   CHECK(k[0].velocity.z > 1.0f); // away from the enemy, which is at -Z
   CHECK(k[0].velocity.y > 0.0f);
   CHECK(knocks(pollAll(other)).empty()); // only the player who was hit
+}
+
+namespace {
+
+void dress(PlayerState &ps, ArmorMaterial m) {
+  for (int p = 0; p < kArmorPieces; ++p)
+    ps.inventory.set(kArmorSlot0 + p, {armorItem(m, static_cast<ArmorPiece>(p)), 1});
+}
+
+std::vector<CombatText> words(const std::vector<Event> &evs) {
+  std::vector<CombatText> out;
+  for (const Event &e : evs)
+    if (const auto *w = std::get_if<CombatText>(&e)) out.push_back(*w);
+  return out;
+}
+
+} // namespace
+
+TEST_CASE_FIXTURE(EnemyGame, "armor blocks part of a blow for a point, and its owner is told") {
+  PlayerState &me = *game.findPlayer(id);
+  dress(me, ArmorMaterial::Copper); // defense 4: blocks 2 to 4, a fixed 3
+  auto evs = tick();
+  CHECK(health() == kFull - (2 * Vitals::kHpScale - 3));
+  CHECK(me.inventory.armorLeft() == 109);
+  int told = 0;
+  for (const Event &e : evs) told += std::holds_alternative<InventoryContents>(e);
+  CHECK(told == 1);
+  CHECK(words(evs).empty()); // something got through
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "good armor blocks a weak blow whole, and says so") {
+  PlayerState &me = *game.findPlayer(id);
+  dress(me, ArmorMaterial::Diamond); // defense 18: a fixed 13 against 10
+  auto evs = tick();
+  CHECK(health() == kFull);
+  CHECK(me.inventory.armorLeft() == 439);
+  auto w = words(evs);
+  REQUIRE(w.size() == 1);
+  CHECK(w[0].word == CombatWord::Blocked);
+  CHECK(w[0].player == id);
+  CHECK(knocks(evs).size() == 1); // still shoved
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "spent armor blocks nothing") {
+  PlayerState &me = *game.findPlayer(id);
+  for (int p = 0; p < kArmorPieces; ++p) {
+    const ItemId piece = armorItem(ArmorMaterial::Iron, static_cast<ArmorPiece>(p));
+    me.inventory.set(kArmorSlot0 + p, {piece, 1, static_cast<uint16_t>(armorPoints(piece))});
+  }
+  tick();
+  CHECK(health() == kFull - 2 * Vitals::kHpScale);
+  CHECK(me.inventory.armorLeft() == 0);
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "an enemy that rolls a 1 misses") {
+  game.dice().fix(1);
+  auto evs = tick();
+  CHECK(health() == kFull);
+  CHECK(knocks(evs).empty());
+  auto w = words(evs);
+  REQUIRE(w.size() == 1);
+  CHECK(w[0].word == CombatWord::Missed);
+  CHECK(foe()->attack_cooldown_ms > 0); // and has to wind up again
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "an enemy that rolls a 20 hits half as hard again") {
+  game.dice().fix(20);
+  auto evs = tick();
+  CHECK(health() == kFull - 3 * Vitals::kHpScale);
+  auto w = words(evs);
+  REQUIRE(w.size() == 1);
+  CHECK(w[0].word == CombatWord::Ouch);
+}
+
+TEST_CASE_FIXTURE(FightGame, "a swing that rolls a 1 misses, but takes its time and wears the tool") {
+  const int max = creature()->health;
+  wield(ItemId::IRON_SWORD);
+  game.dice().fix(1);
+  auto evs = run(AttackEntity{target});
+  CHECK(creature()->health == max);
+  CHECK(creature()->hurt_ms == 0);
+  auto said = words(evs);
+  REQUIRE(said.size() == 1);
+  CHECK(said[0].word == CombatWord::Miss);
+  PlayerState &me = *game.findPlayer(id);
+  CHECK(me.inventory.slot(me.selected_slot).wear == 1);
+  CHECK(rejected(run(AttackEntity{target}))); // the cooldown
+}
+
+TEST_CASE_FIXTURE(FightGame, "a 20 crits for double, and a sword crits on a 19 too") {
+  creature()->health = 100;
+  game.dice().fix(20);
+  auto evs = run(AttackEntity{target});
+  CHECK(creature()->health == 100 - dealt(2 * attackDamage(ItemId::NONE)));
+  auto said = words(evs);
+  REQUIRE(said.size() == 1);
+  CHECK(said[0].word == CombatWord::Crit);
+
+  wait(1.0f);
+  game.dice().fix(19);
+  int before = creature()->health;
+  run(AttackEntity{target}); // a fist: a plain hit
+  CHECK(creature()->health == before - dealt(attackDamage(ItemId::NONE)));
+
+  wait(1.0f);
+  wield(ItemId::IRON_SWORD);
+  before = creature()->health;
+  run(AttackEntity{target});
+  CHECK(creature()->health == before - dealt(2 * attackDamage(ItemId::IRON_SWORD)));
+}
+
+TEST_CASE_FIXTURE(FightGame, "a creature well above your level is harder to hit") {
+  creature()->health = 100;
+  creature()->level = 20; // twenty up: under 12 misses
+  game.dice().fix(11);
+  run(AttackEntity{target});
+  CHECK(creature()->health == 100);
+  wait(1.0f);
+  game.dice().fix(12);
+  run(AttackEntity{target});
+  CHECK(creature()->health < 100);
 }
 
 TEST_CASE_FIXTURE(EnemyGame, "each enemy hits at most once a second") {
@@ -5529,25 +5646,28 @@ TEST_CASE_FIXTURE(FightGame, "monster hunter hits monsters a fifth harder, and n
   CHECK(blow(EntityKind::CaveGrumble, 15) == sword);
 }
 
-TEST_CASE_FIXTURE(ArmoredGame, "thick hide wears the armor less for the same blow") {
+TEST_CASE_FIXTURE(EnemyGame, "thick hide spares a blocked blow its point now and then") {
   PlayerState &me = *game.findPlayer(id);
+  for (int p = 0; p < kArmorPieces; ++p)
+    me.inventory.set(kArmorSlot0 + p, {armorItem(ArmorMaterial::Copper, static_cast<ArmorPiece>(p)), 1});
   me.feats = featBit(Feat::ThickHide);
-  // 35 HP of fall: 700 twentieths, at 125 a point, or 166 with the feat.
+  // A fixed 20 comes up on the feat's one-in-four (and crits the blow).
+  game.dice().fix(20);
   SUBCASE("unlocked") {
     me.xp = xpAt(15);
-    fall(10.0f);
-    CHECK(me.inventory.armorLeft() == 22 - 5);
+    tick();
+    CHECK(me.inventory.armorLeft() == 110);
   }
   SUBCASE("a level short") {
     me.xp = xpAt(14);
-    fall(10.0f);
-    CHECK(me.inventory.armorLeft() == 22 - 6);
+    tick();
+    CHECK(me.inventory.armorLeft() == 109);
   }
   SUBCASE("not picked") {
     me.feats = featBit(Feat::MonsterHunter);
     me.xp = xpAt(15);
-    fall(10.0f);
-    CHECK(me.inventory.armorLeft() == 22 - 6);
+    tick();
+    CHECK(me.inventory.armorLeft() == 109);
   }
 }
 
