@@ -1,5 +1,6 @@
 #pragma once
 
+#include "combat/dice.hpp"
 #include "progress/feats.hpp"
 #include "entity/entity_store.hpp"
 #include "entity/spawner.hpp"
@@ -152,6 +153,8 @@ public:
   const EntityStore &entities() const { return entities_; }
   // Drives spawning, wandering and hops; tests reseed it for determinism.
   Rng &rng() { return rng_; }
+  // Rolls for fights (combat/dice.hpp); tests fix them.
+  Dice &dice() { return dice_; }
   const PlayerState *findPlayer(PlayerId id) const;
   PlayerState *findPlayer(PlayerId id) {
     return const_cast<PlayerState *>(std::as_const(*this).findPlayer(id));
@@ -353,6 +356,7 @@ private:
   EntityStore entities_;
   Spawner spawner_;
   Rng rng_{0x5eed};
+  Dice dice_;
   uint32_t tick_count = 0;
   // Whole microseconds, so N ticks' worth of frame time runs exactly N ticks.
   int64_t tick_accumulator_us = 0;
@@ -510,9 +514,12 @@ private:
   // Where a player's map points home: their bed, or the world spawn.
   glm::ivec3 home(const PlayerState &ps);
   Client *clientOf(PlayerId id);
-  // Damage from the world or a creature: armor takes it first. (Drowning
-  // goes straight to Vitals: armor's no help there.)
-  void hurt(PlayerState &ps, int amount);
+  // Damage from the world or a creature. Armor blocks blows (`armored`):
+  // creatures, blasts and thorns, never falls or fire. (Drowning goes
+  // straight to Vitals.) Returns what got through.
+  enum class Harm : uint8_t { Plain, Armored };
+  int hurt(PlayerState &ps, int amount, Harm harm);
+  void combatText(CombatWord word, glm::vec3 at, PlayerId player = 0);
   // XP for something they did (nothing outside survival): tells its owner,
   // and everyone when it takes them up a level.
   void awardXp(PlayerState &ps, uint32_t amount, XpSource source);

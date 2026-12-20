@@ -1086,7 +1086,7 @@ void Game::apply(Client &client, const MovePlayer &cmd) {
   const bool on_ladder = body.onLadder(&world_);
   int fall = ps->fall.update(cmd.position.y, cmd.on_ground, cmd.in_water || on_ladder, cmd.fly);
   if (fall > 0 && rules().damage) {
-    hurt(*ps, fall * Vitals::kHpScale);
+    hurt(*ps, fall * Vitals::kHpScale, Harm::Plain);
     ps->hurt_by = "fell too far";
   }
 }
@@ -2569,6 +2569,21 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
   if (hasFeat(*ps, Feat::MonsterHunter) && (isEnemy(e->kind) || isAggressive(e->kind)))
     power = power * kHunterPercent / 100;
+  // Out of survival, levels don't count: only a 1 misses.
+  const int level = rules().xp ? levelFor(ps->xp) : e->level;
+  const Roll roll = swingRoll(dice_.d20(), level, e->level,
+                             toolOf(held).kind == ToolKind::Sword);
+  const glm::vec3 middle = e->body.position + glm::vec3(0.0f, e->body.height / 2, 0.0f);
+  if (roll == Roll::Miss) { // the swing's spent and the tool's used all the same
+    combatText(CombatWord::Miss, middle);
+    if (rules().timed_mining && wearHeldTool(client, *ps)) sendInventory(client, *ps);
+    return;
+  }
+  power = power * dice_.between(kSpreadLow, kSpreadHigh) / 100;
+  if (roll == Roll::Crit) {
+    power = power * kSwingCritPercent / 100;
+    combatText(CombatWord::Crit, middle);
+  }
   e->damage_carry += attackDamage(held) * power;
   e->health -= std::max(1, e->damage_carry / 100); // a hit always tells
   e->damage_carry %= 100;
@@ -3009,21 +3024,38 @@ void Game::prickPlayers() {
         for (int x = lo.x; x <= hi.x && !touching; ++x)
           touching = world_.getBlockAt(glm::vec3(x, y, z) + 0.5f) == BlockType::CACTUS;
     if (!touching) continue;
-    hurt(ps, kPrickDamage);
+    hurt(ps, kPrickDamage, Harm::Armored);
     ps.hurt_by = "was pricked by a cactus";
     ps.prick_cooldown_ms = kPrickCooldownMs;
   }
 }
 
-void Game::hurt(PlayerState &ps, int amount) {
-  if (ps.vitals.dead() || amount <= 0) return;
-  const int through = ps.inventory.absorb(
-      amount, hasFeat(ps, Feat::ThickHide) ? hideCover(armorCover(levelFor(ps.xp)))
-                                           : armorCover(levelFor(ps.xp)));
+int Game::hurt(PlayerState &ps, int amount, Harm harm) {
+  if (ps.vitals.dead() || amount <= 0) return 0;
+  int through = amount;
+  bool worn = false;
+  if (harm == Harm::Armored) {
+    // Armor takes some off each blow and a point for it, whatever its size.
+    const int defense = ps.inventory.defense();
+    const int block = defense > 0 ? dice_.between(blockLow(defense), defense) : 0;
+    if (block > 0) {
+      through = std::max(0, amount - block);
+      // Thick Hide: one blocked blow in kHideOdds costs nothing.
+      if (!(hasFeat(ps, Feat::ThickHide) && dice_.oneIn(kHideOdds)))
+        worn = ps.inventory.wearArmor();
+      if (through == 0)
+        combatText(CombatWord::Blocked, ps.position + glm::vec3(0.0f, ps.height(), 0.0f), ps.id);
+    }
+  }
   ps.vitals.damage(through);
   if (ps.sleeping_in) ps.sleep_health = std::numeric_limits<int>::max(); // a hit wakes, felt or not
-  if (through == amount) return;
-  if (Client *c = clientOf(ps.id)) sendInventory(*c, ps);
+  if (worn)
+    if (Client *c = clientOf(ps.id)) sendInventory(*c, ps);
+  return through;
+}
+
+void Game::combatText(CombatWord word, glm::vec3 at, PlayerId player) {
+  broadcast(CombatText{word, at, player});
 }
 
 void Game::awardXp(PlayerState &ps, uint32_t amount, XpSource source) {
@@ -3087,7 +3119,7 @@ void Game::burnPlayers() {
       ps.burn_tick_ms += kTickMs;
       if (ps.burn_tick_ms >= kLavaIntervalMs) {
         ps.burn_tick_ms -= kLavaIntervalMs;
-        hurt(ps, kLavaDamage);
+        hurt(ps, kLavaDamage, Harm::Plain);
         ps.hurt_by = "tried to swim in lava";
       }
       continue;
@@ -3102,7 +3134,7 @@ void Game::burnPlayers() {
     ps.burn_tick_ms += kTickMs;
     if (ps.burn_tick_ms >= 1000) {
       ps.burn_tick_ms -= 1000;
-      hurt(ps, kLavaBurnDamage);
+      hurt(ps, kLavaBurnDamage, Harm::Plain);
       ps.hurt_by = "burned to a crisp";
     }
     if (ps.burning_ms <= 0) ps.burn_tick_ms = 0;
@@ -3138,10 +3170,22 @@ void Game::enemyAttacks() {
 
       const EntityTypeDef &def = entityType(e.kind);
       if (def.swims && ps->riding && !mounted) continue; // safe in a boat
+      const glm::vec3 head = ps->position + glm::vec3(0.0f, ps->height(), 0.0f);
+      const Roll roll = blowRoll(dice_.d20());
+      if (roll == Roll::Miss) { // a swing and a miss: it still has to wind up again
+        combatText(CombatWord::Missed, head, ps->id);
+        e.attack_cooldown_ms = kEnemyAttackCooldownMs;
+        continue;
+      }
       const int damage = def.enemy ? def.enemy->damage : def.aggressive->damage;
       // Scaled after the difficulty, so its rounding is as it always was.
-      hurt(*ps, creatureDamage(scaledDamage(damage, g_settings.difficulty) * Vitals::kHpScale,
-                               e.level));
+      int blow = creatureDamage(scaledDamage(damage, g_settings.difficulty) * Vitals::kHpScale,
+                                e.level);
+      if (roll == Roll::Crit) {
+        blow = blow * kBlowCritPercent / 100;
+        combatText(CombatWord::Ouch, head, ps->id);
+      }
+      hurt(*ps, blow, Harm::Armored);
       ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)
                               : "was " + std::string(def.aggressive->verb) + " by a " +
                                     std::string(def.name);
@@ -3296,7 +3340,7 @@ void Game::explode(const Blast &blast) {
       const int damage =
           static_cast<int>(std::lround(kBlastDamage * Vitals::kHpScale * hit->first));
       if (damage > 0) {
-        hurt(*ps, damage);
+        hurt(*ps, damage, Harm::Armored);
         ps->hurt_by = "was blown up by TNT";
       }
     }

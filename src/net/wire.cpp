@@ -246,6 +246,12 @@ template <class IO> void fields(IO &io, ProgressState &m) {
   m.source = source <= static_cast<uint8_t>(kLastXpSource) ? static_cast<XpSource>(source)
                                                            : XpSource::Mining;
 }
+template <class IO> void fields(IO &io, CombatText &m) {
+  uint8_t word = static_cast<uint8_t>(m.word);
+  io(word, m.position, m.player);
+  m.word = word <= static_cast<uint8_t>(kLastCombatWord) ? static_cast<CombatWord>(word)
+                                                         : CombatWord::Miss;
+}
 template <class IO> void fields(IO &io, Respawned &m) { io(m.position, m.respawn); }
 template <class IO> void fields(IO &io, EntitySnapshot &m) { io(m.tick, m.entities, m.players); }
 template <class IO> void fields(IO &io, KnockedBack &m) { io(m.velocity); }

@@ -101,10 +101,6 @@ inline uint32_t maxXp() {
   return total;
 }
 
-// The damage one armor point soaks, in twentieths of an HP: 4 HP at level 0,
-// up to 7 at the top.
-constexpr int armorCover(int level) { return 80 + 3 * level; }
-
 // ─── What a level does to what you can do ──────────────────────────────
 // Percentages of the game before levels, front-loaded so the slow start
 // passes quickly (docs/levels.md).

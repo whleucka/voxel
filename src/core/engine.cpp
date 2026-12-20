@@ -705,6 +705,13 @@ void Engine::handleEvents() {
       if (auto sound = cue_sounds.boom(boom->position, ear)) audio.play(*sound, g_settings.sfx_volume);
       blast_effects.blast(boom->position, ear);
     }
+    else if (const auto *said = std::get_if<CombatText>(&ev); said && player) {
+      const glm::vec3 ear = player->getCamera().position;
+      const bool mine = said->player != 0 && said->player == player_id;
+      combat_text.add(*said, player_id, ear, glfwGetTime());
+      if (auto sound = cue_sounds.word(said->word, said->position, mine, ear))
+        audio.play(*sound, g_settings.sfx_volume);
+    }
     else if (const auto *cue = std::get_if<SoundCue>(&ev); cue && player) {
       for (const SoundEvent &sound : cue_sounds.sounds(*cue, player->getCamera().position))
         audio.play(sound, g_settings.sfx_volume);
@@ -866,6 +873,7 @@ void Engine::render() {
   renderCrosshair();
   renderNameTags(proj * view);
   renderCreatureTag(proj * view);
+  renderCombatText(proj * view);
 
   const ImGuiIO &io = ImGui::GetIO();
   HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
@@ -1101,6 +1109,43 @@ void Engine::renderNameTags(const glm::mat4 &view_projection) {
     // A small stripe in their colour, to match the shirt.
     draw->AddRectFilled(ImVec2(lo.x, hi.y - 2.0f), ImVec2(hi.x, hi.y),
                         IM_COL32(c.r * 255, c.g * 255, c.b * 255, 255));
+  }
+}
+
+// ─── Combat text ───────────────────────────────────────────────────────
+// A fight's words float up and fade: over a creature where it was hit, or,
+// for a blow at you, just under the crosshair.
+
+void Engine::renderCombatText(const glm::mat4 &view_projection) {
+  const double now = glfwGetTime();
+  combat_text.prune(now);
+  if (combat_text.words().empty() || paused()) return;
+  ImDrawList *draw = ImGui::GetBackgroundDrawList();
+  ImFont *font = ImGui::GetFont();
+  const float size = std::round(ImGui::GetFontSize() * 1.4f);
+  for (const FloatingWord &w : combat_text.words()) {
+    const float age = CombatTextView::age(w, now);
+    ImVec2 at;
+    if (w.mine) {
+      at = ImVec2(win_width * 0.5f, win_height * 0.5f + size * 2.5f - age * size * 1.5f);
+    } else {
+      auto p = projectToScreen(w.position + glm::vec3(0.0f, CombatTextView::kRise * age, 0.0f),
+                               view_projection, static_cast<float>(win_width),
+                               static_cast<float>(win_height));
+      if (!p) continue;
+      at = ImVec2(p->x, p->y - size);
+    }
+    const std::string_view label = combatLabel(w.word);
+    const ImVec2 ext = font->CalcTextSizeA(size, FLT_MAX, 0.0f, label.data(),
+                                           label.data() + label.size());
+    const ImVec2 pos(std::round(at.x - ext.x * 0.5f), std::round(at.y));
+    const int alpha = static_cast<int>(255 * (1.0f - age * age));
+    const uint32_t rgb = combatColour(w.word);
+    draw->AddText(font, size, ImVec2(pos.x + 2, pos.y + 2), IM_COL32(0, 0, 0, alpha * 200 / 255),
+                  label.data(), label.data() + label.size());
+    draw->AddText(font, size, pos,
+                  IM_COL32((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, alpha),
+                  label.data(), label.data() + label.size());
   }
 }
 

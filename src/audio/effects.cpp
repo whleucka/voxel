@@ -216,6 +216,24 @@ std::optional<SoundEvent> CueSounds::boom(glm::vec3 at, glm::vec3 listener) {
   return e;
 }
 
+std::optional<SoundEvent> CueSounds::word(CombatWord w, glm::vec3 at, bool mine,
+                                          glm::vec3 listener) {
+  if (!mine && glm::distance(at, listener) > kHearing) return std::nullopt;
+  SoundEvent e;
+  e.effect = w == CombatWord::Blocked                         ? Effect::ArmorBlock
+             : w == CombatWord::Crit || w == CombatWord::Ouch ? Effect::CritHit
+                                                              : Effect::Whoosh;
+  int &prev = last[static_cast<std::size_t>(e.effect)];
+  e.variant = prev = pickVariant(e.effect, prev, rng);
+  e.positional = !mine;
+  e.position = mine ? listener : at;
+  e.volume = e.effect == Effect::Whoosh       ? kWhooshVolume
+             : e.effect == Effect::ArmorBlock ? kBlockVolume
+                                              : 1.0f;
+  e.pitch = std::uniform_real_distribution<float>(0.95f, 1.05f)(rng);
+  return e;
+}
+
 std::optional<SoundEvent> MiningSounds::update(std::optional<MiningNow> now, float dt) {
   const MineSet set = now ? mineSet(now->block) : MineSet::Silent;
   if (!now || set == MineSet::Silent) {

@@ -41,7 +41,7 @@ constexpr std::string_view featText(Feat f) {
   constexpr std::string_view kText[] = {
       "Sometimes an extra ore.",       "Sometimes an extra crop or berry.",
       "Jump a little higher.",         "Hold your breath half as long again.",
-      "Hit monsters a fifth harder.",  "Armor lasts a third longer."};
+      "Hit monsters a fifth harder.",  "A quarter of blocked hits cost no AP."};
   return kText[static_cast<int>(f)];
 }
 
@@ -51,4 +51,4 @@ constexpr int kLuckyOdds = 4;             // one in this many, Prospector and Gr
 constexpr float kSpringJump = 1.07f;      // times the jump's speed: about 1.3 blocks up
 constexpr int kOtterBreathPercent = 150;  // of the usual time
 constexpr int kHunterPercent = 120;       // of the usual damage, to monsters
-constexpr int hideCover(int cover) { return cover * 4 / 3; } // each armor point
+constexpr int kHideOdds = 4; // Thick Hide: one blocked blow in this many wears nothing
