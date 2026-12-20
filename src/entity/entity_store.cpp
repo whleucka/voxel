@@ -49,9 +49,11 @@ const Entity *EntityStore::find(EntityId id) const {
 }
 
 void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> players,
-                       std::span<const glm::vec3> targets, float hostile_speed) {
+                       std::span<const glm::vec3> targets, float hostile_speed,
+                       std::span<const int> levels,
+                       std::span<const uint32_t> ids) {
   constexpr float dt = kTickMs / 1000.0f;
-  const BrainContext ctx{world, rng, targets};
+  const BrainContext ctx{world, rng, targets, levels, ids};
   std::vector<EntityId> gone;
 
   for (auto &[id, e] : entities) {

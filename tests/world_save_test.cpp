@@ -207,7 +207,7 @@ TEST_CASE("guest discoveries round-trip; a record from before crafting has none"
 
   // Drop the trailing section, as an older build wrote it.
   auto file = dir.path / "players" / "Bea.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 20); // and the journal (2 + 4 + 2) and level (4 + 4 + 4)
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 22); // and the journal (2 + 4 + 2) and level (4 + 4 + 4 + 1 + 1)
   loaded.clear();
   REQUIRE(WorldSave::loadGuests(dir.path.string(), loaded));
   CHECK(loaded.at("Bea").inventory == bea.inventory);
@@ -451,7 +451,7 @@ TEST_CASE("progress and guest records from before HP was saved keep their XP") {
   REQUIRE(WorldSave::loadProgress(dir.path.string(), back));
   CHECK(back.health == 41);
   auto file = dir.path / "progress.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 4);
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 6); // and zones and feats
   REQUIRE(WorldSave::loadProgress(dir.path.string(), back));
   CHECK(back.xp == 1234);
   CHECK(back.crafted == p.crafted);
@@ -464,10 +464,38 @@ TEST_CASE("progress and guest records from before HP was saved keep their XP") {
   REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
   CHECK(out.at("Sam").progress.health == 41);
   file = dir.path / "players" / "Sam.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 4);
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 6);
   out.clear();
   REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
   CHECK(out.at("Sam").progress.xp == 1234);
   CHECK(out.at("Sam").progress.crafted == p.crafted);
   CHECK(out.at("Sam").progress.health == -1);
+}
+
+TEST_CASE("found zones and feats round-trip; older records have neither, or no feats") {
+  TempDir dir;
+  const WorldSave::Progress p{1234, {ItemId::BREAD}, 41, 0b10110, 0b100101};
+  WorldSave::GuestRecord rec;
+  rec.progress = p;
+  const auto host = dir.path / "progress.dat";
+  const auto guest = dir.path / "players" / "Sam.dat";
+  // As this build wrote them, before feats, then before zones too.
+  struct Age { int cut, zones, feats; };
+  for (const Age age : {Age{0, 0b10110, 0b100101}, Age{1, 0b10110, 0}, Age{2, 0, 0}}) {
+    CAPTURE(age.cut);
+    REQUIRE(WorldSave::saveProgress(dir.path.string(), p));
+    REQUIRE(WorldSave::saveGuest(dir.path.string(), "Sam", rec));
+    std::filesystem::resize_file(host, std::filesystem::file_size(host) - age.cut);
+    std::filesystem::resize_file(guest, std::filesystem::file_size(guest) - age.cut);
+    WorldSave::Progress back;
+    REQUIRE(WorldSave::loadProgress(dir.path.string(), back));
+    std::map<std::string, WorldSave::GuestRecord> out;
+    REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
+    for (const WorldSave::Progress &got : {back, out.at("Sam").progress}) {
+      CHECK(got.zones == age.zones);
+      CHECK(got.feats == age.feats);
+      CHECK(got.health == 41);
+      CHECK(got.xp == 1234);
+    }
+  }
 }

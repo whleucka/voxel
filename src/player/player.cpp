@@ -170,7 +170,7 @@ void Player::processKeyboard(float /*dt*/, const PlayerInput& input) {
       body.velocity.y = kPlayerJumpStrength;
     } else if (body.on_ground) {
       // On ground: normal jump
-      body.velocity.y = kPlayerJumpStrength;
+      body.velocity.y = kPlayerJumpStrength * jump_scale;
       body.on_ground = false;
     }
   }

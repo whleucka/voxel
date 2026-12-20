@@ -126,6 +126,7 @@ To launch it from your app launcher as **Grumblegrove** (Linux), run `./install.
 *   **ESC:** Close the inventory or the journal, or open the pause menu (Resume, Settings,
     Save game, Return to title screen, Exit game). Single player pauses.
 *   **F5:** Save the world. **F11:** Toggle fullscreen.
+*   **K:** Your feats (survival).
 *   **F12:** Debug panel (info, stats, where each frame's time goes on the CPU and GPU, wireframe, V-sync and host cheats).
 
 ## Your character
@@ -303,7 +304,17 @@ Armor points take damage before your health does, from everything but drowning; 
 
 In survival, almost everything you do earns XP: digging the world's own blocks (ore is worth the most, and blocks someone placed are worth nothing), fighting, harvesting, feeding animals, fishing, making something for the first time and filling in your journal. The bar above the hotbar shows your level and how far the next one is.
 
-Everyone starts at level 0, and 20 is the top: a long haul. Creatures have levels too (below). Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. A level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove) and makes you tougher: HP and SP start at 60 and grow by 5 a level, to 160, armor soaks more, and levelling up fills both bars. It also makes you handier: mining goes from 80% of the old speed up to 130%, hitting from 75% to 125%, swimming from 85% to 130%, and walking from 98% to 110%. What's still to come is planned in [docs/levels.md](docs/levels.md).
+Everyone starts at level 0, and 20 is the top: a long haul. Creatures have levels too (below). Monster kills count for everyone nearby, and whoever's behind the highest level on earns faster. A level brings a title (Sprout, Wanderer, Delver, Warden, Legend of the Grove) and makes you tougher: HP and SP start at 60 and grow by 5 a level, to 160, armor soaks more, and levelling up fills both bars. It also makes you handier: mining goes from 80% of the old speed up to 130%, hitting from 75% to 125%, swimming from 85% to 130%, and walking from 98% to 110%. Your title shows beside your name, and at level 20 your name turns gold.
+
+### Feats
+
+At levels 5, 10 and 15 you pick one of two. Press **K** to choose; you can change your mind at any time.
+
+| Level | Either | Or |
+|---|---|---|
+| 5 | **Prospector:** sometimes an extra ore | **Green Thumb:** sometimes an extra crop or berry |
+| 10 | **Spring Step:** jump a little higher (still not over fences) | **Otter:** hold your breath half as long again |
+| 15 | **Monster Hunter:** hit monsters a fifth harder | **Thick Hide:** armor lasts a third longer |
 
 ### Creature levels
 
@@ -320,6 +331,10 @@ Where a creature appears sets its level, so the further from the world spawn you
 Deep caves add up to 5 levels, and night adds 2 outside the Grove. A level 20 creature has 4 times the health and hits 2.6 times as hard. No monsters appear within 32 blocks of a bed.
 
 Aim at a creature to see its name, level and health before you go near. The colour compares it with you: grey (trivial), green, yellow (a fair fight), orange, red, and a skull for 6 or more levels above you. Kills pay more XP the higher the creature's level, and very little once you're well past it.
+
+A monster 6 or more levels above you leaves you be unless you come within 5 blocks or hit it.
+
+Outside the Grove you may run into an **elite**: a named monster, bigger than the rest, 3 levels higher, with 3 times the health and XP, and gems for whoever brings it down. You also get XP the first time you reach each zone (100 for the Meadows, up to 1,000 for the Far Reaches).
 
 ## Chests and treasure
 

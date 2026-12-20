@@ -141,7 +141,7 @@ template <class IO> void fields(IO &io, ItemStack &m) { io(m.id, m.count, m.wear
 template <class IO> void fields(IO &io, BlockEdit &m) { io(m.pos, m.type); }
 template <class IO> void fields(IO &io, EntityView &m) {
   io(m.id, m.kind, m.position, m.yaw, m.item, m.hurt, m.happy, m.burning, m.owner, m.biting,
-     m.collar, m.sitting, m.flash, m.level, m.health, m.max_health);
+     m.collar, m.sitting, m.flash, m.level, m.health, m.max_health, m.elite);
 }
 template <class IO> void fields(IO &io, PlayerLook &m) {
   io(m.figure, m.shirt, m.hair, m.skin, m.eyes);
@@ -154,6 +154,7 @@ template <class IO> void fields(IO &io, PlayerView &m) {
 // Commands
 template <class IO> void fields(IO &io, Join &m) { io(m.name, m.look); }
 template <class IO> void fields(IO &io, SetLook &m) { io(m.look); }
+template <class IO> void fields(IO &io, ChooseFeat &m) { io(m.feat); }
 template <class IO> void fields(IO &io, MovePlayer &m) {
   io(m.position, m.yaw, m.pitch, m.fly, m.crouch, m.on_ground, m.sprinting, m.in_water,
      m.eyes_underwater, m.respawn, m.boat, m.boat_position, m.boat_yaw);
@@ -241,7 +242,7 @@ template <class IO> void fields(IO &io, VitalsChanged &m) {
 }
 template <class IO> void fields(IO &io, ProgressState &m) {
   uint8_t source = static_cast<uint8_t>(m.source);
-  io(m.xp, m.gained, source);
+  io(m.xp, m.gained, source, m.feats);
   m.source = source <= static_cast<uint8_t>(kLastXpSource) ? static_cast<XpSource>(source)
                                                            : XpSource::Mining;
 }

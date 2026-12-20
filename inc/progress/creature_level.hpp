@@ -83,3 +83,28 @@ constexpr Threat threatOf(int creature_level, int player_level) {
   if (gap == 5) return Threat::Deadly;
   return Threat::Skull;
 }
+
+// A monster far above someone doesn't go for them unless they come this
+// close, or hit it.
+constexpr int kWaryGap = 6;
+constexpr float kWaryRange = 5.0f;
+
+// Elites: rare, named, tougher, and worth it. None in the first zone.
+constexpr float kEliteChance = 0.04f;    // of a monster spawning outside it
+constexpr float kEliteSpacing = 200.0f;  // never two this close together
+constexpr float kEliteNotice = 64.0f;    // who hears that one's about
+constexpr int kEliteLevels = 3;          // above what it would have been
+constexpr int kEliteHealth = 3;          // times
+constexpr uint32_t kEliteXp = 3;         // times
+constexpr float kEliteSize = 1.35f;      // drawn this much bigger
+
+constexpr std::string_view kEliteNames[] = {
+    "Old Mossjaw",  "Bramblefang", "Grimroot",  "The Pale Howler",
+    "Cindermaw",    "Sister Thorn", "Murkwell", "Rattlebones",
+    "Gloomfather",  "Ashen Molly",  "Krag the Patient", "Nettlewick",
+};
+// The same name on every screen: it goes by the creature's id.
+constexpr std::string_view eliteName(uint32_t id) { return kEliteNames[id % std::size(kEliteNames)]; }
+
+// XP for first setting foot in each zone.
+constexpr uint32_t kZoneXp[kZoneCount] = {0, 100, 300, 600, 1000};

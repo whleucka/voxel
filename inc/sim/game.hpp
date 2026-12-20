@@ -1,5 +1,6 @@
 #pragma once
 
+#include "progress/feats.hpp"
 #include "entity/entity_store.hpp"
 #include "entity/spawner.hpp"
 #include "sim/connection.hpp"
@@ -224,6 +225,7 @@ private:
   void apply(Client &client, const UseDoor &cmd);
   void apply(Client &client, const UseBed &cmd);
   void apply(Client &client, const LeaveBed &cmd);
+  void apply(Client &client, const ChooseFeat &cmd);
   void apply(Client &client, const UseItemOn &cmd);
   void apply(Client &client, const Chat &cmd);
   void apply(Client &client, const TogglePin &cmd);
@@ -515,10 +517,14 @@ private:
   // and everyone when it takes them up a level.
   void awardXp(PlayerState &ps, uint32_t amount, XpSource source);
   void announceZones();
+  bool hasFeat(const PlayerState &ps, Feat f) const; // where levels count
+  bool makeElite(Entity &e); // unless there's one close already
   // Whether an enemy may appear at `at`: not near anyone's bed.
   bool nearBed(glm::vec3 at) const;
   float distanceFromSpawn(glm::vec3 at);
   SpawnHooks spawnHooks();
+  // Whether someone's hit earns its XP and prize: recent, and not conjured.
+  bool killCredited(const Entity &e) const;
   void awardKill(const Entity &e);
   // A Treasure Key held: it's used up and the chest is filled with loot.
   // False (nothing changed) without a key.

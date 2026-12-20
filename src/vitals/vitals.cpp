@@ -38,8 +38,9 @@ void Vitals::tick(int dt_ms, const Activity &a, bool needs_food) {
   if (a.eyes_underwater) {
     if (breath_ > 0) {
       breath_acc += dt_ms;
-      while (breath_acc >= kBreathDrainMs && breath_ > 0) {
-        breath_acc -= kBreathDrainMs;
+      const int drain_ms = kBreathDrainMs * breath_percent_ / 100;
+      while (breath_acc >= drain_ms && breath_ > 0) {
+        breath_acc -= drain_ms;
         --breath_;
       }
       if (breath_ == 0) breath_acc = drown_acc = 0;
@@ -111,8 +112,9 @@ void Vitals::levelUp(int level) {
 void Vitals::setHealth(int hp) { health_ = std::clamp(hp, 0, max_); }
 
 void Vitals::reset() {
-  const int max = max_;
+  const int max = max_, breath_percent = breath_percent_;
   *this = Vitals{};
+  breath_percent_ = breath_percent;
   max_ = health_ = stamina_ = max;
 }
 

@@ -1,8 +1,6 @@
 # Player levels (proposal)
 
-Stages 1 (XP, levels, the XP bar), 2 (HP, SP and armor by level) and 3
-(mining, damage, swimming and walking by level) are built; the rest is not yet. All numbers
-are starting points to playtest.
+All four stages below are built. The numbers are starting points to playtest.
 
 ## Shape
 
@@ -108,9 +106,3 @@ on levelling up.
 4. Titles and feats.
 
 Each stage changes the network protocol, so everyone needs the same build.
-
-## To decide
-
-- Do existing characters get XP for the journal progress they already have?
-  Suggested: yes, so they don't feel suddenly weak.
-- Which feats sound fun? Should a feat be changeable later?

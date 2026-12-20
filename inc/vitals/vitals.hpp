@@ -57,12 +57,15 @@ public:
   // new maximum).
   void setLevel(int level);
   void levelUp(int level); // setLevel, and full HP and SP as a reward
+  // How long a breath lasts, as a percentage of the usual.
+  void setBreathPercent(int percent) { breath_percent_ = percent; }
   void setHealth(int hp);  // from a save; clamped, and 0 is dead
   void feed(int food_points); // adds well-fed time, up to kMaxFedMs
   void reset();            // full everything (respawn), at the same level
 
 private:
   int max_ = maxFor(0);
+  int breath_percent_ = 100;
   int health_ = maxFor(0);
   int stamina_ = maxFor(0);
   int breath_ = kBreathMax;

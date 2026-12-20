@@ -1,4 +1,5 @@
 #include "entity/brain.hpp"
+#include "progress/creature_level.hpp"
 #include "entity/entity.hpp"
 #include "entity/entity_store.hpp"
 #include "block/block_data.hpp"
@@ -208,6 +209,26 @@ WanderOptions chaseWander(const ChaseOptions &o) {
   return w;
 }
 
+// Whether `self` leaves target `i`, `dist` away, alone for now: it's far
+// above them, they haven't come close or hit it, and it isn't them it's
+// after (`quarry`). A fight with one player doesn't draw it to the others.
+// Targets without ids are taken as one: `engaged` or hit by anyone.
+bool holdsBack(const Entity &self, const BrainContext &ctx, size_t i, float dist, bool engaged,
+               uint32_t quarry) {
+  if (i >= ctx.levels.size() || self.level - ctx.levels[i] < kWaryGap) return false;
+  const bool known = i < ctx.ids.size();
+  if (engaged && (!known || ctx.ids[i] == quarry)) return false;
+  const bool hit = self.last_hit_by != 0 && self.age_ms - self.last_hit_age_ms <= kKillCreditMs &&
+                   (!known || ctx.ids[i] == self.last_hit_by);
+  return !hit && (known || self.angry_ms <= 0) && dist > kWaryRange;
+}
+
+// The id of the chosen target, if targets have them.
+uint32_t idOf(const BrainContext &ctx, const glm::vec3 *target) {
+  const size_t i = target ? static_cast<size_t>(target - ctx.targets.data()) : ctx.ids.size();
+  return i < ctx.ids.size() ? ctx.ids[i] : 0;
+}
+
 } // namespace
 
 ChaseBrain::ChaseBrain(ChaseOptions options) : opts(options), wander(chaseWander(options)) {}
@@ -216,14 +237,16 @@ Intent ChaseBrain::think(const Entity &self, const BrainContext &ctx) {
   const glm::vec3 pos = self.body.position;
   const glm::vec3 *target = nullptr;
   float nearest = std::numeric_limits<float>::max();
-  for (const glm::vec3 &t : ctx.targets) {
+  for (size_t i = 0; i < ctx.targets.size(); ++i) {
+    const glm::vec3 &t = ctx.targets[i];
     float d = glm::distance(t, pos);
-    if (d <= opts.sense_range && d < nearest) {
+    if (d <= opts.sense_range && d < nearest && !holdsBack(self, ctx, i, d, have_target, quarry)) {
       nearest = d;
       target = &t;
     }
   }
   have_target = target != nullptr;
+  quarry = idOf(ctx, target);
   if (!target) {
     have_path = false;
     return wander.think(self, ctx);
@@ -359,9 +382,10 @@ Intent WildBrain::think(const Entity &self, const BrainContext &ctx) {
   }
   const glm::vec3 *target = nullptr;
   float nearest = std::numeric_limits<float>::max();
-  for (const glm::vec3 &t : ctx.targets) {
+  for (size_t i = 0; i < ctx.targets.size(); ++i) {
+    const glm::vec3 &t = ctx.targets[i];
     const float d = glm::distance(t, self.body.position);
-    if (d < nearest) {
+    if (d < nearest && !holdsBack(self, ctx, i, d, engaged_, quarry)) {
       nearest = d;
       target = &t;
     }
@@ -374,6 +398,7 @@ Intent WildBrain::think(const Entity &self, const BrainContext &ctx) {
     return wander.think(self, ctx);
   }
   engaged_ = true;
+  quarry = idOf(ctx, target);
   const glm::vec3 only = *target;
   const BrainContext one{ctx.world, ctx.rng, std::span<const glm::vec3>(&only, 1)};
   Intent in = chase.think(self, one);
@@ -412,10 +437,11 @@ Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
   const glm::vec3 mid = self.body.position + glm::vec3(0.0f, self.body.height * 0.5f, 0.0f);
   const glm::vec3 *target = nullptr;
   float nearest = std::numeric_limits<float>::max();
-  for (const glm::vec3 &t : ctx.targets) {
+  for (size_t i = 0; i < ctx.targets.size(); ++i) {
+    const glm::vec3 &t = ctx.targets[i];
     if (!swimming(ctx.world, t)) continue;
     const float d = glm::distance(t, self.body.position);
-    if (d < nearest) {
+    if (d < nearest && !holdsBack(self, ctx, i, d, engaged, quarry)) {
       nearest = d;
       target = &t;
     }
@@ -428,6 +454,7 @@ Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
     return swim.think(self, ctx);
   }
   engaged = true;
+  quarry = idOf(ctx, target);
 
   Intent in;
   in.attacking = true;

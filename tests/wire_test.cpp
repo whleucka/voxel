@@ -223,7 +223,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 43);
+  CHECK(wire::kProtocolVersion == 45);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);
@@ -308,12 +308,32 @@ TEST_CASE("a creature's level and health travel in entity snapshots") {
   v.level = 20;
   v.health = 513;
   v.max_health = 65535;
+  v.elite = true;
   snap.entities.push_back(v);
   auto back = std::get<EntitySnapshot>(*wire::decodeEvent(enc(Event{snap})));
   REQUIRE(back.entities.size() == 1);
   CHECK(back.entities[0].level == 20);
   CHECK(back.entities[0].health == 513);
   CHECK(back.entities[0].max_health == 65535);
+  CHECK(back.entities[0].elite);
+}
+
+TEST_CASE("discovery XP travels with its source") {
+  const auto back = std::get<ProgressState>(
+      *wire::decodeEvent(enc(Event{ProgressState{700, 300, XpSource::Discovery}})));
+  CHECK(back.xp == 700);
+  CHECK(back.gained == 300);
+  CHECK(back.source == XpSource::Discovery);
+  CHECK(xpSourceName(back.source) == "Discovery");
+}
+
+TEST_CASE("a feat choice and the picks travel") {
+  const auto cmd = std::get<ChooseFeat>(*wire::decodeCommand(enc(Command{ChooseFeat{5}})));
+  CHECK(cmd.feat == 5);
+  const auto back = std::get<ProgressState>(*wire::decodeEvent(
+      enc(Event{ProgressState{700, 0, XpSource::Mining, 0b101001}})));
+  CHECK(back.xp == 700);
+  CHECK(back.feats == 0b101001);
 }
 
 TEST_CASE("fishing messages round-trip") {

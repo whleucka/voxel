@@ -27,6 +27,8 @@ struct PlayerState {
   Inventory inventory;
   SeenItems seen;          // every item they've ever had: unlocks recipes
   uint32_t xp = 0;         // toward their level (progress/progress.hpp)
+  uint8_t feats = 0;       // picks (progress/feats.hpp)
+  uint8_t zones_found = 0; // a bit for each zone they've reached
   int zone = -1;           // where they are (progress/creature_level.hpp)
   uint32_t xp_tenths = 0;  // of a point, left over from catching up
   SeenItems crafted;       // what they've made before

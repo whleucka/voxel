@@ -1,6 +1,7 @@
 #pragma once
 
 #include "physics/path.hpp"
+#include <cstdint>
 #include <glm/glm.hpp>
 #include <random>
 #include <span>
@@ -28,6 +29,8 @@ struct BrainContext {
   const World &world;
   Rng &rng;
   std::span<const glm::vec3> targets;
+  std::span<const int> levels = {}; // theirs, alongside targets; empty: all fair game
+  std::span<const uint32_t> ids = {}; // and who each is (PlayerId)
 };
 
 // Decides a creature's movement each tick. Pure decision-making: the store
@@ -113,6 +116,7 @@ private:
   std::vector<glm::ivec3> path;
   size_t next = 0;
   bool have_target = false;
+  uint32_t quarry = 0; // who it's after, where targets have ids
   bool have_path = false;
   glm::vec3 planned_for{0.0f};
   int replan_ms = 0;
@@ -137,6 +141,7 @@ private:
   WanderBrain wander;
   ChaseBrain chase;
   bool engaged_ = false;
+  uint32_t quarry = 0;
 };
 
 // Sharks: aggressive swimmers (AggressiveDef). It drifts like a fish until
@@ -161,6 +166,7 @@ private:
   float notice, give_up;
   SwimBrain swim;
   bool engaged = false;
+  uint32_t quarry = 0;
 };
 
 // Mounts (horses). A wild one grazes like any animal (and runs when hit);

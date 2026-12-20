@@ -32,7 +32,9 @@ public:
   // brains may chase. Enemies walk at hostile_speed times their speed
   // (difficulty). Entities in unloaded chunks freeze.
   void tick(const World &world, Rng &rng, std::span<const glm::vec3> players,
-            std::span<const glm::vec3> targets = {}, float hostile_speed = 1.0f);
+            std::span<const glm::vec3> targets = {}, float hostile_speed = 1.0f,
+            std::span<const int> levels = {},
+            std::span<const uint32_t> ids = {});
 
 private:
   std::map<EntityId, Entity> entities;

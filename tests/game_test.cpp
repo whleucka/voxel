@@ -7,8 +7,10 @@
 #include "item/mining.hpp"
 #include "item/tools.hpp"
 #include "progress/creature_level.hpp"
+#include "progress/feats.hpp"
 #include "core/settings.hpp"
 #include "entity/enemies.hpp"
+#include "entity/brain.hpp"
 #include "entity/fish.hpp"
 #include "sim/game.hpp"
 #include "sim/local_connection.hpp"
@@ -5004,6 +5006,8 @@ struct SpawnGame {
   struct Arrival {
     glm::vec3 at;
     int level, health, max_health;
+    bool elite;
+    EntityId id;
   };
 
   // Twenty seconds at this time of day; everything that appears, as it was
@@ -5018,7 +5022,7 @@ struct SpawnGame {
       game.tick();
       for (const auto &[eid, e] : game.entities().all())
         if (e.kind == EntityKind::Zombie && known.insert(eid).second)
-          out.push_back({e.body.position, e.level, e.health, e.max_health});
+          out.push_back({e.body.position, e.level, e.health, e.max_health, e.elite, eid});
     }
     pollAll(conn);
     return out;
@@ -5029,12 +5033,26 @@ struct SpawnGame {
     const int base = scaledHealth(entityType(EntityKind::Zombie).max_health, Difficulty::Hard);
     const auto arrived = run(time_of_day);
     CHECK_FALSE(arrived.empty());
-    for (const Arrival &a : arrived) {
+    for (const Arrival &a : arrived) checkOne(a, base, lo, hi);
+  }
+
+  static void checkOne(const Arrival &a, int base, int lo, int hi) {
+    CHECK(a.health == a.max_health);
+    if (!a.elite) {
       CHECK(a.level >= lo);
       CHECK(a.level <= hi);
       CHECK(a.max_health == creatureHealth(base, a.level));
-      CHECK(a.health == a.max_health);
+      return;
     }
+    CHECK(a.level >= std::min(kMaxLevel, lo + kEliteLevels));
+    CHECK(a.level <= std::min(kMaxLevel, hi + kEliteLevels));
+    // Three times what it had before: at the top, the level it came from is
+    // whichever of those the cap swallowed.
+    bool matches = false;
+    for (int from = lo; from <= hi; ++from)
+      matches |= std::min(kMaxLevel, from + kEliteLevels) == a.level &&
+                 a.max_health == creatureHealth(base, from) * kEliteHealth;
+    CHECK(matches);
   }
 };
 
@@ -5091,7 +5109,13 @@ struct ZoneGame : SmallGame {
   LocalConnection conn;
   glm::vec3 spawn;
 
-  ZoneGame() { spawn = join(game, conn).position; }
+  PlayerId pid = 0;
+
+  ZoneGame() {
+    const Joined j = join(game, conn);
+    pid = j.id;
+    spawn = j.position;
+  }
 
   // Stands `x` blocks east of the spawn for a couple of seconds and returns
   // the zone notices heard.
@@ -5115,13 +5139,535 @@ TEST_CASE_FIXTURE(ZoneGame, "crossing into a zone is told once, and hovering on 
   using Heard = std::vector<std::string>;
   CHECK(at(0.0f).empty()); // where you start goes without saying
   for (float x : {295.0f, 305.0f, 295.0f, 307.0f}) CHECK(at(x).empty());
-  CHECK(at(310.0f) == Heard{"The Meadows: creatures level 3 to 6"});
+  CHECK(at(310.0f) == Heard{"You discovered The Meadows: creatures level 3 to 6"});
   for (float x : {295.0f, 305.0f, 293.0f}) CHECK(at(x).empty());
   CHECK(at(290.0f) == Heard{"The Grove: creatures level 0 to 2"});
+  CHECK(at(310.0f) == Heard{"The Meadows: creatures level 3 to 6"}); // known by now
 }
 
 TEST_CASE_FIXTURE(ZoneGame, "creative hears nothing of zones") {
   game.setMode(GameMode::Creative);
   CHECK(at(0.0f).empty());
   CHECK(at(500.0f).empty());
+}
+
+// ─── Discovering zones ─────────────────────────────────────────────────
+
+TEST_CASE_FIXTURE(ZoneGame, "each zone is worth its XP the first time only") {
+  const PlayerState &me = *game.findPlayer(pid);
+  at(0.0f);
+  CHECK(me.xp == 0);
+  CHECK(me.zones_found == 0);
+  at(310.0f);
+  CHECK(me.xp == kZoneXp[1]);
+  CHECK(me.zones_found == 1 << 1);
+  at(0.0f);
+  at(310.0f);
+  CHECK(me.xp == kZoneXp[1]);
+  at(710.0f);
+  CHECK(me.xp == kZoneXp[1] + kZoneXp[2]);
+  CHECK(me.zones_found == ((1 << 1) | (1 << 2)));
+}
+
+TEST_CASE_FIXTURE(ZoneGame, "a long jump discovers only where it lands, and says what the XP was for") {
+  at(0.0f);
+  conn.send(MovePlayer{spawn + glm::vec3(1900.0f, 0.0f, 0.0f), 0.0f, 0.0f, true, false});
+  game.pump();
+  bool told = false;
+  for (int i = 0; i < 40; ++i) {
+    game.tick();
+    for (const Event &e : pollAll(conn))
+      if (const auto *p = std::get_if<ProgressState>(&e))
+        told |= p->gained == kZoneXp[4] && p->source == XpSource::Discovery;
+  }
+  CHECK(told);
+  const PlayerState &me = *game.findPlayer(pid);
+  CHECK(me.xp == kZoneXp[4]);
+  CHECK(me.zones_found == 1 << 4);
+}
+
+TEST_CASE_FIXTURE(ZoneGame, "creative discovers nothing") {
+  game.setMode(GameMode::Creative);
+  at(310.0f);
+  const PlayerState &me = *game.findPlayer(pid);
+  CHECK(me.xp == 0);
+  CHECK(me.zones_found == 0);
+}
+
+TEST_CASE_FIXTURE(ZoneGame, "discovered zones are kept with the world") {
+  ScopedSeed seed;
+  TempDir dir;
+  Game first;
+  first.spawner() = Spawner{};
+  CHECK_FALSE(first.load(dir.path.string()));
+  LocalConnection c;
+  const PlayerId theirs = join(first, c).id;
+  first.findPlayer(theirs)->zones_found = 1 << 2;
+  c.send(Save{});
+  first.pump();
+
+  Game again;
+  REQUIRE(again.load(dir.path.string()));
+  LocalConnection d;
+  CHECK(again.findPlayer(join(again, d).id)->zones_found == 1 << 2);
+}
+
+// ─── Elites ────────────────────────────────────────────────────────────
+
+namespace {
+
+struct EliteGame : SpawnGame {
+  struct Hunt {
+    int arrived = 0, elites = 0;
+  };
+  // Twenty seconds of spawning, clearing creatures away as they come (elites
+  // too unless `keep_elites`), and checking each elite and who hears of it.
+  Hunt hunt(float time_of_day, int lo, int hi, bool keep_elites) {
+    const int base = scaledHealth(entityType(EntityKind::Zombie).max_health, Difficulty::Hard);
+    conn.send(SetTimeOfDay{time_of_day});
+    conn.send(MovePlayer{me, 0.0f, 0.0f, true, false});
+    game.pump();
+    pollAll(conn);
+    Hunt out;
+    std::set<EntityId> known;
+    for (int t = 0; t < 20000 / Game::kTickMs; ++t) {
+      game.tick();
+      std::vector<std::string> heard, expected;
+      for (const Event &e : pollAll(conn))
+        if (const auto *n = std::get_if<Notice>(&e))
+          if (n->text.starts_with("Something fierce")) heard.push_back(n->text);
+      std::vector<EntityId> gone;
+      for (const auto &[eid, e] : game.entities().all()) {
+        if (e.kind != EntityKind::Zombie) continue;
+        if (known.insert(eid).second) {
+          ++out.arrived;
+          checkOne({e.body.position, e.level, e.health, e.max_health, e.elite, eid}, base, lo, hi);
+          if (e.elite) {
+            ++out.elites;
+            if (glm::distance(me, e.body.position) <= kEliteNotice)
+              expected.push_back("Something fierce is near: " + std::string(eliteName(eid)));
+          }
+        }
+        if (!e.elite || !keep_elites) gone.push_back(eid);
+      }
+      CHECK(heard == expected);
+      for (EntityId eid : gone) game.entities().remove(eid);
+    }
+    return out;
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(EliteGame, "now and then a monster far out is an elite") {
+  start(2000.0f, true);
+  const Hunt h = hunt(kDay, kZones[4].min_level, kZones[4].max_level, false);
+  CHECK(h.elites > 0);
+  CHECK(h.elites < h.arrived / 5); // rare
+}
+
+TEST_CASE_FIXTURE(EliteGame, "there's never a second elite close to one") {
+  start(2000.0f, true);
+  // By night, so the one kept doesn't vanish with the sun.
+  const Hunt h = hunt(kNight, kZones[4].min_level + kNightLevels, kMaxLevel, true);
+  CHECK(h.elites == 1);
+}
+
+TEST_CASE_FIXTURE(EliteGame, "the Grove has no elites") {
+  start(0.0f, true);
+  const Hunt h = hunt(kDay, kZones[0].min_level, kZones[0].max_level, false);
+  CHECK(h.arrived > 50);
+  CHECK(h.elites == 0);
+}
+
+TEST_CASE_FIXTURE(FightGame, "an elite is worth three times the XP and leaves gems") {
+  // The onlooker well out of the fight, so the XP is all ours.
+  other.send(MovePlayer{spot + glm::vec3(2.0f * kXpShareRange, 0.0f, 0.0f), 0.0f, 0.0f, true, false});
+  game.pump();
+  struct Case { int level, gems, diamonds; };
+  for (const Case c : {Case{7, 1, 0}, Case{14, 2, 1}, Case{16, 3, 1}}) {
+    CAPTURE(c.level);
+    PlayerState &me = *game.findPlayer(id);
+    me.xp = 0;
+    me.inventory = Inventory{};
+    std::vector<EntityId> all;
+    for (const auto &[eid, e] : game.entities().all()) all.push_back(eid);
+    for (EntityId eid : all) game.entities().remove(eid);
+    target = *game.entities().spawn(EntityKind::CaveGrumble, spot);
+    creature()->elite = true;
+    creature()->level = static_cast<uint8_t>(c.level);
+    creature()->health = 1;
+    run(AttackEntity{target});
+    REQUIRE_FALSE(creature());
+    CHECK(me.xp == xpForKill(xpForMonster(16), c.level, 0) * kEliteXp);
+    int gems = countOf(inventory(), ItemId::EMERALD) + countOf(inventory(), ItemId::RUBY);
+    int diamonds = countOf(inventory(), ItemId::DIAMOND);
+    for (const auto &[eid, e] : game.entities().all()) {
+      if (e.item.id == ItemId::EMERALD || e.item.id == ItemId::RUBY) gems += e.item.count;
+      if (e.item.id == ItemId::DIAMOND) diamonds += e.item.count;
+    }
+    CHECK(gems == c.gems);
+    CHECK(diamonds == c.diamonds);
+    wait(0.4f);
+  }
+}
+
+TEST_CASE_FIXTURE(FightGame, "an elite nobody hit leaves no prize") {
+  creature()->elite = true;
+  creature()->level = 16;
+  creature()->health = 1;
+  creature()->burning_ms = 3000;
+  for (int i = 0; i < 2000 / Game::kTickMs; ++i) game.tick();
+  REQUIRE_FALSE(creature());
+  for (const auto &[eid, e] : game.entities().all()) {
+    CHECK(e.item.id != ItemId::EMERALD);
+    CHECK(e.item.id != ItemId::RUBY);
+    CHECK(e.item.id != ItemId::DIAMOND);
+  }
+}
+
+TEST_CASE_FIXTURE(FightGame, "snapshots say which creature is an elite") {
+  creature()->elite = true;
+  bool seen = false;
+  for (int i = 0; i < 10 && !seen; ++i) {
+    game.tick();
+    for (const Event &e : pollAll(conn))
+      if (const auto *snap = std::get_if<EntitySnapshot>(&e))
+        for (const EntityView &v : snap->entities)
+          if (v.id == target) {
+            seen = true;
+            CHECK(v.elite);
+          }
+  }
+  CHECK(seen);
+}
+
+// ─── Wariness in the Game ──────────────────────────────────────────────
+
+TEST_CASE_FIXTURE(EnemyGame, "a monster far above you leaves you be until you've grown") {
+  game.entities().remove(enemy);
+  enemy = 0;
+  const EntityId far = spawnEnemy(EntityKind::Zombie, {0.0f, 0.0f, -7.0f});
+  auto zombie = [&] { return game.entities().find(far); };
+  zombie()->level = kWaryGap;
+  auto chasing = [&] { return static_cast<const ChaseBrain &>(*zombie()->brain).chasing(); };
+  tick();
+  CHECK_FALSE(chasing());
+  game.findPlayer(id)->xp = xpCost(0); // level 1: the gap is one short
+  tick();
+  CHECK(chasing());
+}
+
+// ─── Feats ─────────────────────────────────────────────────────────────
+
+namespace {
+
+// The XP that puts someone exactly at `level`.
+uint32_t xpAt(int level) {
+  uint32_t xp = 0;
+  for (int i = 0; i < level; ++i) xp += xpCost(i);
+  return xp;
+}
+
+bool noticed(const std::vector<Event> &evs, const std::string &text) {
+  for (const Event &e : evs)
+    if (const auto *n = std::get_if<Notice>(&e))
+      if (n->text == text) return true;
+  return false;
+}
+
+const std::string kWaiting = "You have a feat to choose: press K";
+const std::string kNewFeat = "A new feat to choose: press K";
+
+uint8_t pick(Feat f) { return static_cast<uint8_t>(f); }
+
+// Ore nobody has touched: written straight into the chunk, a fresh cell each.
+struct OreGame : EditGame {
+  static constexpr int kOres = 48;
+
+  glm::ivec3 cell(int i) const { return {3 + i % 6, ground + 1 + i / 24, 4 + i / 6 % 4}; }
+
+  // Mines that many coal ores and returns the coal got.
+  int mineCoal(bool placed) {
+    for (int i = 0; i < kOres; ++i) {
+      if (placed) game.world().setBlockAt(cell(i), BlockType::COAL_ORE);
+      else fill(game.world(), cell(i), cell(i), BlockType::COAL_ORE);
+    }
+    wield(ItemId::STONE_PICKAXE);
+    for (int i = 0; i < kOres; ++i) {
+      CHECK(changes(mine(cell(i))) == 1);
+    }
+    return heldCount(inventory(), ItemId::COAL);
+  }
+
+  void have(Feat f, int level) {
+    PlayerState &me = *game.findPlayer(id);
+    me.xp = xpAt(level);
+    me.feats = featBit(f);
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(EditGame, "a feat is chosen only where levels count, high enough, and real") {
+  PlayerState &me = *game.findPlayer(id);
+  me.xp = xpAt(5) - 1;
+  CHECK(reason(run(ChooseFeat{pick(Feat::Prospector)})) == "feat: not yet");
+  me.xp = xpAt(5);
+  CHECK(reason(run(ChooseFeat{kFeatCount})) == "feat: no such feat");
+  CHECK(reason(run(ChooseFeat{255})) == "feat: no such feat");
+  CHECK(reason(run(ChooseFeat{pick(Feat::SpringStep)})) == "feat: not yet");
+  CHECK(me.feats == 0);
+  game.setMode(GameMode::Creative);
+  CHECK(reason(run(ChooseFeat{pick(Feat::Prospector)})) == "feat: none in this mode");
+  CHECK(me.feats == 0);
+}
+
+TEST_CASE_FIXTURE(EditGame, "a feat can be switched for its partner at any time, and is told back") {
+  PlayerState &me = *game.findPlayer(id);
+  me.xp = xpAt(10);
+  auto told = [&](Feat f) {
+    const auto evs = run(ChooseFeat{pick(f)});
+    REQUIRE(evs.size() == 1);
+    const auto &p = std::get<ProgressState>(evs[0]);
+    CHECK(p.xp == me.xp);
+    CHECK(p.gained == 0);
+    CHECK(p.feats == me.feats);
+  };
+  told(Feat::Prospector);
+  told(Feat::Otter);
+  told(Feat::GreenThumb);
+  CHECK(me.feats == (featBit(Feat::GreenThumb) | featBit(Feat::Otter)));
+}
+
+TEST_CASE_FIXTURE(OreGame, "prospector sometimes finds an extra ore") {
+  have(Feat::Prospector, 5);
+  const int coal = mineCoal(false);
+  CHECK(coal > kOres);
+  CHECK(coal < kOres + kOres / 2); // about one in four
+}
+
+TEST_CASE_FIXTURE(OreGame, "prospector finds nothing extra in ore that was put there") {
+  have(Feat::Prospector, 5);
+  CHECK(mineCoal(true) == kOres);
+}
+
+TEST_CASE_FIXTURE(OreGame, "without prospector, natural ore gives one each") {
+  have(Feat::GreenThumb, 5);
+  CHECK(mineCoal(false) == kOres);
+}
+
+TEST_CASE_FIXTURE(OreGame, "prospector does nothing below its level") {
+  have(Feat::Prospector, 4);
+  CHECK(mineCoal(false) == kOres);
+}
+
+TEST_CASE_FIXTURE(EditGame, "green thumb sometimes gets an extra berry or grain") {
+  constexpr int kTimes = 40;
+  const glm::ivec3 spot{5, ground + 1, 5};
+  auto berries = [&] {
+    PlayerState &me = *game.findPlayer(id);
+    me.inventory = Inventory{};
+    for (int i = 0; i < kTimes; ++i) {
+      game.world().setBlockAt(spot, BlockType::BERRY_BUSH);
+      run(UseItemOn{spot});
+    }
+    return heldCount(inventory(), ItemId::BERRIES);
+  };
+  auto wheat = [&] {
+    game.findPlayer(id)->inventory = Inventory{};
+    for (int i = 0; i < kTimes; ++i) {
+      game.world().setBlockAt(spot, BlockType::WHEAT_3);
+      mine(spot);
+    }
+    return heldCount(inventory(), ItemId::WHEAT);
+  };
+  PlayerState &me = *game.findPlayer(id);
+  me.feats = featBit(Feat::GreenThumb);
+
+  me.xp = 0; // too low: the XP from picking stays short of level 5
+  CHECK(berries() == kTimes * Game::kBerriesPicked);
+  me.xp = 0;
+  CHECK(wheat() == kTimes);
+
+  me.xp = xpAt(5);
+  const int more_berries = berries();
+  CHECK(more_berries > kTimes * Game::kBerriesPicked);
+  CHECK(more_berries < kTimes * Game::kBerriesPicked + kTimes / 2);
+  const int more_wheat = wheat();
+  CHECK(more_wheat > kTimes);
+  CHECK(more_wheat < kTimes + kTimes / 2);
+}
+
+TEST_CASE_FIXTURE(FightGame, "monster hunter hits monsters a fifth harder, and nothing else") {
+  PlayerState &me = *game.findPlayer(id);
+  me.feats = featBit(Feat::MonsterHunter);
+  const int sword = attackDamage(ItemId::IRON_SWORD);
+  // What one blow takes off a fresh creature of this kind.
+  auto blow = [&](EntityKind kind, int level) {
+    me.xp = xpAt(level);
+    std::vector<EntityId> all;
+    for (const auto &[eid, e] : game.entities().all()) all.push_back(eid);
+    for (EntityId eid : all) game.entities().remove(eid);
+    target = *game.entities().spawn(kind, spot);
+    creature()->health = 100;
+    wait(0.4f);
+    wield(ItemId::IRON_SWORD);
+    run(AttackEntity{target});
+    return 100 - creature()->health;
+  };
+  auto plain = [&](int level) { return (99 + sword * meleePercent(level)) / 100; };
+  auto hunter = [&](int level) {
+    return (99 + sword * (meleePercent(level) * kHunterPercent / 100)) / 100;
+  };
+  REQUIRE(hunter(15) > plain(15));
+  CHECK(blow(EntityKind::CaveGrumble, 15) == hunter(15));
+  CHECK(blow(EntityKind::GrizzlyBear, 15) == hunter(15));
+  CHECK(blow(EntityKind::Cow, 15) == plain(15));
+  CHECK(blow(EntityKind::CaveGrumble, 14) == plain(14));
+  game.setMode(GameMode::Creative);
+  CHECK(blow(EntityKind::CaveGrumble, 15) == sword);
+}
+
+TEST_CASE_FIXTURE(ArmoredGame, "thick hide wears the armor less for the same blow") {
+  PlayerState &me = *game.findPlayer(id);
+  me.feats = featBit(Feat::ThickHide);
+  // 35 HP of fall: 700 twentieths, at 125 a point, or 166 with the feat.
+  SUBCASE("unlocked") {
+    me.xp = xpAt(15);
+    fall(10.0f);
+    CHECK(me.inventory.armorLeft() == 22 - 5);
+  }
+  SUBCASE("a level short") {
+    me.xp = xpAt(14);
+    fall(10.0f);
+    CHECK(me.inventory.armorLeft() == 22 - 6);
+  }
+  SUBCASE("not picked") {
+    me.feats = featBit(Feat::MonsterHunter);
+    me.xp = xpAt(15);
+    fall(10.0f);
+    CHECK(me.inventory.armorLeft() == 22 - 6);
+  }
+}
+
+TEST_CASE_FIXTURE(VitalsGame, "an otter holds its breath longer from the moment it's chosen") {
+  PlayerState &ps = *game.findPlayer(id);
+  ps.xp = xpAt(10);
+  send(ChooseFeat{pick(Feat::Otter)});
+  MovePlayer under = at({0.5f, 60.0f, 0.5f}, false);
+  under.in_water = under.eyes_underwater = true;
+  send(under);
+  advance(5.0f);
+  const int plain = Vitals::kBreathMax - 5000 / Vitals::kBreathDrainMs;
+  const int longer = Vitals::kBreathMax - 5000 / (Vitals::kBreathDrainMs * 3 / 2);
+  CHECK(me().vitals.breath() == longer);
+  CHECK(longer > plain);
+}
+
+TEST_CASE_FIXTURE(EditGame, "reaching level 5 says there's a feat to choose") {
+  PlayerState &me = *game.findPlayer(id);
+  auto levelUpFrom = [&](int level) {
+    me.xp = xpAt(level + 1) - kXpNewCraft;
+    me.crafted = {};
+    me.inventory.set(0, {itemForBlock(BlockType::OAK_LOG), 1});
+    me.seen.set(static_cast<size_t>(itemForBlock(BlockType::OAK_LOG)));
+    const auto evs = run(Craft{0, false});
+    REQUIRE(levelFor(me.xp) == level + 1);
+    return noticed(evs, kNewFeat);
+  };
+  CHECK_FALSE(levelUpFrom(3));
+  CHECK(levelUpFrom(4));
+  CHECK_FALSE(levelUpFrom(5));
+  CHECK(levelUpFrom(9));
+  CHECK(levelUpFrom(14));
+  CHECK_FALSE(levelUpFrom(19));
+}
+
+TEST_CASE("picks are kept with the world, and joining says if one is waiting") {
+  ScopedWorldgen gen{worldgen::kLakes};
+  ScopedRenderDistance rd{0};
+  ScopedSeed seed;
+  TempDir dir;
+  auto joinAs = [](Game &game, LocalConnection &conn, const std::string &name, Game::Role role) {
+    game.addClient(conn, role);
+    conn.send(Join{name});
+    game.pump();
+    return pollAll(conn);
+  };
+  auto idIn = [](const std::vector<Event> &evs) {
+    for (const Event &e : evs)
+      if (const auto *j = std::get_if<Joined>(&e)) return j->id;
+    FAIL("not joined");
+    return PlayerId{0};
+  };
+  auto picksIn = [](const std::vector<Event> &evs) {
+    for (const Event &e : evs)
+      if (const auto *p = std::get_if<ProgressState>(&e)) return int{p->feats};
+    return -1;
+  };
+  const uint8_t host_picks = featBit(Feat::Otter), guest_picks = featBit(Feat::Prospector);
+  {
+    Game first;
+    first.spawner() = Spawner{};
+    CHECK_FALSE(first.load(dir.path.string()));
+    LocalConnection h, g;
+    const auto hi = joinAs(first, h, "Ann", Game::Role::Host);
+    CHECK_FALSE(noticed(hi, kWaiting)); // level 0
+    PlayerState &ann = *first.findPlayer(idIn(hi));
+    PlayerState &bea = *first.findPlayer(idIn(joinAs(first, g, "Bea", Game::Role::Guest)));
+    ann.xp = xpAt(10); // one pick of two made
+    ann.feats = host_picks;
+    bea.xp = xpAt(5);
+    bea.feats = guest_picks;
+    h.send(Save{});
+    first.pump();
+  }
+  Game again;
+  again.spawner() = Spawner{};
+  REQUIRE(again.load(dir.path.string()));
+  LocalConnection h, g;
+  const auto hi = joinAs(again, h, "Ann", Game::Role::Host);
+  CHECK(picksIn(hi) == host_picks);
+  CHECK(again.findPlayer(idIn(hi))->feats == host_picks);
+  CHECK(noticed(hi, kWaiting));
+  const auto yo = joinAs(again, g, "Bea", Game::Role::Guest);
+  CHECK(picksIn(yo) == guest_picks);
+  CHECK_FALSE(noticed(yo, kWaiting));
+}
+
+// ─── Elites: the prize, and sunrise ────────────────────────────────────
+
+TEST_CASE_FIXTURE(FightGame, "an elite's prize needs a hit that still counts") {
+  // Hit once, then burning finishes it, `since_hit` ms after the hit.
+  auto gemsAfter = [&](int since_hit, bool conjured) {
+    creature()->elite = true;
+    creature()->level = 7;
+    creature()->health = 1;
+    creature()->no_xp = conjured;
+    creature()->last_hit_by = id;
+    creature()->age_ms = 100000;
+    creature()->last_hit_age_ms = creature()->age_ms - since_hit;
+    creature()->burning_ms = 3000;
+    game.findPlayer(id)->inventory = Inventory{};
+    for (int i = 0; i < 1500 / Game::kTickMs; ++i) game.tick();
+    REQUIRE_FALSE(creature());
+    int gems = countOf(inventory(), ItemId::EMERALD) + countOf(inventory(), ItemId::RUBY);
+    for (const auto &[eid, e] : game.entities().all())
+      if (e.item.id == ItemId::EMERALD || e.item.id == ItemId::RUBY) gems += e.item.count;
+    return gems;
+  };
+  SUBCASE("lately") { CHECK(gemsAfter(0, false) == 1); }
+  SUBCASE("long ago") { CHECK(gemsAfter(kKillCreditMs + 1, false) == 0); }
+  SUBCASE("a conjured one") { CHECK(gemsAfter(0, true) == 0); }
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "an elite stays when the sun comes up") {
+  const EntityId elite = spawnEnemy(EntityKind::Zombie, {1.2f, 0.0f, -3.0f});
+  const EntityId other_one = spawnEnemy(EntityKind::Zombie, {-1.2f, 0.0f, -5.0f});
+  game.entities().find(elite)->elite = true;
+  run(SetTimeOfDay{kNoonSeconds});
+  tick();
+  CHECK(game.entities().find(elite));
+  CHECK_FALSE(game.entities().find(other_one));
 }

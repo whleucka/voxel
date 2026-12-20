@@ -485,6 +485,8 @@ bool loadProgress(const std::string &dir, Progress &out) {
   Progress p;
   if (!rd(in, p.xp) || !readIds(in, p.crafted)) return false;
   if (!rd(in, p.health)) p.health = -1; // from before HP was saved
+  else if (!rd(in, p.zones)) p.zones = 0; // from before zones were
+  else if (!rd(in, p.feats)) p.feats = 0;  // and feats
   out = std::move(p);
   return true;
 }
@@ -495,6 +497,8 @@ bool saveProgress(const std::string &dir, const Progress &p) {
     wr(o, p.xp);
     writeIds(o, p.crafted);
     wr(o, p.health);
+    wr(o, p.zones);
+    wr(o, p.feats);
   });
 }
 
@@ -514,6 +518,8 @@ bool saveGuest(const std::string &dir, const std::string &name, const GuestRecor
     wr(o, rec.progress.xp);
     writeIds(o, rec.progress.crafted);
     wr(o, rec.progress.health);
+    wr(o, rec.progress.zones);
+    wr(o, rec.progress.feats);
   });
 }
 
@@ -543,6 +549,8 @@ bool loadGuests(const std::string &dir, std::map<std::string, GuestRecord> &out)
       // From before levels: none yet.
       if (!rd(in, rec.progress.xp) || !readIds(in, rec.progress.crafted)) rec.progress = {};
       else if (!rd(in, rec.progress.health)) rec.progress.health = -1;
+      else if (!rd(in, rec.progress.zones)) rec.progress.zones = 0;
+      else if (!rd(in, rec.progress.feats)) rec.progress.feats = 0;
     }
     out[name] = std::move(rec);
   }

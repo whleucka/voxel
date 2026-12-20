@@ -15,6 +15,8 @@
 #include "imgui/imgui.h"
 #include "entity/player_model.hpp"
 #include "physics/ray.hpp"
+#include "progress/feats.hpp"
+#include "ui/feats_view.hpp"
 #include "progress/creature_level.hpp"
 #include "util/memory.hpp"
 #include <algorithm>
@@ -221,8 +223,8 @@ void Engine::updateFootsteps() {
   for (const SoundEvent &e : footsteps.update(in)) audio.play(e, g_settings.sfx_volume);
 
   UiState ui;
-  ui.book = journal_open;
-  ui.bag = player->isInventoryOpen() && !journal_open && !looking_in;
+  ui.book = journal_open || feats_open;
+  ui.bag = player->isInventoryOpen() && !journal_open && !feats_open && !looking_in;
   ui.page = static_cast<int>(journal_book.tab()) * 64 + static_cast<int>(journal_book.page());
   for (const SoundEvent &e : ui_sounds.update(ui)) audio.play(e, g_settings.sfx_volume);
 }
@@ -385,6 +387,8 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   inventory_view = {};
   inventory_screen.setArmor({});
   xp_view.reset();
+  feats_view = 0;
+  journal_open = feats_open = looking_in = false;
   vitals_view = fullVitals();
   vitals_seen = false;
   sleep_view.reset();
@@ -686,6 +690,7 @@ void Engine::handleEvents() {
       if (vitals_seen && vitals->health < vitals_view.health) hud.flashDamage(glfwGetTime());
       vitals_seen = true;
       vitals_view = *vitals;
+      if (vitals->dead && player && (feats_open || journal_open)) setInventoryOpen(false);
       if (player) player->setSprintAllowed(vitals->can_sprint);
     }
     else if (const auto *respawned = std::get_if<Respawned>(&ev); respawned && player) {
@@ -705,8 +710,10 @@ void Engine::handleEvents() {
         audio.play(sound, g_settings.sfx_volume);
     }
     else if (const auto *progress = std::get_if<ProgressState>(&ev)) {
+      feats_view = progress->feats;
       if (progress->gained == 0) {
-        xp_view.set(progress->xp); // just joined: where they're up to
+        // Joining, or a feat picked: only a new total moves the bar.
+        if (progress->xp != xp_view.xp()) xp_view.set(progress->xp);
       } else {
         xp_view.gained(progress->xp, progress->gained, progress->source, glfwGetTime());
         if (player)
@@ -836,9 +843,10 @@ void Engine::render() {
     for (const EntityView &v : entity_views) {
       if (v.kind == EntityKind::DroppedItem || v.kind == EntityKind::Bobber) continue;
       const EntityTypeDef &def = entityType(v.kind);
-      const glm::vec3 half(def.half_width, 0.0f, def.half_width);
+      const float grown = v.elite ? kEliteSize : 1.0f;
+      const glm::vec3 half(def.half_width * grown, 0.0f, def.half_width * grown);
       if (auto t = rayAabb(eye.position, eye.front, v.position - half,
-                           v.position + half + glm::vec3(0.0f, def.height, 0.0f)))
+                           v.position + half + glm::vec3(0.0f, def.height * grown, 0.0f)))
         reach = std::min(reach, *t);
     }
     if (auto aimed = BlockOutline::target(world(), eye.position, eye.front, reach))
@@ -861,7 +869,11 @@ void Engine::render() {
 
   const ImGuiIO &io = ImGui::GetIO();
   HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
-  if (journal_open) {
+  if (feats_open) {
+    const FeatsAction did = drawFeats(levelFor(xp_view.xp()), feats_view);
+    if (did.chosen) connection().send(ChooseFeat{static_cast<uint8_t>(*did.chosen)});
+    if (did.close) setInventoryOpen(false);
+  } else if (journal_open) {
     if (journal_book.draw(hud, known_items, journal))
       setInventoryOpen(false);
   } else if (player->isInventoryOpen()) {
@@ -943,6 +955,8 @@ int Engine::ownLevel() const {
 
 void Engine::applyLevelSpeeds() {
   const int level = ownLevel();
+  player->setJumpScale(level >= 0 && hasFeat(feats_view, level, Feat::SpringStep) ? kSpringJump
+                                                                               : 1.0f);
   if (level < 0) return player->setSpeedScale(1.0f, 1.0f);
   player->setSpeedScale(walkPercent(level) / 100.0f, swimPercent(level) / 100.0f);
 }
@@ -964,18 +978,35 @@ void Engine::renderCreatureTag(const glm::mat4 &view_projection) {
     // Only what can be hurt, and not pets: they have a collar and no level.
     if (v.max_health == 0 || v.collar != 0 || v.kind == EntityKind::Boat) continue;
     const EntityTypeDef &def = entityType(v.kind);
-    const glm::vec3 half(def.half_width, 0.0f, def.half_width);
+    const float grown = v.elite ? kEliteSize : 1.0f;
+    const glm::vec3 half(def.half_width * grown, 0.0f, def.half_width * grown);
     auto t = rayAabb(cam.position, cam.front, v.position - half,
-                     v.position + half + glm::vec3(0.0f, def.height, 0.0f));
+                     v.position + half + glm::vec3(0.0f, def.height * grown, 0.0f));
     if (t && *t <= nearest) {
       nearest = *t;
       aimed = &v;
     }
   }
-  if (!aimed) return;
 
+  // Elites stand out: theirs shows whenever they're in sight and close by.
+  for (const EntityView &v : entity_views) {
+    if (!v.elite || &v == aimed) continue;
+    const glm::vec3 middle =
+        v.position + glm::vec3(0.0f, entityType(v.kind).height * kEliteSize * 0.5f, 0.0f);
+    const float away = glm::distance(middle, cam.position);
+    if (away > kSizeUpRange || away < 0.1f) continue;
+    if (world().raycast(cam.position, (middle - cam.position) / away, away).hit) continue;
+    drawCreatureTag(view_projection, v, level);
+  }
+  if (aimed) drawCreatureTag(view_projection, *aimed, level);
+}
+
+void Engine::drawCreatureTag(const glm::mat4 &view_projection, const EntityView &creature,
+                             int level) {
+  const EntityView *aimed = &creature;
   const EntityTypeDef &def = entityType(aimed->kind);
-  auto at = projectToScreen(aimed->position + glm::vec3(0.0f, def.height + 0.35f, 0.0f),
+  auto at = projectToScreen(aimed->position + glm::vec3(0.0f, def.height * (aimed->elite ? kEliteSize : 1.0f) + 0.35f,
+                                                         0.0f),
                             view_projection, static_cast<float>(win_width),
                             static_cast<float>(win_height));
   if (!at) return;
@@ -999,7 +1030,10 @@ void Engine::renderCreatureTag(const glm::mat4 &view_projection) {
     draw->AddText(font, s, ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 220), str.c_str());
     draw->AddText(font, s, pos, col, str.c_str());
   };
-  const std::string name = std::string(def.name) + "  Lv " + std::to_string(aimed->level);
+  const std::string name =
+      (aimed->elite ? std::string(eliteName(aimed->id)) + " (elite " + std::string(def.name) + ")"
+                    : std::string(def.name)) +
+      "  Lv " + std::to_string(aimed->level);
   const ImVec2 ext = font->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
   const float bar_w = std::max(ext.x, size * 7.0f), bar_h = std::round(size * 0.8f);
   const float x = std::round(at->x - bar_w * 0.5f), y = std::round(at->y - bar_h);
@@ -1050,15 +1084,20 @@ void Engine::renderNameTags(const glm::mat4 &view_projection) {
     auto at = projectToScreen(above, view_projection, static_cast<float>(win_width),
                               static_cast<float>(win_height));
     if (!at) continue;
-    const std::string tag =
-        rulesFor(game_mode).xp ? p.name + "  Lv " + std::to_string(p.level) : p.name;
+    const std::string tag = rulesFor(game_mode).xp
+                                ? p.name + "  Lv " + std::to_string(p.level) + "  " +
+                                      std::string(levelTitle(p.level))
+                                : p.name;
     ImVec2 size = ImGui::CalcTextSize(tag.c_str());
     ImVec2 lo(at->x - size.x * 0.5f - 4.0f, at->y - size.y - 2.0f);
     ImVec2 hi(at->x + size.x * 0.5f + 4.0f, at->y + 2.0f);
     draw->AddRectFilled(lo, hi, IM_COL32(0, 0, 0, 120), 3.0f);
     const glm::vec3 c = resolveLook(p.look, p.name).shirt;
     draw->AddText(ImVec2(lo.x + 4.0f, lo.y + 2.0f),
-                  IM_COL32(255, 255, 255, 255), tag.c_str());
+                  rulesFor(game_mode).xp && p.level >= kMaxLevel
+                      ? IM_COL32(255, 205, 60, 255) // a golden name at the top
+                      : IM_COL32(255, 255, 255, 255),
+                  tag.c_str());
     // A small stripe in their colour, to match the shirt.
     draw->AddRectFilled(ImVec2(lo.x, hi.y - 2.0f), ImVec2(hi.x, hi.y),
                         IM_COL32(c.r * 255, c.g * 255, c.b * 255, 255));
@@ -1525,6 +1564,17 @@ void Engine::keyCallback(GLFWwindow *window, int key, int, int action, int mods)
       }
       break;
 
+    // Feats: the same way, where levels count.
+    case GLFW_KEY_K:
+      if (engine->feats_open) {
+        engine->setInventoryOpen(false);
+      } else if (rulesFor(engine->game_mode).xp && !engine->player->isInventoryOpen() &&
+                 !engine->inBed() && !engine->vitals_view.dead) {
+        engine->setInventoryOpen(true);
+        engine->feats_open = true;
+      }
+      break;
+
     // Q drops one of the held item, Ctrl+Q the whole stack
     case GLFW_KEY_Q:
       if (!engine->player->isInventoryOpen() && !engine->vitals_view.dead)
@@ -1598,7 +1648,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
   // Inventory screen: clicks move items instead of breaking/placing. Clicks
   // on an ImGui window (the F12 panel) belong to that window.
   if (engine->player->isInventoryOpen()) {
-    if (engine->journal_open) return; // the book's window takes its own clicks
+    if (engine->journal_open || engine->feats_open) return; // their windows take the clicks
     const ImGuiIO &io = ImGui::GetIO();
     if (io.WantCaptureMouse) return;
     HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
@@ -1664,8 +1714,9 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     for (const EntityView &v : engine->entity_views) {
       if (!wanted(v.kind)) continue;
       const EntityTypeDef &def = entityType(v.kind);
-      glm::vec3 lo = v.position - glm::vec3(def.half_width, 0.0f, def.half_width);
-      glm::vec3 hi = v.position + glm::vec3(def.half_width, def.height, def.half_width);
+      const float grown = v.elite ? kEliteSize : 1.0f; // as it's drawn
+      glm::vec3 lo = v.position - glm::vec3(def.half_width, 0.0f, def.half_width) * grown;
+      glm::vec3 hi = v.position + glm::vec3(def.half_width, def.height, def.half_width) * grown;
       auto t = rayAabb(cam.position, cam.front, lo, hi);
       if (t && *t <= nearest) {
         nearest = *t;
@@ -1795,7 +1846,7 @@ void Engine::scrollCallback(GLFWwindow *window, double, double yoffset) {
 
   // Over the crafting panel the wheel scrolls its list (clamped when drawn).
   if (player->isInventoryOpen()) {
-    if (engine->journal_open) return; // the book scrolls itself
+    if (engine->journal_open || engine->feats_open) return; // they scroll themselves
     const ImGuiIO &io = ImGui::GetIO();
     HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
     if (layout.craftingPanel().contains(io.MousePos.x, io.MousePos.y)) {
@@ -1908,6 +1959,7 @@ void Engine::setInventoryOpen(bool open) {
   player->toggleInventory();
   if (!open) {
     journal_open = false;
+    feats_open = false;
     looking_in = false;
     inventory_screen.close(); // drop any pick-up; nothing was moved yet
     if (container_view) {

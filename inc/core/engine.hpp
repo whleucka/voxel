@@ -126,6 +126,8 @@ private:
   JournalProgress journal;     // from JournalState
   JournalView journal_book;    // the book (J), drawn while journal_open
   bool journal_open = false;   // over the game, with the inventory's free cursor
+  bool feats_open = false;     // the feats screen (K), likewise
+  uint8_t feats_view = 0;      // our picks
   bool looking_in = false;     // the inventory was opened on a chest or furnace
   bool known_baseline = true;  // the first KnownItems after joining: no popup
   int crafting_scroll = 0;     // first crafting row shown
@@ -199,6 +201,7 @@ private:
   void render();
   void renderCrosshair();
   void renderCreatureTag(const glm::mat4 &view_projection);
+  void drawCreatureTag(const glm::mat4 &view_projection, const EntityView &creature, int level);
   void renderNameTags(const glm::mat4 &view_projection);
   void debug();
   void debugInventory();

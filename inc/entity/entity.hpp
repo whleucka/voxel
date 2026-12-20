@@ -29,6 +29,7 @@ struct Entity {
   int health = 0;
   int max_health = 0; // what it appeared with, level and difficulty included
   uint8_t level = 0;  // by where it appeared (progress/creature_level.hpp)
+  bool elite = false; // a rare named one
   int damage_carry = 99; // hundredths of a hit not yet taken off health
   int hurt_ms = 0;  // red flash time left
   int burning_ms = 0;   // set alight (a ruby sword): time left

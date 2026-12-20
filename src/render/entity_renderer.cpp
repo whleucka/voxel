@@ -1,3 +1,4 @@
+#include "progress/creature_level.hpp"
 #include "render/entity_renderer.hpp"
 #include "block/block_data.hpp"
 #include "core/settings.hpp"
@@ -121,19 +122,21 @@ void EntityRenderer::setLight(const World &world, glm::vec3 position) const {
 
 void EntityRenderer::drawModel(const std::vector<ModelBox> &model, glm::vec3 position,
                                float yaw, bool moving, const World &world, double now,
-                               bool lying, uint8_t collar, float sit_drop, bool wagging) const {
+                               bool lying, uint8_t collar, float sit_drop, bool wagging,
+                               float scale) const {
   setLight(world, position);
-  drawBoxes(model, position, yaw, moving, now, lying, collar, sit_drop, wagging);
+  drawBoxes(model, position, yaw, moving, now, lying, collar, sit_drop, wagging, scale);
 }
 
 void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 position, float yaw,
                                bool moving, double now, bool lying, uint8_t collar,
-                               float sit_drop, bool wagging) const {
+                               float sit_drop, bool wagging, float scale) const {
   const bool sitting = sit_drop > 0.0f;
   if (sitting) moving = false;
   // Models face -Z at yaw 0; positive yaw turns toward +X.
   glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), position), -glm::radians(yaw),
                             glm::vec3(0, 1, 0));
+  if (scale != 1.0f) m = glm::scale(m, glm::vec3(scale));
   if (lying) {
     // Turned round, then tipped back about X: the head ends up along the
     // facing, the face up, and the body (1.8 long) centred on `position`.
@@ -386,7 +389,8 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     }
     drawModel(def.model, e.position, e.yaw, e.moving, world, now, false, e.collar,
               e.sitting ? def.sit_drop : 0.0f,
-              petWags(e, players, self != 0 ? std::optional(self_hand) : std::nullopt));
+              petWags(e, players, self != 0 ? std::optional(self_hand) : std::nullopt),
+              e.elite ? kEliteSize : 1.0f);
 
     // A fed animal shows a little bobbing heart above its head (not turned
     // with the body, so it always reads as a heart).

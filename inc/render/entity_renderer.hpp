@@ -61,10 +61,11 @@ private:
   // tail wags whether or not it's moving.
   void drawModel(const std::vector<ModelBox> &model, glm::vec3 position, float yaw,
                  bool moving, const World &world, double now, bool lying = false,
-                 uint8_t collar = 0, float sit_drop = 0.0f, bool wagging = false) const;
+                 uint8_t collar = 0, float sit_drop = 0.0f, bool wagging = false,
+                 float scale = 1.0f) const;
   // The same, lit by whatever's set already.
   void drawBoxes(const std::vector<ModelBox> &model, glm::vec3 position, float yaw, bool moving,
-                 double now, bool lying, uint8_t collar, float sit_drop, bool wagging) const;
+                 double now, bool lying, uint8_t collar, float sit_drop, bool wagging, float scale = 1.0f) const;
   void setLight(const World &world, glm::vec3 position) const;
   mutable glm::vec3 sun_dir{0.0f, 1.0f, 0.0f}; // from the last setScene, for cloud shade
   // `local` is applied before the box is placed (e.g. a leg's swing).

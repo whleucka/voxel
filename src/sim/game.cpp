@@ -219,7 +219,7 @@ bool Game::save() {
   std::optional<JournalProgress> journal = saved_journal;
   if (host) journal = host->journal;
   std::optional<WorldSave::Progress> progress = saved_progress;
-  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted), host->vitals.health()};
+  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted), host->vitals.health(), host->zones_found, host->feats};
 
   // Guests in the game now, then everyone who has ever played here.
   for (const Client &c : clients)
@@ -334,7 +334,7 @@ void Game::storeGuest(const PlayerState &ps) {
   rec.inventory = savedSlots(ps.inventory);
   rec.discovered = seenList(ps.seen);
   rec.journal = ps.journal;
-  rec.progress = {ps.xp, seenList(ps.crafted), ps.vitals.health()};
+  rec.progress = {ps.xp, seenList(ps.crafted), ps.vitals.health(), ps.zones_found, ps.feats};
   guest_records[ps.name] = std::move(rec);
 }
 
@@ -566,6 +566,8 @@ void Game::tick() {
   }
 
   std::vector<glm::vec3> positions, living;
+  std::vector<int> living_levels; // alongside living, where levels count
+  std::vector<uint32_t> living_ids;
   for (const auto &[id, ps] : players) {
     positions.push_back(ps.position);
     if (ps.vitals.dead() || !rules().enemies_target) continue;
@@ -573,10 +575,13 @@ void Game::tick() {
     // (where sharks look for prey) while the rider sits up out of it.
     const Entity *mount = ps.riding ? entities_.find(ps.riding->boat) : nullptr;
     living.push_back(mount && isMount(mount->kind) ? mount->body.position : ps.position);
+    if (rules().xp) living_levels.push_back(levelFor(ps.xp));
+    living_ids.push_back(ps.id);
   }
   setPetTargets();
   markRidden();
-  entities_.tick(world_, rng_, positions, living, speedScale(g_settings.difficulty));
+  entities_.tick(world_, rng_, positions, living, speedScale(g_settings.difficulty),
+                 living_levels, living_ids);
   catchUpPets();
   tickBoats();
   tickFishing();
@@ -637,7 +642,7 @@ void Game::sendEntitySnapshots() {
                                e.pet && !isMount(e.kind) && (e.pet->sitting || !e.follow),
                                tntFlash(e), e.level,
                                static_cast<uint16_t>(std::clamp(e.health, 0, 65535)),
-                               static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535))});
+                               static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535)), e.elite});
     }
     for (const auto &[pid, other] : players) {
       if (pid == ps->id || other.vitals.dead()) continue;
@@ -712,8 +717,27 @@ SpawnHooks Game::spawnHooks() {
         creatureLevel(zone, roll(rng_), cave ? depthLevels(e.body.position.y, kSeaLevel) : 0,
                       isNight(day)));
     e.health = e.max_health = creatureHealth(e.health, e.level);
+    if ((isEnemy(e.kind) || isAggressive(e.kind)) && zone > 0 &&
+        g_settings.difficulty != Difficulty::Peaceful && // no prizes without a fight
+        std::uniform_real_distribution<float>(0.0f, 1.0f)(rng_) < kEliteChance)
+      makeElite(e);
   };
   return hooks;
+}
+
+bool Game::makeElite(Entity &e) {
+  for (const auto &[id, other] : entities_.all())
+    if (other.elite && glm::distance(other.body.position, e.body.position) < kEliteSpacing)
+      return false;
+  e.elite = true;
+  e.level = static_cast<uint8_t>(std::min(kMaxLevel, e.level + kEliteLevels));
+  e.health = e.max_health = e.max_health * kEliteHealth;
+  for (Client &client : clients) {
+    PlayerState *ps = playerFor(client);
+    if (ps && glm::distance(ps->position, e.body.position) <= kEliteNotice)
+      client.link->deliver(Notice{"Something fierce is near: " + std::string(eliteName(e.id))});
+  }
+  return true;
 }
 
 void Game::announceZones() {
@@ -723,11 +747,16 @@ void Game::announceZones() {
     if (!ps || ps->vitals.dead()) continue;
     const float distance = distanceFromSpawn(ps->position);
     const int now = ps->zone < 0 ? zoneAt(distance) : zoneFrom(ps->zone, distance);
-    if (ps->zone >= 0 && now != ps->zone) {
-      const Zone &z = kZones[now];
-      client.link->deliver(Notice{std::string(z.name) + ": creatures level " +
-                                  std::to_string(z.min_level) + " to " +
-                                  std::to_string(z.max_level)});
+    const Zone &z = kZones[now];
+    const std::string levels = std::string(z.name) + ": creatures level " +
+                               std::to_string(z.min_level) + " to " + std::to_string(z.max_level);
+    const uint8_t bit = static_cast<uint8_t>(1u << now);
+    if (now > 0 && !(ps->zones_found & bit)) { // the first time: it's worth XP
+      ps->zones_found |= bit;
+      client.link->deliver(Notice{"You discovered " + levels});
+      awardXp(*ps, kZoneXp[now], XpSource::Discovery);
+    } else if (ps->zone >= 0 && now != ps->zone) {
+      client.link->deliver(Notice{levels});
     }
     ps->zone = now;
   }
@@ -778,6 +807,14 @@ void Game::killEntity(EntityId id) {
   for (const ChanceDrop &drop : def.chance_drops)
     if (roll(rng_) < drop.chance)
       dropItem(drop.stack, at, {side(rng_), 4.0f, side(rng_)}, kBreakDropDelayMs);
+  // An elite's prize: gems, more and better the higher it was.
+  if (e->elite && killCredited(*e)) {
+    const ItemId gem = roll(rng_) < 0.5f ? ItemId::EMERALD : ItemId::RUBY;
+    dropItem({gem, static_cast<uint16_t>(1 + e->level / 8)}, at, {side(rng_), 4.0f, side(rng_)},
+             kBreakDropDelayMs);
+    if (e->level >= 14)
+      dropItem({ItemId::DIAMOND, 1}, at, {side(rng_), 4.0f, side(rng_)}, kBreakDropDelayMs);
+  }
   awardKill(*e);
   entities_.remove(id);
 }
@@ -938,6 +975,8 @@ void Game::apply(Client &client, const Join &cmd) {
     ps.xp = rec->progress.xp;
     for (ItemId id : rec->progress.crafted) see(ps.crafted, id);
     restoreHealth(ps, rec->progress.health);
+    ps.zones_found = rec->progress.zones;
+    ps.feats = rec->progress.feats;
   } else if (client.role == Role::Host && saved_inventory) {
     restoreSlots(ps.inventory, *saved_inventory);
     saved_inventory.reset();
@@ -957,6 +996,8 @@ void Game::apply(Client &client, const Join &cmd) {
     ps.xp = saved_progress->xp;
     for (ItemId id : saved_progress->crafted) see(ps.crafted, id);
     restoreHealth(ps, saved_progress->health);
+    ps.zones_found = saved_progress->zones;
+    ps.feats = saved_progress->feats;
     saved_progress.reset();
   }
   // A pet tamed before the journal still counts.
@@ -980,7 +1021,10 @@ void Game::apply(Client &client, const Join &cmd) {
   client.link->deliver(Joined{joined.id, joined.position, joined.yaw, joined.pitch,
                               joined.selected_slot, joined.fly, mode_});
   sendInventory(client, joined);
-  client.link->deliver(ProgressState{joined.xp, 0, XpSource::Mining});
+  joined.vitals.setBreathPercent(hasFeat(joined, Feat::Otter) ? kOtterBreathPercent : 100);
+  client.link->deliver(ProgressState{joined.xp, 0, XpSource::Mining, joined.feats});
+  if (rules().xp && featWaiting(joined.feats, levelFor(joined.xp)))
+    client.link->deliver(Notice{"You have a feat to choose: press K"});
   retakeSeat(client, joined, saved_host);
   size_t skip = chat_history.size() > kChatOnJoin ? chat_history.size() - kChatOnJoin : 0;
   for (size_t i = skip; i < chat_history.size(); ++i) {
@@ -1122,8 +1166,13 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
   // Survival: collect the drop, if the tool was good enough for it; a crop
   // gives its harvest.
   if (!rules().block_drops) return;
+  auto lucky = [&](Feat f) {
+    return hasFeat(*ps, f) && std::uniform_int_distribution<int>(1, kLuckyOdds)(rng_) == 1;
+  };
   if (isCrop(target)) {
-    for (const ItemStack &got : harvest(target, rng_)) giveOrDrop(*ps, got, cmd.pos);
+    std::vector<ItemStack> crop = harvest(target, rng_);
+    if (ripe && !crop.empty() && lucky(Feat::GreenThumb)) ++crop.front().count;
+    for (const ItemStack &got : crop) giveOrDrop(*ps, got, cmd.pos);
   } else if (auto drop = dropOf(target); drop && dropsWith(target, held)) {
     ItemStack got{*drop, 1};
     // A second from ore: half the time with a diamond pickaxe, one in three
@@ -1133,6 +1182,8 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
                                                        : 0;
     if (odds && isOre(target) && std::uniform_int_distribution<int>(1, odds)(rng_) == 1)
       got.count = 2;
+    // Only the world's own ore: one put back gives nothing more.
+    if (natural && isOre(target) && lucky(Feat::Prospector)) ++got.count;
     giveOrDrop(*ps, got, cmd.pos);
   }
   // What's picked at once (crops, plants, torches) doesn't wear the tool.
@@ -1528,6 +1579,22 @@ void Game::apply(Client &client, const UseBed &cmd) {
   postChat(0, "", ps->name + " is sleeping (" + std::to_string(sleepers) + " of " +
                       std::to_string(living) + ")");
   flushSleep();
+}
+
+bool Game::hasFeat(const PlayerState &ps, Feat f) const {
+  return rules().xp && ::hasFeat(ps.feats, levelFor(ps.xp), f);
+}
+
+void Game::apply(Client &client, const ChooseFeat &cmd) {
+  PlayerState *ps = playerFor(client);
+  if (!ps) return;
+  if (!rules().xp) return reject(client, "feat: none in this mode");
+  if (cmd.feat >= kFeatCount) return reject(client, "feat: no such feat");
+  const Feat feat = static_cast<Feat>(cmd.feat);
+  if (levelFor(ps->xp) < tierLevel(featTier(feat))) return reject(client, "feat: not yet");
+  ps->feats = chooseFeat(ps->feats, feat);
+  ps->vitals.setBreathPercent(hasFeat(*ps, Feat::Otter) ? kOtterBreathPercent : 100);
+  client.link->deliver(ProgressState{ps->xp, 0, XpSource::Mining, ps->feats});
 }
 
 void Game::apply(Client &client, const LeaveBed &) {
@@ -1965,7 +2032,9 @@ void Game::popCropAbove(glm::ivec3 below) {
 void Game::pickBerries(Client &client, PlayerState &ps, glm::ivec3 pos) {
   setFarmBlock(pos, BlockType::BERRY_BUSH_BARE);
   crops_[pos] = {kBushRipenMs};
-  giveOrDrop(ps, {ItemId::BERRIES, kBerriesPicked}, pos);
+  const bool extra = hasFeat(ps, Feat::GreenThumb) &&
+                     std::uniform_int_distribution<int>(1, kLuckyOdds)(rng_) == 1;
+  giveOrDrop(ps, {ItemId::BERRIES, static_cast<uint16_t>(kBerriesPicked + (extra ? 1 : 0))}, pos);
   awardXp(ps, kXpHarvest, XpSource::Farming);
   sendInventory(client, ps);
 }
@@ -2497,7 +2566,9 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
 
   ps->attack_cooldown_ms = kAttackCooldownMs;
   const ItemId held = ps->inventory.slot(ps->selected_slot).id;
-  const int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
+  int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
+  if (hasFeat(*ps, Feat::MonsterHunter) && (isEnemy(e->kind) || isAggressive(e->kind)))
+    power = power * kHunterPercent / 100;
   e->damage_carry += attackDamage(held) * power;
   e->health -= std::max(1, e->damage_carry / 100); // a hit always tells
   e->damage_carry %= 100;
@@ -2545,9 +2616,10 @@ void Game::apply(Client &client, const SpawnDebugEntity &cmd) {
 // Reach is measured to the nearest point of the entity's box, matching the
 // client's ray against that box.
 bool Game::inReachOf(const PlayerState &ps, const Entity &e) const {
-  glm::vec3 lo = e.body.position - glm::vec3(e.body.half_width, 0, e.body.half_width);
+  const float grown = e.elite ? kEliteSize : 1.0f; // as it's drawn
+  glm::vec3 lo = e.body.position - glm::vec3(e.body.half_width, 0, e.body.half_width) * grown;
   glm::vec3 hi = e.body.position + glm::vec3(e.body.half_width, e.body.height,
-                                             e.body.half_width);
+                                             e.body.half_width) * grown;
   glm::vec3 eye = ps.eyePosition();
   return glm::distance(eye, glm::clamp(eye, lo, hi)) <= kPlayerReach;
 }
@@ -2905,7 +2977,7 @@ void Game::removeEnemies() {
     // Sunrise: surface enemies out under the sky simply vanish (no drops).
     const glm::vec3 &p = e.body.position;
     glm::ivec3 feet(std::floor(p.x), std::floor(p.y + 0.01f), std::floor(p.z));
-    if (day && entityType(e.kind).enemy->vanish_at_dawn &&
+    if (day && !e.elite && entityType(e.kind).enemy->vanish_at_dawn && // elites stay
         world_.getSkyLightAt(feet) >= kSurfaceEnemyMinSkyLight)
       gone.push_back(id);
   }
@@ -2945,7 +3017,9 @@ void Game::prickPlayers() {
 
 void Game::hurt(PlayerState &ps, int amount) {
   if (ps.vitals.dead() || amount <= 0) return;
-  const int through = ps.inventory.absorb(amount, armorCover(levelFor(ps.xp)));
+  const int through = ps.inventory.absorb(
+      amount, hasFeat(ps, Feat::ThickHide) ? hideCover(armorCover(levelFor(ps.xp)))
+                                           : armorCover(levelFor(ps.xp)));
   ps.vitals.damage(through);
   if (ps.sleeping_in) ps.sleep_health = std::numeric_limits<int>::max(); // a hit wakes, felt or not
   if (through == amount) return;
@@ -2957,13 +3031,19 @@ void Game::awardXp(PlayerState &ps, uint32_t amount, XpSource source) {
   int highest = 0;
   for (const auto &[id, other] : players) highest = std::max(highest, levelFor(other.xp));
   const int before = levelFor(ps.xp);
-  amount = std::min(withCatchUp(amount, before, highest, ps.xp_tenths), maxXp() - std::min(ps.xp, maxXp()));
+  amount = std::min(source == XpSource::Discovery ? amount // the same for all
+                                    : withCatchUp(amount, before, highest, ps.xp_tenths), maxXp() - std::min(ps.xp, maxXp()));
   if (amount == 0) return; // at the top
   ps.xp += amount;
-  if (Client *c = clientOf(ps.id)) c->link->deliver(ProgressState{ps.xp, amount, source});
+  if (Client *c = clientOf(ps.id)) c->link->deliver(ProgressState{ps.xp, amount, source, ps.feats});
   const int after = levelFor(ps.xp);
   if (after == before) return;
   ps.vitals.levelUp(after);
+  ps.vitals.setBreathPercent(hasFeat(ps, Feat::Otter) ? kOtterBreathPercent : 100);
+  if (before / 5 != after / 5 && after / 5 <= kFeatTiers) // 5, 10 or 15 passed
+    for (Client &client : clients)
+      if (playerFor(client) == &ps)
+        client.link->deliver(Notice{"A new feat to choose: press K"});
   broadcast(SoundCue{Cue::LevelUp, ps.position + glm::vec3(0.0f, ps.height() / 2, 0.0f)});
   std::string line = ps.name + " reached level " + std::to_string(after) + "!";
   if (levelTitle(after) != levelTitle(before))
@@ -2971,15 +3051,21 @@ void Game::awardXp(PlayerState &ps, uint32_t amount, XpSource source) {
   postChat(0, "", line);
 }
 
+bool Game::killCredited(const Entity &e) const {
+  return !e.no_xp && e.last_hit_by != 0 && e.age_ms - e.last_hit_age_ms <= kKillCreditMs;
+}
+
 void Game::awardKill(const Entity &e) {
   // Only a fight's end pays: not lava finding something hit long ago.
-  if (e.no_xp || e.last_hit_by == 0 || e.age_ms - e.last_hit_age_ms > kKillCreditMs) return;
+  if (!killCredited(e)) return;
   const EntityTypeDef &def = entityType(e.kind);
   if (isEnemy(e.kind) || isAggressive(e.kind)) { // everyone there shares it
     for (auto &[id, ps] : players)
       if (id == e.last_hit_by ||
           (!ps.vitals.dead() && glm::distance(ps.position, e.body.position) <= kXpShareRange))
-        awardXp(ps, xpForKill(xpForMonster(def.max_health), e.level, levelFor(ps.xp)),
+        awardXp(ps,
+                xpForKill(xpForMonster(def.max_health), e.level, levelFor(ps.xp)) *
+                    (e.elite ? kEliteXp : 1),
                 XpSource::Fighting);
   } else if (def.animal) {
     if (auto it = players.find(e.last_hit_by); it != players.end())

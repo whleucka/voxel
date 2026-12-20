@@ -1,7 +1,6 @@
 # Creature levels (proposal)
 
-Step 1 of the build order is built; the warning, elites, discovery XP and
-bounties are not yet. All numbers are starting points to playtest.
+Steps 1 and 2 of the build order are built; bounties are not yet. All numbers are starting points to playtest.
 
 ## The idea: the place sets the level
 
@@ -28,7 +27,7 @@ player's back yard.
   name, level and health. The colour compares it with *your* level: grey
   (trivial), green, yellow (a fair fight), orange, red, and a skull for 6 or
   more above you.
-- **A warning, not an ambush** (not built yet): a monster 6 or more levels above you won't
+- **A warning, not an ambush:** a monster 6 or more levels above you won't
   start a fight unless you come within 5 blocks or hit it.
 - **Home is safe:** no monsters appear within 32 blocks of a bed.
 - **Running works:** creatures don't get faster with level.

@@ -29,6 +29,8 @@ struct Join { std::string name; PlayerLook look = {}; };
 
 // The player changed their character during the game.
 struct SetLook { PlayerLook look; };
+// Pick a feat (progress/feats.hpp), in place of the other of its pair.
+struct ChooseFeat { uint8_t feat = 0; };
 
 // Movement is client-authoritative: the client runs physics and reports where
 // it ended up. Fine on a home LAN, and it keeps movement smooth.
@@ -129,7 +131,7 @@ using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              SpawnDebugEntity, InteractEntity, EatItem, Craft,
                              OpenContainer, CloseContainer, StartBreak,
                              CastLine, ReelIn, UseDoor, UseBed, LeaveBed, UseItemOn,
-                             Chat, TogglePin, BoardBoat, LeaveBoat, SetLook>;
+                             Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat>;
 
 // ─── Events (sim → client) ─────────────────────────────────────────────
 
@@ -287,6 +289,7 @@ struct EntityView {
   uint8_t level = 0;          // creatures
   uint16_t health = 0;        // what's left, of max_health
   uint16_t max_health = 0;    // 0: nothing that can be hurt
+  bool elite = false;         // a named one (progress/creature_level.hpp)
 };
 
 // Another living player, as a client draws them.
@@ -373,6 +376,7 @@ struct ProgressState {
   uint32_t xp = 0;
   uint32_t gained = 0;
   XpSource source = XpSource::Mining;
+  uint8_t feats = 0; // their picks, a bit each
 };
 
 using Event = std::variant<Joined, BlockChanged, PlayerJoined, PlayerLeft,

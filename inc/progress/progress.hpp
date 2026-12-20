@@ -44,8 +44,8 @@ inline std::string_view levelTitle(int level) {
 }
 
 // What XP was for, for the pop-up.
-enum class XpSource : uint8_t { Mining, Fighting, Farming, Fishing, Crafting, Journal };
-constexpr XpSource kLastXpSource = XpSource::Journal;
+enum class XpSource : uint8_t { Mining, Fighting, Farming, Fishing, Crafting, Journal, Discovery };
+constexpr XpSource kLastXpSource = XpSource::Discovery;
 
 inline std::string_view xpSourceName(XpSource s) {
   switch (s) {
@@ -55,6 +55,7 @@ inline std::string_view xpSourceName(XpSource s) {
   case XpSource::Fishing: return "Fishing";
   case XpSource::Crafting: return "New craft";
   case XpSource::Journal: return "Journal";
+  case XpSource::Discovery: return "Discovery";
   }
   return "";
 }
