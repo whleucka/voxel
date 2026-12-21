@@ -102,6 +102,8 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
       Intent in = e.brain->think(e, ctx);
       e.yaw = in.yaw;
       e.attacking = in.attacking;
+      e.shooting = in.shoot;
+      e.aim_at = in.aim_at;
       float speed = def.walk_speed * (def.enemy ? hostile_speed : 1.0f) * in.speed;
       if (glm::length(in.move_dir) > 0.0f) {
         e.body.velocity.x = in.move_dir.x * speed;

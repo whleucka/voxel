@@ -489,3 +489,43 @@ Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
   in.yaw = std::fmod(self.yaw + std::clamp(d, -step, step) + 360.0f, 360.0f);
   return in;
 }
+
+Intent ArcherBrain::think(const Entity &self, const BrainContext &ctx) {
+  const glm::vec3 eye = self.body.position + glm::vec3(0.0f, kEyeHeight, 0.0f);
+  const glm::vec3 *target = nullptr;
+  float nearest = kShootRange;
+  for (const glm::vec3 &t : ctx.targets) {
+    const float d = glm::distance(t, self.body.position);
+    if (d < nearest) {
+      nearest = d;
+      target = &t;
+    }
+  }
+  glm::vec3 chest(0.0f), to(0.0f);
+  float dist = 0.0f;
+  bool seen = false;
+  if (target) {
+    chest = *target + glm::vec3(0.0f, kChest, 0.0f);
+    to = chest - eye;
+    dist = glm::length(to);
+    // Nothing solid between its eye and their chest.
+    const RaycastResult ray = ctx.world.raycast(eye, to / dist, dist);
+    seen = dist > 0.01f && (!ray.hit || ray.distance >= dist - 0.3f);
+  }
+  if (!seen) {
+    aim_ms = 0;
+    return ChaseBrain::think(self, ctx);
+  }
+  aim_ms = std::min(aim_ms + EntityStore::kTickMs, kAimMs);
+  Intent in;
+  in.yaw = glm::degrees(std::atan2(to.x, -to.z));
+  in.halt = true;
+  const glm::vec2 flat(to.x, to.z);
+  if (glm::length(flat) < kKeepAway && glm::length(flat) > 1e-3f) {
+    in.move_dir = -glm::normalize(flat);
+    in.halt = false;
+  }
+  in.shoot = aim_ms >= kAimMs;
+  in.aim_at = chest;
+  return in;
+}

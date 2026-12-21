@@ -44,6 +44,7 @@ enum class EntityKind : uint16_t {
   Panda = 27,       // grumpy: aggressive, like the bear
   Shark = 28,       // aggressive, in the deep sea: goes for swimmers
   Arrow = 29,       // shot from a bow: the Game flies it (item/bow.hpp)
+  Skeleton = 30,    // undead archer: keeps its distance and shoots (ArcherBrain)
 };
 
 // What a box belongs to, for a player figure's poses: the head turns with
@@ -122,6 +123,7 @@ struct EnemyDef {
   bool surface = true;           // false: spawns in caves
   bool vanish_at_dawn = false;   // removed at sunrise when under open sky
   std::vector<BiomeType> biomes; // where it spawns; empty = anywhere
+  bool archer = false;           // shoots from range instead of closing in
 };
 
 // Fish: swim in water, never leave it alive, can't be hurt.
@@ -205,7 +207,7 @@ constexpr EntityKind kAnimalKinds[] = {EntityKind::Woolly,      EntityKind::Bunn
                                        EntityKind::Shark};
 constexpr EntityKind kEnemyKinds[] = {EntityKind::Gloomling, EntityKind::ThornCrawler,
                                       EntityKind::CaveGrumble, EntityKind::Zombie,
-                                      EntityKind::Mummy};
+                                      EntityKind::Mummy, EntityKind::Skeleton};
 constexpr EntityKind kPetKinds[] = {EntityKind::Puppy, EntityKind::Kitten};
 constexpr EntityKind kFishKinds[] = {EntityKind::Pebblefish, EntityKind::Sunfin,
                                      EntityKind::Glowfin};

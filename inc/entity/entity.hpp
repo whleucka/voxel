@@ -46,6 +46,11 @@ struct Entity {
   int flee_ms = 0;          // hit: running from flee_from until this runs out
   int angry_ms = 0;         // aggressive ones, hit: they charge from further off
   int calm_ms = 0;          // aggressive ones, fed: they leave everyone be
+  // Archers: aimed and ready to shoot at `aim_at`; the Game looses the arrow
+  // once `reload_ms` is up.
+  bool shooting = false;
+  glm::vec3 aim_at{0.0f};
+  int reload_ms = 0;
   bool attacking = false;   // aggressive ones: on the attack (contact hurts)
   glm::vec3 flee_from{0.0f};
 
@@ -67,6 +72,8 @@ struct Entity {
   bool biting = false; // dipped under: reel in now
 
   // Arrows only (the shooter is `owner`, a PlayerId): pointing along its flight
+  EntityKind shooter = EntityKind::Arrow; // an enemy's arrow: who shot it (`level` is theirs);
+                                          // Arrow itself means a player's (`owner`)
   float pitch = 0.0f;    // degrees, nose up positive (yaw is `yaw`)
   bool stuck = false;    // in a block, going nowhere
   int stuck_ms = 0;

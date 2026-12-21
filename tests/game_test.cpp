@@ -2410,6 +2410,45 @@ TEST_CASE_FIXTURE(EnemyGame, "at sunrise surface enemies under the sky vanish, g
     CHECK(e.kind != EntityKind::DroppedItem); // vanishing drops nothing
 }
 
+TEST_CASE_FIXTURE(EnemyGame, "a skeleton shoots a player in plain sight, and the arrow hurts") {
+  game.entities().remove(enemy);
+  enemy = 0;
+  spawnEnemy(EntityKind::Skeleton, {0.0f, 0.0f, -7.0f});
+  const int before = health();
+  bool arrow_seen = false;
+  for (int i = 0; i < 20 * 12 && health() >= before; ++i) {
+    tick();
+    for (const auto &[eid, e] : game.entities().all())
+      if (e.kind == EntityKind::Arrow && e.shooter == EntityKind::Skeleton) arrow_seen = true;
+  }
+  CHECK(arrow_seen);
+  CHECK(health() < before);
+  CHECK(game.findPlayer(id)->hurt_by == "was shot by a Skeleton");
+}
+
+TEST_CASE_FIXTURE(EnemyGame, "a skeleton's arrow passes creatures, and it dies with a bone or an arrow in its drops") {
+  game.entities().remove(enemy);
+  enemy = 0;
+  const auto &drops = entityType(EntityKind::Skeleton).chance_drops;
+  bool bone = false, arrow = false;
+  for (const ChanceDrop &d : drops) {
+    bone |= d.stack.id == ItemId::BONE;
+    arrow |= d.stack.id == ItemId::ARROW;
+  }
+  CHECK(bone);
+  CHECK(arrow);
+
+  // A creature standing right in front of the shooter isn't hurt by its arrows.
+  const EntityId sk = spawnEnemy(EntityKind::Skeleton, {0.0f, 0.0f, -7.0f});
+  const glm::vec3 where = game.entities().find(sk)->body.position;
+  const auto bystander = game.entities().spawn(EntityKind::TestCreature, where + glm::vec3(0, 0, 1.5f));
+  REQUIRE(bystander);
+  const int health_then = game.entities().find(*bystander)->health;
+  for (int i = 0; i < 20 * 6; ++i) tick();
+  REQUIRE(game.entities().find(*bystander));
+  CHECK(game.entities().find(*bystander)->health == health_then);
+}
+
 TEST_CASE_FIXTURE(EnemyGame, "at sunrise zombies and mummies vanish") {
   EntityId zombie = spawnEnemy(EntityKind::Zombie, {1.2f, 0.0f, -3.0f});
   EntityId mummy = spawnEnemy(EntityKind::Mummy, {-1.2f, 0.0f, -5.0f});

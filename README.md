@@ -20,7 +20,7 @@
   - **Grizzly Bears** roam the mountains and pine woods. Get within about eight blocks, or hit one, and it charges; it gives up once you're well away. A handful of berries calms it down for a minute. On Peaceful they leave you be.
   - **Pandas** sit about in the bamboo forests. They're grumpy rather than fierce: come within five blocks, or hit one, and it comes for you, but it's softer than a bear. Bamboo calms it.
   - **Sharks** cruise the deep ocean, well out from shore. Swim within twelve blocks of one and it comes for you; climb into a boat or get out of the water and it gives up. Any raw fish calms it, and it's hunted for meat like the rest. On Peaceful they leave you be.
-  - At night, Gloomlings, Thorn Crawlers and Zombies come out, Mummies shuffle through the desert (and stay after sunrise), and Cave Grumbles lurk in the dark underground.
+  - At night, Gloomlings, Thorn Crawlers, Zombies and bow-wielding Skeletons come out, Mummies shuffle through the desert (and stay after sunrise), and Cave Grumbles lurk in the dark underground.
   - Pebblefish, Sunfin and glowing Glowfin swim in lakes, the sea and cave pools.
 - **Journal:** press **J** for your own book of side quests, with a stamp and a gift for each one you finish, and a collection of every creature, fish, gem and plant, each a "???" with a clue until you find it ([more below](#journal)).
 - **Crafting:** discover recipes as you collect things, and build a Crafting Table for the bigger ones ([more below](#crafting)).
@@ -127,7 +127,8 @@ quits. It's for checking how things look without playing: `--view` is `first`,
 `behind` or `front`; `--hold` an item's name or number; `--swing` how far
 through a swing (0 to 1); `--crouch`; `--spin` turns the figure (degrees) and
 `--pitch` tilts where it looks; `--wait` is the seconds to let the world load
-(default 4); `--size 900x700`; `--seed`.
+(default 4); `--size 900x700`; `--seed`; `--spawn skeleton` drops a creature three
+blocks ahead (enemies that vanish by day make it an evening shot).
 
 To launch it from your app launcher as **Grumblegrove** (Linux), run `./install.sh`. It builds the game and adds a menu entry that starts it from this folder, so your worlds are the same ones.
 
@@ -492,6 +493,17 @@ about as hard as an iron sword. Arrows arc downward over distance, stick in
 blocks for a while, and credit you for any kill. Each shot uses one arrow and
 one use of the bow (250 in all). Creative mode needs neither. Switching items
 puts the bow down without shooting.
+
+### Skeletons
+
+**Skeletons** walk the grass, mountains and snow at night. They don't rush you:
+they stop at range (up to 18 blocks), take aim for a moment if they can see
+you, and shoot an arrow every couple of seconds, aiming a little ahead for the
+drop but not always straight. Get inside 6 blocks and they back away. Break
+their line of sight with a wall or a tree and they come after you instead.
+Their arrows roll like a blow (a miss on a 1, a crit on a 20), your armor helps,
+and they harm only you, never creatures. They drop **bones**, sometimes arrows
+and coal, and vanish at sunrise like Zombies.
 
 ## Boats
 

@@ -52,7 +52,7 @@ TEST_CASE("every placeable block has an item that places it") {
 
 TEST_CASE("the material items are defined with unique item-atlas tiles") {
   auto mats = materials();
-  CHECK(mats.size() == 120);
+  CHECK(mats.size() == 121);
 
   std::set<std::pair<int, int>> tiles;
   for (ItemId id : mats) {

@@ -587,6 +587,7 @@ void Game::tick() {
   tickBoats();
   tickFishing();
   tickTnt();
+  tickArchers();
   tickArrows();
   removeEnemies();
   enemyAttacks();
@@ -2381,6 +2382,7 @@ void Game::tickArrows() {
 
   std::vector<EntityId> gone;
   std::vector<std::pair<EntityId, EntityId>> struck; // arrow, what it hit
+  std::vector<std::pair<EntityId, PlayerId>> struck_players; // an enemy's arrow, who it hit
   for (auto &[id, a] : entities_.all()) {
     if (a.kind != EntityKind::Arrow) continue;
     if (a.stuck) {
@@ -2400,7 +2402,12 @@ void Game::tickArrows() {
     for (int i = 0; i < steps; ++i) {
       a.body.velocity.y -= kArrowGravity * h;
       const glm::vec3 next = a.body.position + a.body.velocity * h;
-      if (const EntityId victim = arrowTarget(a, next)) {
+      if (a.shooter != EntityKind::Arrow) {
+        if (const PlayerId victim = arrowPlayerTarget(next)) {
+          struck_players.push_back({id, victim});
+          break;
+        }
+      } else if (const EntityId victim = arrowTarget(a, next)) {
         struck.push_back({id, victim});
         break;
       }
@@ -2420,7 +2427,105 @@ void Game::tickArrows() {
     }
   }
   for (const auto &[arrow, victim] : struck) arrowHits(arrow, victim);
+  for (const auto &[arrow, victim] : struck_players) arrowHitsPlayer(arrow, victim);
   for (EntityId id : gone) entities_.remove(id);
+}
+
+// ─── Archers ───────────────────────────────────────────────────────────
+
+namespace {
+constexpr float kEnemyArrowSpeed = 24.0f; // slow enough to dodge
+constexpr float kArcherSpread = 0.03f;    // aim off by this much per block of range
+constexpr int kArcherReloadMs = 2200;
+} // namespace
+
+void Game::tickArchers() {
+  std::vector<EntityId> ready;
+  for (auto &[id, e] : entities_.all()) {
+    const EntityTypeDef &def = entityType(e.kind);
+    if (!def.enemy || !def.enemy->archer) continue;
+    e.reload_ms = std::max(0, e.reload_ms - kTickMs);
+    if (e.shooting && e.reload_ms == 0 && e.hurt_ms == 0) ready.push_back(id);
+  }
+  if (!rules().enemies_target) return;
+  for (EntityId id : ready) archerShoots(id);
+}
+
+void Game::archerShoots(EntityId id) {
+  Entity *e = entities_.find(id);
+  if (!e) return;
+  const glm::vec3 from = e->body.position + glm::vec3(0.0f, 1.5f, 0.0f);
+  const float dist = glm::distance(e->aim_at, from);
+  if (dist < 0.5f) return;
+  // Aim a little high, for the drop over the flight, and a little wide.
+  const float flight = dist / kEnemyArrowSpeed;
+  std::uniform_real_distribution<float> wobble(-1.0f, 1.0f);
+  glm::vec3 aim = e->aim_at;
+  aim.y += 0.5f * kArrowGravity * flight * flight;
+  aim += glm::vec3(wobble(rng_), wobble(rng_), wobble(rng_)) * (kArcherSpread * dist);
+  const glm::vec3 dir = glm::normalize(aim - from);
+  const EntityKind kind = e->kind;
+  const uint8_t level = e->level;
+  e->reload_ms = kArcherReloadMs;
+  const auto arrow_id = entities_.spawn(EntityKind::Arrow, from + dir * 0.6f);
+  if (!arrow_id) return;
+  Entity &arrow = *entities_.find(*arrow_id);
+  arrow.shooter = kind;
+  arrow.level = level;
+  arrow.body.velocity = dir * kEnemyArrowSpeed;
+  arrow.yaw = arrowYaw(dir);
+  arrow.pitch = arrowPitch(dir);
+  arrow.stuck_ms = kArrowStuckMs - 8000; // theirs don't linger
+  broadcast(SoundCue{Cue::BowShot, from});
+}
+
+PlayerId Game::arrowPlayerTarget(glm::vec3 at) const {
+  constexpr float kSlack = 0.08f;
+  for (const auto &[pid, ps] : players) {
+    if (ps.vitals.dead()) continue;
+    const glm::vec3 lo = ps.position - glm::vec3(kPlayerHalfWidth, 0.0f, kPlayerHalfWidth);
+    const glm::vec3 hi = ps.position + glm::vec3(kPlayerHalfWidth, ps.height(), kPlayerHalfWidth);
+    if (at.x >= lo.x - kSlack && at.x <= hi.x + kSlack && at.y >= lo.y - kSlack &&
+        at.y <= hi.y + kSlack && at.z >= lo.z - kSlack && at.z <= hi.z + kSlack)
+      return pid;
+  }
+  return 0;
+}
+
+// A skeleton's arrow finds a player: it rolls like a blow (a miss on a 1, a
+// crit on a 20), and is spent either way.
+void Game::arrowHitsPlayer(EntityId arrow_id, PlayerId victim) {
+  Entity *arrow = entities_.find(arrow_id);
+  PlayerState *ps = findPlayer(victim);
+  if (!arrow || !ps) return;
+  const EntityKind shooter = arrow->shooter;
+  const uint8_t level = arrow->level;
+  const glm::vec3 heading = arrow->body.velocity;
+  entities_.remove(arrow_id);
+  if (!isValidEntityKind(shooter) || !entityType(shooter).enemy) return;
+
+  const EntityTypeDef &def = entityType(shooter);
+  const glm::vec3 head = ps->position + glm::vec3(0.0f, ps->height(), 0.0f);
+  const Roll roll = blowRoll(dice_.d20());
+  if (roll == Roll::Miss) {
+    combatText(CombatWord::Missed, head, ps->id);
+    return;
+  }
+  int blow = creatureDamage(scaledDamage(def.enemy->damage, g_settings.difficulty) * Vitals::kHpScale,
+                            level);
+  if (roll == Roll::Crit) {
+    blow = blow * kBlowCritPercent / 100;
+    combatText(CombatWord::Ouch, head, ps->id);
+  }
+  hurt(*ps, blow, Harm::Armored);
+  ps->hurt_by = "was shot by a " + std::string(def.name);
+  glm::vec2 away(heading.x, heading.z);
+  if (glm::length(away) > 1e-3f) {
+    away = glm::normalize(away) * kEnemyKnockback * 0.5f;
+    for (Client &client : clients)
+      if (playerFor(client) == ps) client.link->deliver(KnockedBack{{away.x, kEnemyKnockUp * 0.5f, away.y}});
+  }
+  broadcast(SoundCue{Cue::Hurt, ps->position + glm::vec3(0.0f, ps->height() / 2, 0.0f)});
 }
 
 // The arrow hits `victim_id` as a player's blow would, and is spent.

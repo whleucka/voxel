@@ -71,6 +71,15 @@ std::optional<ItemId> itemByName(const std::string &name) {
   return std::nullopt;
 }
 
+std::optional<EntityKind> entityByName(const std::string &name) {
+  const std::string want = lower(name);
+  for (int v = 1; v < 256; ++v) {
+    const EntityKind kind = static_cast<EntityKind>(v);
+    if (isValidEntityKind(kind) && lower(std::string(entityType(kind).name)) == want) return kind;
+  }
+  return std::nullopt;
+}
+
 std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::string &error) {
   error.clear();
   if (std::find(args.begin(), args.end(), "--shot") == args.end()) return std::nullopt;
@@ -88,7 +97,7 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     }
     const bool known = a == "--shot" || a == "--view" || a == "--hold" || a == "--swing" ||
                        a == "--spin" || a == "--pitch" || a == "--wait" || a == "--size" ||
-                       a == "--seed";
+                       a == "--seed" || a == "--spawn" || a == "--draw";
     if (!known) return bad("unknown argument " + a);
     const std::string *v = value();
     if (!v) return bad(a + " needs a value");
@@ -100,6 +109,12 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     } else if (a == "--hold") {
       plan.hold = itemByName(*v);
       if (!plan.hold) return bad("no item called " + *v);
+    } else if (a == "--draw") {
+      if (!floatNumber(*v, plan.draw) || plan.draw < 0.0f || plan.draw > 1.0f)
+        return bad("--draw is 0 to 1");
+    } else if (a == "--spawn") {
+      plan.spawn = entityByName(*v);
+      if (!plan.spawn) return bad("no creature called " + *v);
     } else if (a == "--swing") {
       if (!floatNumber(*v, plan.swing) || plan.swing < 0.0f || plan.swing > 1.0f)
         return bad("--swing is 0 to 1");

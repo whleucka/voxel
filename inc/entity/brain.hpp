@@ -21,6 +21,8 @@ struct Intent {
   bool halt = false;        // stop dead rather than coast (on the ground)
   float speed = 1.0f;       // times the creature's walk speed
   bool attacking = false;   // aggressive animals: going for someone
+  bool shoot = false;       // archers: aimed, and may loose an arrow
+  glm::vec3 aim_at{0.0f};   // at this point
 };
 
 // What a brain can see: the world, the Game's RNG and where the living
@@ -120,6 +122,24 @@ private:
   bool have_path = false;
   glm::vec3 planned_for{0.0f};
   int replan_ms = 0;
+};
+
+// Skeletons: chases like anything else until a player is within shooting range
+// and in plain sight, then stops to aim. After kAimMs of a clear view it may
+// shoot (the Game paces the shots), and it backs away from anyone closer than
+// kKeepAway.
+class ArcherBrain : public ChaseBrain {
+public:
+  static constexpr float kShootRange = 18.0f;
+  static constexpr float kKeepAway = 6.0f;
+  static constexpr int kAimMs = 700;
+  static constexpr float kEyeHeight = 1.5f; // above its feet
+  static constexpr float kChest = 1.2f;     // where it aims, above a player's feet
+
+  Intent think(const Entity &self, const BrainContext &ctx) override;
+
+private:
+  int aim_ms = 0;
 };
 
 // Wild animals that fight (AggressiveDef). It wanders like a grazer until a

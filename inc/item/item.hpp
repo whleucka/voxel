@@ -110,11 +110,13 @@ enum class ItemId : uint16_t {
   DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_GLOVES, DIAMOND_BOOTS,
   // Archery: chickens drop feathers, which fletch arrows (see item/bow.hpp).
   FEATHER, BOW, ARROW,
+  // Skeletons drop bones.
+  BONE,
   // Append only: the numeric value is persisted in inventory saves.
 };
 
 constexpr ItemId kFirstMaterialItem = ItemId::COAL;
-constexpr ItemId kLastMaterialItem = ItemId::ARROW;
+constexpr ItemId kLastMaterialItem = ItemId::BONE;
 
 struct ItemIcon {
   enum class Atlas : uint8_t { Block, Item };

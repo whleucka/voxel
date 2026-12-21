@@ -1,5 +1,6 @@
 #pragma once
 
+#include "entity/entity_type.hpp"
 #include "item/item.hpp"
 #include <cstdint>
 #include <optional>
@@ -16,6 +17,8 @@ struct ShotPlan {
   std::string view = "front";    // first, behind or front
   std::optional<ItemId> hold;    // given and held (a name or an id)
   float swing = -1.0f;           // 0..1 through a swing at the moment of the shot; < 0: none
+  std::optional<EntityKind> spawn; // a creature dropped three blocks ahead (by name, any case)
+  float draw = 0.0f;             // a bow drawn this far, 0..1
   bool crouch = false;
   float spin = 0.0f;             // turns the figure (not the camera), degrees
   float pitch = 0.0f;            // where the player looks, degrees; up is positive
@@ -27,6 +30,9 @@ struct ShotPlan {
 // The `--shot` run asked for by `args` (without the program name), or nothing
 // when `--shot` isn't there. A mistake in the arguments leaves `error` set.
 std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::string &error);
+
+// A creature kind by its name (any case), or nothing.
+std::optional<EntityKind> entityByName(const std::string &name);
 
 // An item by its name (any case) or its number.
 std::optional<ItemId> itemByName(const std::string &name);

@@ -605,6 +605,18 @@ def arrow():
     return img
 
 
+def bone():
+    img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    fill, edge = (238, 234, 218, 255), (140, 132, 112, 255)
+    d.line([(8, 24), (24, 8)], fill=edge, width=6)                # the shaft
+    d.line([(8, 24), (24, 8)], fill=fill, width=4)
+    for cx, cy in ((6, 22), (10, 26), (22, 6), (26, 10)):           # the knobs
+        d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=fill, outline=edge)
+    d.line([(12, 21), (21, 12)], fill=(255, 255, 250, 255), width=1)
+    return img
+
+
 FISHING = [fishing_rod] + [fish(*c, cooked=cooked) for c in FISH for cooked in (False, True)] + [soggy_boot]
 
 # Animal products, crafted and smelted items, after the shape-based
@@ -615,7 +627,7 @@ DRAWN = [wool, berries, shell, petals, sticks,
          ingot((240, 200, 60), (150, 110, 20), (255, 236, 140)),    # gold
          charcoal] + TOOLS + FISHING + [treasure_key, wooden_door] + [bed(c) for c in BED_COLOURS] + FARMING + [boat] + [
          compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)] + ARMOR + [
-         feather, bow, arrow]
+         feather, bow, arrow, bone]
 
 
 def main():

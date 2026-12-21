@@ -416,6 +416,11 @@ private:
   void tickArrows();
   EntityId arrowTarget(const Entity &arrow, glm::vec3 at) const;
   void arrowHits(EntityId arrow, EntityId victim);
+  // Skeletons loose arrows at players; those arrows hurt players, not creatures.
+  void tickArchers();
+  void archerShoots(EntityId archer);
+  PlayerId arrowPlayerTarget(glm::vec3 at) const;
+  void arrowHitsPlayer(EntityId arrow, PlayerId victim);
   struct Blast {
     glm::vec3 centre{0.0f};
     bool in_water = false; // goes off in water: no blocks break

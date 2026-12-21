@@ -29,6 +29,7 @@ std::unique_ptr<Brain> makePet() { return std::make_unique<PetBrain>(); }
 
 std::unique_ptr<Brain> makeSwimBrain() { return std::make_unique<SwimBrain>(); }
 std::unique_ptr<Brain> makeChaser() { return std::make_unique<ChaseBrain>(); }
+std::unique_ptr<Brain> makeArcher() { return std::make_unique<ArcherBrain>(); }
 std::unique_ptr<Brain> makeHoppingChaser() {
   ChaseOptions o;
   o.hop = true;
@@ -756,6 +757,42 @@ EntityTypeDef makeZombie() {
   return d;
 }
 
+// A skeleton: thin, pale and carrying a bow in its left hand.
+EntityTypeDef makeSkeleton() {
+  const glm::vec3 bone{0.88f, 0.87f, 0.80f}, shade{0.68f, 0.67f, 0.60f},
+      socket{0.10f, 0.09f, 0.09f}, eye{1.00f, 0.62f, 0.20f}, wood{0.45f, 0.30f, 0.15f},
+      string{0.90f, 0.90f, 0.84f};
+  EntityTypeDef d{"Skeleton", 0.3f, 1.8f, 8, 0, 2.0f, {}, makeArcher,
+                  {glowstone(1)}, std::nullopt};
+  d.model = {
+      {{-0.25f, 1.30f, -0.25f}, {0.50f, 0.50f, 0.50f}, bone},                // skull
+      {{-0.17f, 1.56f, -0.26f}, {0.10f, 0.08f, 0.02f}, eye, 0, true},        // eyes
+      {{0.07f, 1.56f, -0.26f}, {0.10f, 0.08f, 0.02f}, eye, 0, true},
+      {{-0.12f, 1.38f, -0.26f}, {0.24f, 0.04f, 0.02f}, socket},              // teeth
+      {{-0.05f, 1.46f, -0.26f}, {0.10f, 0.08f, 0.02f}, socket},              // nose
+      {{-0.06f, 0.70f, -0.07f}, {0.12f, 0.60f, 0.14f}, shade},               // spine
+      {{-0.22f, 1.18f, -0.13f}, {0.44f, 0.06f, 0.26f}, bone},                // ribs
+      {{-0.22f, 1.04f, -0.13f}, {0.44f, 0.06f, 0.26f}, bone},
+      {{-0.22f, 0.90f, -0.13f}, {0.44f, 0.06f, 0.26f}, bone},
+      {{-0.20f, 0.62f, -0.10f}, {0.40f, 0.10f, 0.20f}, bone},                // hips
+      {{-0.31f, 1.18f, -0.72f}, {0.08f, 0.10f, 0.62f}, bone},                // left arm, out
+      {{0.23f, 1.18f, -0.46f}, {0.08f, 0.10f, 0.36f}, bone},                 // right arm, drawn
+      {{-0.32f, 0.84f, -0.80f}, {0.06f, 0.66f, 0.06f}, wood},                // the bow
+      {{-0.32f, 1.46f, -0.74f}, {0.06f, 0.06f, 0.10f}, wood},
+      {{-0.32f, 0.80f, -0.74f}, {0.06f, 0.06f, 0.10f}, wood},
+      {{-0.30f, 0.88f, -0.68f}, {0.02f, 0.58f, 0.02f}, string},
+      {{-0.17f, 0.00f, -0.07f}, {0.12f, 0.70f, 0.12f}, bone, +1},            // legs
+      {{0.05f, 0.00f, -0.07f}, {0.12f, 0.70f, 0.12f}, bone, -1},
+  };
+  d.chance_drops = {kSometimesCoal, {{ItemId::BONE, 1}, 0.75f}, {{ItemId::ARROW, 2}, 0.5f}};
+  d.enemy = EnemyDef{/*damage=*/2, /*surface=*/true, /*vanish_at_dawn=*/true,
+                     {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::CHERRY,
+                      BiomeType::FOREST, BiomeType::TAIGA, BiomeType::TUNDRA,
+                      BiomeType::SAVANNA},
+                     /*archer=*/true};
+  return d;
+}
+
 EntityTypeDef makeMummy() {
   const glm::vec3 wrap{0.90f, 0.85f, 0.70f}, band{0.70f, 0.63f, 0.48f},
       eye{1.00f, 0.70f, 0.20f}, gap{0.20f, 0.16f, 0.12f};
@@ -879,6 +916,7 @@ const EntityTypeDef kGloomling = makeGloomling();
 const EntityTypeDef kThornCrawler = makeThornCrawler();
 const EntityTypeDef kCaveGrumble = makeCaveGrumble();
 const EntityTypeDef kZombie = makeZombie();
+const EntityTypeDef kSkeleton = makeSkeleton();
 const EntityTypeDef kMummy = makeMummy();
 
 const EntityTypeDef kWoolly = makeWoolly();
@@ -934,6 +972,7 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::Camel:
     case EntityKind::Panda:
     case EntityKind::Arrow:
+    case EntityKind::Skeleton:
     case EntityKind::Shark:        return true;
   }
   return false;
@@ -987,6 +1026,7 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Panda:        return kPanda;
     case EntityKind::Shark:        return kShark;
     case EntityKind::Arrow:        return kArrow;
+    case EntityKind::Skeleton:     return kSkeleton;
   }
   return kTestCreature;
 }

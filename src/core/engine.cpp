@@ -385,8 +385,16 @@ void Engine::shotBeforeFrame() {
     break;
   case Stage::Give:
     if (now - s.since >= s.plan.wait) {
-      connection().send(SetTimeOfDay{43200.0f}); // noon
+      // Noon, unless what's spawned would vanish in it (then just after dusk).
+      const bool vanishes = s.plan.spawn && entityType(*s.plan.spawn).enemy &&
+                            entityType(*s.plan.spawn).enemy->vanish_at_dawn;
+      connection().send(SetTimeOfDay{vanishes ? 65800.0f : 43200.0f});
       if (s.plan.hold) connection().send(GiveItem{*s.plan.hold, 1});
+      if (s.plan.spawn && session->game() && player) { // three blocks ahead, dropped from a little above
+        const Camera &cam = player->getCamera();
+        const glm::vec3 ahead = glm::normalize(glm::vec3(cam.front.x, 0.0f, cam.front.z));
+        session->game()->entities().spawn(*s.plan.spawn, player->getPosition() + ahead * 3.0f + glm::vec3(0.0f, 2.5f, 0.0f));
+      }
       s.stage = Stage::Equip;
       s.since = now;
     }
@@ -645,7 +653,7 @@ void Engine::update() {
     const bool walking = player->isOnGround() && !player->isFlyMode() && !player->isInWater() &&
                          !riding();
     const ItemStack &held = inventory_view[player->getSelectedHotbarSlot()];
-    viewmodel.setDraw(bowDraw());
+    viewmodel.setDraw(shot && shot->plan.draw > 0.0f ? shot->plan.draw : bowDraw());
     viewmodel.update(delta_time, held.empty() ? ItemId::NONE : held.id, look.yaw, look.pitch,
                      walking ? glm::length(glm::vec2(v.x, v.z)) : 0.0f, g_settings.view_bobbing);
   }

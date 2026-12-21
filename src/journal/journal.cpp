@@ -30,7 +30,7 @@ bool isJournalCreature(EntityKind k) {
     case EntityKind::Mummy: case EntityKind::CaveGrumble: case EntityKind::Chicken:
     case EntityKind::Pig: case EntityKind::Cow: case EntityKind::GrizzlyBear:
     case EntityKind::Horse: case EntityKind::Giraffe: case EntityKind::Camel:
-    case EntityKind::Panda: case EntityKind::Shark:
+    case EntityKind::Panda: case EntityKind::Shark: case EntityKind::Skeleton:
       return true;
     default:
       return false;
@@ -81,6 +81,7 @@ const std::vector<Entry> &entries() {
       {Creatures, EntityKind::Zombie, "Shuffles about at night.", 8},
       {Creatures, EntityKind::Mummy, "Wanders the desert at night.", 9},
       {Creatures, EntityKind::CaveGrumble, "Grumbles deep in dark caves.", 10},
+      {Creatures, EntityKind::Skeleton, "Rattles about at night, and shoots. Duck behind something!", 20},
 
       {Fish, ItemId::RAW_PEBBLEFISH, "Lakes and rivers. Catch one with a rod.", -1, "Pebblefish"},
       {Fish, ItemId::RAW_SUNFIN, "Out in the sea.", -1, "Sunfin"},

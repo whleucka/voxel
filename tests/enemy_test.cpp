@@ -129,6 +129,7 @@ TEST_CASE("the enemies match the enemy table") {
       {EntityKind::CaveGrumble, 0.8f, 1.3f, 1.6f, 16, 2, false, false, 2},
       {EntityKind::Zombie, 0.6f, 1.8f, 2.2f, 10, 2, true, true, 1},
       {EntityKind::Mummy, 0.6f, 1.8f, 1.8f, 12, 2, true, true, 1},
+      {EntityKind::Skeleton, 0.6f, 1.8f, 2.0f, 8, 2, true, true, 1},
   };
   REQUIRE(std::size(kEnemyKinds) == std::size(rows));
   for (const Row &row : rows) {
@@ -191,6 +192,65 @@ TEST_CASE("enemies chase") {
     REQUIRE(id);
     CHECK(dynamic_cast<ChaseBrain *>(store.find(*id)->brain.get()));
   }
+}
+
+// ─── Archers ───────────────────────────────────────────────────────────
+
+namespace {
+struct ArcherRig : ChaseRig {
+  void spawnArcher(glm::vec3 at) {
+    auto e = store.spawn(EntityKind::Skeleton, at);
+    REQUIRE(e);
+    id = *e;
+  }
+  void run(int ticks) {
+    for (int i = 0; i < ticks; ++i) store.tick(world, rng, players, players);
+  }
+};
+} // namespace
+
+TEST_CASE("an archer in plain sight stops, faces the player and, after aiming, may shoot") {
+  ArcherRig r;
+  r.players = {{14.5f, kBase + 1.0f, 8.5f}};
+  r.spawnArcher({4.5f, kBase + 1.0f, 8.5f}); // 10 blocks off
+  r.run(5);
+  CHECK(r.e().yaw == doctest::Approx(90.0f).epsilon(0.1));
+  CHECK_FALSE(r.e().shooting); // still taking aim
+  const glm::vec3 at = r.e().body.position;
+  r.run(20);                    // a second on
+  CHECK(r.e().shooting);
+  CHECK(glm::distance(r.e().body.position, at) < 0.3f); // and it stood still for it
+  CHECK(r.e().aim_at.x == doctest::Approx(14.5f));
+  CHECK(r.e().aim_at.y > kBase + 1.0f); // at the chest, not the feet
+}
+
+TEST_CASE("an archer with a wall in the way doesn't shoot, and closes in") {
+  ArcherRig r;
+  fill(r.world, {9, kBase + 1, 1}, {9, kBase + 6, 14}, BlockType::STONE); // a tall wall
+  r.players = {{14.5f, kBase + 1.0f, 8.5f}};
+  r.spawnArcher({4.5f, kBase + 1.0f, 8.5f});
+  for (int i = 0; i < 40; ++i) {
+    r.run(1);
+    CHECK_FALSE(r.e().shooting);
+  }
+}
+
+TEST_CASE("an archer too far off chases rather than shoots") {
+  ArcherRig r;
+  r.players = {{34.5f, kBase + 1.0f, 8.5f}}; // 30 blocks: past the range, inside its sense
+  r.spawnArcher({4.5f, kBase + 1.0f, 8.5f});
+  r.run(60);
+  CHECK_FALSE(r.e().shooting);
+  CHECK(r.e().body.position.x > 5.5f); // coming closer
+}
+
+TEST_CASE("an archer backs away from a player who gets close") {
+  ArcherRig r;
+  r.players = {{8.5f, kBase + 1.0f, 8.5f}}; // 4 blocks
+  r.spawnArcher({4.5f, kBase + 1.0f, 8.5f});
+  r.run(20);
+  CHECK(r.e().body.position.x < 4.0f);
+  CHECK(glm::length(r.e().aim_at) > 0.0f);
 }
 
 // ─── Spawning ──────────────────────────────────────────────────────────

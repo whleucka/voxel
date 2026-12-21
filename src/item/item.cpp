@@ -130,6 +130,7 @@ constexpr std::array<Material, kMaterialCount> kMaterials = {{
     {"Feather", 0, 64},
     {"Bow", 0, 1},
     {"Arrow", 0, 64},
+    {"Bone", 0, 64},
 }};
 constexpr int kItemAtlasCols = 8;
 // Only the atlas's left half is used: past it an icon would draw blank.
