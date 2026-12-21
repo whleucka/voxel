@@ -88,6 +88,7 @@ private:
     bool holding = false;         // something is in the hand
     bool crouch = false;          // leaning forward, low
     float swing_progress = 0.0f;  // 0 when not swinging
+    bool aiming = false;          // a bow drawn: the arm out straight, along the look
     ItemId item = ItemId::NONE;
     glm::vec3 shoulder{0.0f}, neck{0.0f};
     glm::mat4 item_in_hand{1.0f}; // the slab's place while the arm hangs
@@ -103,11 +104,13 @@ private:
   void drawModel(const std::vector<ModelBox> &model, glm::vec3 position, float yaw,
                  bool moving, const World &world, double now, bool lying = false,
                  uint8_t collar = 0, float sit_drop = 0.0f, bool wagging = false,
-                 float scale = 1.0f, const FigurePose *figure = nullptr) const;
+                 float scale = 1.0f, const FigurePose *figure = nullptr,
+                 float pitch = 0.0f) const;
   // The same, lit by whatever's set already.
   void drawBoxes(const std::vector<ModelBox> &model, glm::vec3 position, float yaw, bool moving,
                  double now, bool lying, uint8_t collar, float sit_drop, bool wagging,
-                 float scale = 1.0f, const FigurePose *figure = nullptr) const;
+                 float scale = 1.0f, const FigurePose *figure = nullptr,
+                 float pitch = 0.0f) const;
   // A flat item's slab, in the hand or in front of the view: `model` places
   // the picture's 0..1 square. Uses the light set already.
   void drawSlab(ItemId item, const glm::mat4 &model) const;

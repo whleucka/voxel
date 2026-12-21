@@ -147,7 +147,7 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
 
   // The hand is placed in view space; the shader lights in world space.
   const glm::mat4 at = glm::inverse(view) * hand;
-  drawHeld(item, at * handheldDisplay(), at * blockDisplay());
+  drawHeld(item, at * handheldDisplayFor(item), at * blockDisplay());
   glBindVertexArray(0);
   glEnable(GL_CULL_FACE);
 }
@@ -237,21 +237,23 @@ void EntityRenderer::setLight(const World &world, glm::vec3 position) const {
 void EntityRenderer::drawModel(const std::vector<ModelBox> &model, glm::vec3 position,
                                float yaw, bool moving, const World &world, double now,
                                bool lying, uint8_t collar, float sit_drop, bool wagging,
-                               float scale, const FigurePose *figure) const {
+                               float scale, const FigurePose *figure, float pitch) const {
   setLight(world, position);
-  drawBoxes(model, position, yaw, moving, now, lying, collar, sit_drop, wagging, scale, figure);
+  drawBoxes(model, position, yaw, moving, now, lying, collar, sit_drop, wagging, scale, figure,
+            pitch);
 }
 
 void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 position, float yaw,
                                bool moving, double now, bool lying, uint8_t collar,
                                float sit_drop, bool wagging, float scale,
-                               const FigurePose *figure) const {
+                               const FigurePose *figure, float pitch) const {
   const bool sitting = sit_drop > 0.0f;
   if (lying || sitting) figure = nullptr; // posed standing only
   if (sitting) moving = false;
   // Models face -Z at yaw 0; positive yaw turns toward +X.
   glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), position), -glm::radians(yaw),
                             glm::vec3(0, 1, 0));
+  if (pitch != 0.0f) m = glm::rotate(m, glm::radians(pitch), glm::vec3(1, 0, 0)); // nose up
   if (scale != 1.0f) m = glm::scale(m, glm::vec3(scale));
   if (lying) {
     // Turned round, then tipped back about X: the head ends up along the
@@ -272,7 +274,8 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
     head_local = glm::translate(up, figure->neck) *
                  glm::rotate(up, figure->head_tilt, glm::vec3(1, 0, 0)) *
                  glm::translate(up, -figure->neck);
-    const float raise = rightArmRaise(swing, figure->holding, figure->swing_progress);
+    const float raise = figure->aiming ? 1.45f + figure->head_tilt
+                                       : rightArmRaise(swing, figure->holding, figure->swing_progress);
     arm_local = glm::translate(up, figure->shoulder) * glm::rotate(up, raise, glm::vec3(1, 0, 0)) *
                 glm::translate(up, -figure->shoulder);
   }
@@ -530,7 +533,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     drawModel(def.model, e.position, e.yaw, e.moving, world, now, false, e.collar,
               e.sitting ? def.sit_drop : 0.0f,
               petWags(e, players, self != 0 ? std::optional(self_hand) : std::nullopt),
-              e.elite ? kEliteSize : 1.0f);
+              e.elite ? kEliteSize : 1.0f, nullptr, e.pitch);
 
     // A fed animal shows a little bobbing heart above its head (not turned
     // with the body, so it always reads as a heart).
@@ -564,7 +567,8 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     pose.holding = heldInHand(p.held);
     pose.item = p.held;
     pose.swing_progress = swings.progress(now);
-    pose.arm_posed = pose.holding || pose.swing_progress > 0.0f;
+    pose.aiming = p.draw > 0;
+    pose.arm_posed = pose.holding || pose.swing_progress > 0.0f || pose.aiming;
     pose.crouch = p.crouch;
     pose.lean = crouchLean();
     pose.block_in_hand = heldBlockInHand(look);

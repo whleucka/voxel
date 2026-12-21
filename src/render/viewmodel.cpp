@@ -67,6 +67,13 @@ glm::mat4 handheldDisplay() {
   return m * move(-0.2f, -0.2f, 0.0f);
 }
 
+glm::mat4 bowDisplay() {
+  glm::mat4 m = move(-0.16f, 0.16f, 0.0f) * rotate(60.0f, {0, 1, 0});
+  m *= rotate(-8.0f, {1, 0, 0});
+  m = glm::scale(m, glm::vec3(0.58f));
+  return m * move(-0.5f, -0.5f, 0.0f);
+}
+
 void Viewmodel::swing() {
   if (!swinging_ || swing_t_ >= kSwingSeconds * 0.5f) {
     swinging_ = true;
@@ -121,5 +128,8 @@ glm::mat4 Viewmodel::hand() const {
   // lowers the hand, since pitch is positive up here.)
   m *= rotate(-sway_pitch_ * 0.1f, {1, 0, 0});
   m *= rotate(sway_yaw_ * 0.1f, {0, 1, 0});
+  // A bow drawn is held up toward the middle, and trembles at full draw.
+  const float shake = draw_ >= 1.0f ? 0.004f * std::sin(bob_phase_ * 90.0f + draw_ * 40.0f) : 0.0f;
+  m *= move(-0.22f * draw_ + shake, 0.10f * draw_, 0.12f * draw_);
   return m * armTransform(swingProgress(), equip_);
 }

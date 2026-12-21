@@ -7,6 +7,7 @@
 #include "block/water_fill.hpp"
 #include "biome/biome_manager.hpp"
 #include "biome/plants.hpp"
+#include "item/bow.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
 #include "progress/creature_level.hpp"
@@ -586,6 +587,7 @@ void Game::tick() {
   tickBoats();
   tickFishing();
   tickTnt();
+  tickArrows();
   removeEnemies();
   enemyAttacks();
   prickPlayers();
@@ -642,7 +644,8 @@ void Game::sendEntitySnapshots() {
                                e.pet && !isMount(e.kind) && (e.pet->sitting || !e.follow),
                                tntFlash(e), e.level,
                                static_cast<uint16_t>(std::clamp(e.health, 0, 65535)),
-                               static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535)), e.elite});
+                               static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535)), e.elite,
+                               e.pitch});
     }
     for (const auto &[pid, other] : players) {
       if (pid == ps->id || other.vitals.dead()) continue;
@@ -654,7 +657,11 @@ void Game::sendEntitySnapshots() {
                               other.look, wornBy(other.inventory.armor()),
                               static_cast<uint8_t>(levelFor(other.xp)),
                               other.inventory.slot(other.selected_slot).id, other.swings,
-                              other.breaking && nowMs() - other.breaking->since_ms < kDigShownMs});
+                              other.breaking && nowMs() - other.breaking->since_ms < kDigShownMs,
+                              other.drawing_since_ms
+                                  ? drawByte(drawFraction(
+                                        static_cast<float>(nowMs() - *other.drawing_since_ms) / 1000.0f))
+                                  : uint8_t(0)});
     }
     client.link->deliver(std::move(snap));
   }
@@ -1100,6 +1107,7 @@ void Game::apply(Client &client, const SelectSlot &cmd) {
   if (cmd.slot < 0 || cmd.slot >= kHotbarSlots)
     return reject(client, "hotbar slot out of range");
   ps->selected_slot = cmd.slot;
+  ps->drawing_since_ms.reset(); // a bow half drawn is put down
 }
 
 void Game::apply(Client &client, const BreakBlock &cmd) {
@@ -2288,6 +2296,176 @@ void Game::giveOrDrop(PlayerState &ps, ItemStack stack, glm::ivec3 pos) {
   std::uniform_real_distribution<float> side(-1.0f, 1.0f);
   dropItem(left, glm::vec3(pos) + glm::vec3(0.5f, 0.3f, 0.5f), {side(rng_), 4.0f, side(rng_)},
            kBreakDropDelayMs);
+}
+
+// ─── Archery ───────────────────────────────────────────────────────────
+
+void Game::apply(Client &client, const DrawBow &) {
+  PlayerState *ps = playerFor(client);
+  if (!ps || ps->vitals.dead() || ps->riding || ps->sleeping_in) return;
+  if (ps->inventory.slot(ps->selected_slot).id != ItemId::BOW)
+    return reject(client, "draw: no bow held");
+  if (rules().timed_mining) {
+    const auto &slots = ps->inventory.slots();
+    const bool has = std::any_of(slots.begin(), slots.end(), [](const ItemStack &s) {
+      return s.id == ItemId::ARROW && s.count > 0;
+    });
+    if (!has) return reject(client, "draw: no arrows");
+  }
+  ps->drawing_since_ms = nowMs(); // a new draw starts from nothing
+}
+
+void Game::apply(Client &client, const FireBow &cmd) {
+  PlayerState *ps = playerFor(client);
+  if (!ps || !ps->drawing_since_ms) return;
+  const float seconds = static_cast<float>(nowMs() - *ps->drawing_since_ms) / 1000.0f;
+  ps->drawing_since_ms.reset();
+  if (!cmd.loose || ps->vitals.dead()) return; // let down, or in no state to shoot
+  if (ps->inventory.slot(ps->selected_slot).id != ItemId::BOW)
+    return reject(client, "fire: no bow held");
+  const float draw = drawFraction(seconds);
+  if (draw < kBowMinDraw) return; // let go too soon: nothing's loosed, nothing's spent
+
+  const bool survival = rules().timed_mining;
+  int arrow_slot = -1;
+  if (survival) {
+    const auto &slots = ps->inventory.slots();
+    for (int i = 0; i < static_cast<int>(slots.size()); ++i)
+      if (slots[i].id == ItemId::ARROW && slots[i].count > 0) {
+        arrow_slot = i;
+        break;
+      }
+    if (arrow_slot < 0) return reject(client, "fire: no arrows");
+  }
+  const glm::vec3 dir = aimDirection(ps->yaw, ps->pitch);
+  const auto id = entities_.spawn(EntityKind::Arrow, ps->eyePosition() + dir * 0.5f);
+  if (!id) return reject(client, "fire: entity cap reached");
+  Entity &arrow = *entities_.find(*id);
+  arrow.owner = ps->id;
+  arrow.body.velocity = dir * arrowSpeed(draw);
+  arrow.yaw = arrowYaw(dir);
+  arrow.pitch = arrowPitch(dir);
+  arrow.arrow_points = arrowPoints(draw);
+  if (survival) {
+    ps->inventory.take(arrow_slot, 1);
+    spendUse(client, *ps); // the bow wears
+    sendInventory(client, *ps);
+  }
+  broadcast(SoundCue{Cue::BowShot, ps->eyePosition()});
+}
+
+// What can be hurt, and is at `at`: not other arrows, drops, pets or boats.
+EntityId Game::arrowTarget(const Entity &arrow, glm::vec3 at) const {
+  constexpr float kSlack = 0.08f; // the arrow's own thickness
+  for (const auto &[id, e] : entities_.all()) {
+    if (id == arrow.id || e.pet) continue;
+    const EntityTypeDef &def = entityType(e.kind);
+    if (def.max_health <= 0 || def.vehicle || e.kind == EntityKind::Arrow) continue;
+    const float grown = e.elite ? kEliteSize : 1.0f;
+    const glm::vec3 lo = e.body.position - glm::vec3(e.body.half_width, 0, e.body.half_width) * grown;
+    const glm::vec3 hi =
+        e.body.position + glm::vec3(e.body.half_width, e.body.height, e.body.half_width) * grown;
+    if (at.x >= lo.x - kSlack && at.x <= hi.x + kSlack && at.y >= lo.y - kSlack &&
+        at.y <= hi.y + kSlack && at.z >= lo.z - kSlack && at.z <= hi.z + kSlack)
+      return id;
+  }
+  return 0;
+}
+
+void Game::tickArrows() {
+  constexpr float dt = kTickMs / 1000.0f;
+  // A bow isn't drawn once it's out of the hand.
+  for (auto &[pid, ps] : players)
+    if (ps.drawing_since_ms && ps.inventory.slot(ps.selected_slot).id != ItemId::BOW)
+      ps.drawing_since_ms.reset();
+
+  std::vector<EntityId> gone;
+  std::vector<std::pair<EntityId, EntityId>> struck; // arrow, what it hit
+  for (auto &[id, a] : entities_.all()) {
+    if (a.kind != EntityKind::Arrow) continue;
+    if (a.stuck) {
+      a.stuck_ms += kTickMs;
+      if (a.stuck_ms >= kArrowStuckMs) gone.push_back(id);
+      continue;
+    }
+    if (a.age_ms >= kArrowFlightMs || a.body.position.y < -16.0f ||
+        !chunkLoaded(world_, a.body.position)) {
+      gone.push_back(id);
+      continue;
+    }
+    // In small steps, so a fast arrow can't skip over a thin wall or a rabbit.
+    const int steps =
+        std::max(1, static_cast<int>(std::ceil(glm::length(a.body.velocity) * dt / 0.25f)));
+    const float h = dt / static_cast<float>(steps);
+    for (int i = 0; i < steps; ++i) {
+      a.body.velocity.y -= kArrowGravity * h;
+      const glm::vec3 next = a.body.position + a.body.velocity * h;
+      if (const EntityId victim = arrowTarget(a, next)) {
+        struck.push_back({id, victim});
+        break;
+      }
+      if (world_.isSolidBlock(static_cast<int>(std::floor(next.x)),
+                              static_cast<int>(std::floor(next.y)),
+                              static_cast<int>(std::floor(next.z)))) {
+        a.stuck = true;
+        a.body.velocity = glm::vec3(0.0f);
+        broadcast(SoundCue{Cue::ArrowStick, a.body.position});
+        break;
+      }
+      a.body.position = next;
+    }
+    if (!a.stuck && glm::length(a.body.velocity) > 0.1f) {
+      a.yaw = arrowYaw(a.body.velocity);
+      a.pitch = arrowPitch(a.body.velocity);
+    }
+  }
+  for (const auto &[arrow, victim] : struck) arrowHits(arrow, victim);
+  for (EntityId id : gone) entities_.remove(id);
+}
+
+// The arrow hits `victim_id` as a player's blow would, and is spent.
+void Game::arrowHits(EntityId arrow_id, EntityId victim_id) {
+  Entity *arrow = entities_.find(arrow_id);
+  Entity *e = entities_.find(victim_id);
+  if (!arrow || !e) return;
+  const PlayerState *shooter = findPlayer(arrow->owner);
+  const glm::vec3 heading = arrow->body.velocity;
+  const int points = arrow->arrow_points;
+  const uint32_t owner = arrow->owner;
+  entities_.remove(arrow_id);
+
+  int power = shooter && rules().xp ? meleePercent(levelFor(shooter->xp)) : 100;
+  if (shooter && hasFeat(*shooter, Feat::MonsterHunter) &&
+      (isEnemy(e->kind) || isAggressive(e->kind)))
+    power = power * kHunterPercent / 100;
+  power = power * dice_.between(kSpreadLow, kSpreadHigh) / 100;
+  const glm::vec3 middle = e->body.position + glm::vec3(0.0f, e->body.height / 2, 0.0f);
+  if (dice_.d20() == 20) { // a lucky shot: it always hits, but it can crit
+    power = power * kSwingCritPercent / 100;
+    combatText(CombatWord::Crit, middle);
+  }
+  e->damage_carry += points * power;
+  e->health -= std::max(1, e->damage_carry / 100);
+  e->damage_carry %= 100;
+  e->last_hit_by = owner;
+  e->last_hit_age_ms = e->age_ms;
+  e->hurt_ms = kHurtFlashMs;
+
+  glm::vec2 away(heading.x, heading.z);
+  if (glm::length(away) > 1e-3f) {
+    away = glm::normalize(away) * kKnockback * 0.6f;
+    e->body.velocity = {away.x, kKnockUp * 0.6f, away.y};
+    e->body.on_ground = false;
+  }
+  if (isAggressive(e->kind)) {
+    e->angry_ms = kAngryMs;
+    e->calm_ms = 0;
+  } else if (isAnimal(e->kind)) {
+    e->flee_ms = kFleeMs;
+    e->flee_from = shooter ? shooter->position : e->body.position - heading;
+  }
+  broadcast(SoundCue{e->health <= 0 ? Cue::KnockOut : Cue::Punch, middle});
+  if (e->health <= 0) killEntity(victim_id);
 }
 
 void Game::apply(Client &client, const SetTimeOfDay &cmd) {

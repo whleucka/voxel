@@ -3,6 +3,7 @@
 #include "block/bed.hpp"
 #include "doctest/doctest.h"
 #include "block/door.hpp"
+#include "item/bow.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
 #include "item/tools.hpp"
@@ -5861,4 +5862,244 @@ TEST_CASE_FIXTURE(FightGame, "others see a player digging until they stop, or fi
   CHECK(game.findPlayer(id)->breaking.has_value());
   run(BreakBlock{{5, ground, 5}}); // too soon, or done: either way no dig is left running on a break
   if (!game.findPlayer(id)->breaking) CHECK_FALSE(viewOf(game, other, id).digging);
+}
+
+// ─── Bows and arrows ───────────────────────────────────────────────────
+
+namespace {
+
+struct BowGame : FightGame {
+  // The arrows in flight or stuck.
+  std::vector<const Entity *> arrows() const {
+    std::vector<const Entity *> out;
+    for (const auto &[eid, e] : game.entities().all())
+      if (e.kind == EntityKind::Arrow) out.push_back(&e);
+    return out;
+  }
+
+  int arrowsHeld() const {
+    int n = 0;
+    for (const ItemStack &s : game.findPlayer(id)->inventory.slots())
+      if (s.id == ItemId::ARROW) n += s.count;
+    return n;
+  }
+
+  // A bow in the hand, and some arrows in the pack.
+  void arm(int arrows_count = 5) {
+    PlayerState &me = *game.findPlayer(id);
+    me.inventory.set(me.selected_slot, {ItemId::BOW, 1});
+    me.inventory.set(me.selected_slot == 1 ? 2 : 1, {ItemId::ARROW, static_cast<uint16_t>(arrows_count)});
+  }
+
+  // Looking at the creature's middle from the eye.
+  void aimAtCreature() {
+    const PlayerState &me = *game.findPlayer(id);
+    const glm::vec3 eye = me.eyePosition();
+    const glm::vec3 mid = creature()->body.position + glm::vec3(0, creature()->body.height / 2, 0);
+    const glm::vec3 d = mid - eye;
+    run(MovePlayer{me.position, glm::degrees(std::atan2(d.z, d.x)),
+                   glm::degrees(std::atan2(d.y, std::hypot(d.x, d.z)))});
+  }
+
+  // Draw for a while (the creature, which wanders, is put back where it was).
+  void drawFor(float seconds) {
+    run(DrawBow{});
+    wait(seconds);
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(BowGame, "a bow can't be drawn without a bow in hand, or without arrows") {
+  wield(ItemId::IRON_SWORD);
+  CHECK(reason(run(DrawBow{})) == "draw: no bow held");
+  wield(ItemId::BOW);
+  CHECK(reason(run(DrawBow{})) == "draw: no arrows");
+  arm();
+  CHECK(reason(run(DrawBow{})) == "");
+}
+
+TEST_CASE_FIXTURE(BowGame, "a full draw looses an arrow the way they look, using one arrow and a use of the bow") {
+  arm(5);
+  run(MovePlayer{game.findPlayer(id)->position, -90.0f, 0.0f}); // toward -Z, level
+  drawFor(1.1f);
+  CHECK(reason(run(FireBow{})) == "");
+  const auto flying = arrows();
+  REQUIRE(flying.size() == 1);
+  const Entity &a = *flying[0];
+  CHECK(a.owner == id);
+  CHECK(a.body.velocity.z < -30.0f);                 // away, along -Z
+  CHECK(std::abs(a.body.velocity.x) < 1.0f);
+  CHECK(glm::length(a.body.velocity) == doctest::Approx(arrowSpeed(1.0f)).epsilon(0.1));
+  CHECK(a.arrow_points == arrowPoints(1.0f));
+  CHECK(arrowsHeld() == 4);
+  const PlayerState &me = *game.findPlayer(id);
+  CHECK(me.inventory.slot(me.selected_slot).wear == 1);
+}
+
+TEST_CASE_FIXTURE(BowGame, "letting go too soon looses nothing and costs nothing") {
+  arm(5);
+  drawFor(0.1f);
+  run(FireBow{});
+  CHECK(arrows().empty());
+  CHECK(arrowsHeld() == 5);
+  const PlayerState &me = *game.findPlayer(id);
+  CHECK(me.inventory.slot(me.selected_slot).wear == 0);
+  CHECK_FALSE(me.drawing_since_ms.has_value());
+}
+
+TEST_CASE_FIXTURE(BowGame, "letting a bow down looses nothing, and a stale draw can't be cashed in later") {
+  arm(5);
+  run(DrawBow{});
+  game.advance(2.0f);
+  run(FireBow{false}); // down it comes
+  CHECK(arrows().empty());
+  CHECK(arrowsHeld() == 5);
+  CHECK_FALSE(game.findPlayer(id)->drawing_since_ms.has_value());
+
+  // A draw that was never fired or let down, then a fresh quick tap: the tap
+  // is a light pull, not the old long one.
+  run(DrawBow{});
+  game.advance(2.0f);
+  run(DrawBow{});
+  game.advance(0.3f);
+  run(FireBow{});
+  REQUIRE(arrows().size() == 1);
+  CHECK(arrows()[0]->arrow_points < arrowPoints(1.0f));
+}
+
+TEST_CASE_FIXTURE(BowGame, "a light pull is slower and weaker than a full one") {
+  arm(5);
+  drawFor(0.3f);
+  run(FireBow{});
+  REQUIRE(arrows().size() == 1);
+  const Entity &light = *arrows()[0];
+  CHECK(glm::length(light.body.velocity) < arrowSpeed(1.0f) - 5.0f);
+  CHECK(light.arrow_points < arrowPoints(1.0f));
+  CHECK(light.arrow_points >= 1);
+}
+
+TEST_CASE_FIXTURE(BowGame, "changing slots, or putting the bow away, cancels a draw") {
+  arm(5);
+  run(DrawBow{});
+  CHECK(game.findPlayer(id)->drawing_since_ms.has_value());
+  run(SelectSlot{4});
+  CHECK_FALSE(game.findPlayer(id)->drawing_since_ms.has_value());
+  game.advance(1.0f);
+  run(FireBow{});
+  CHECK(arrows().empty());
+  CHECK(arrowsHeld() == 5);
+
+  // The bow vanishes from the hand mid-draw (dropped, say): no shot either.
+  run(SelectSlot{0});
+  arm(5);
+  run(DrawBow{});
+  wield(ItemId::STICKS);
+  game.advance(1.0f);
+  CHECK_FALSE(game.findPlayer(id)->drawing_since_ms.has_value());
+  run(FireBow{});
+  CHECK(arrows().empty());
+}
+
+TEST_CASE_FIXTURE(BowGame, "an arrow that hits a creature hurts it, credits the shooter and is spent") {
+  arm(5);
+  aimAtCreature();
+  const int before = creature()->health;
+  drawFor(1.1f);
+  run(FireBow{});
+  for (int i = 0; i < 20 && !arrows().empty(); ++i) game.tick();
+  CHECK(arrows().empty());
+  REQUIRE(creature());
+  CHECK(creature()->health < before);
+  CHECK(creature()->last_hit_by == id);
+  CHECK(creature()->hurt_ms > 0);
+}
+
+TEST_CASE_FIXTURE(BowGame, "a weak shot does less than a full one") {
+  auto shoot = [&](float seconds) {
+    creature()->health = creature()->max_health;
+    creature()->damage_carry = 99;
+    aimAtCreature();
+    drawFor(seconds);
+    run(FireBow{});
+    for (int i = 0; i < 20 && !arrows().empty(); ++i) game.tick();
+    const int taken = creature() ? creature()->max_health - creature()->health : 99;
+    wait(0.0f);
+    return taken;
+  };
+  arm(20);
+  int weak = 0, strong = 0;
+  for (int i = 0; i < 6; ++i) { // the damage varies a little; compare over several
+    weak += shoot(0.25f);
+    strong += shoot(1.0f);
+  }
+  CHECK(strong > weak);
+}
+
+TEST_CASE_FIXTURE(BowGame, "an arrow that finds only a block sticks in it, then goes in time") {
+  arm(5);
+  run(MovePlayer{game.findPlayer(id)->position, -90.0f, -60.0f}); // at the stone floor
+  drawFor(1.1f);
+  run(FireBow{});
+  for (int i = 0; i < 40; ++i) game.tick();
+  REQUIRE(arrows().size() == 1);
+  const Entity &a = *arrows()[0];
+  CHECK(a.stuck);
+  CHECK(glm::length(a.body.velocity) == 0.0f);
+  CHECK(a.pitch < -20.0f); // pointing down into the floor
+
+  game.advance(kArrowStuckMs / 1000.0f + 1.0f);
+  CHECK(arrows().empty());
+}
+
+TEST_CASE_FIXTURE(BowGame, "an arrow flies in an arc: it climbs more slowly, then falls") {
+  arm(5);
+  // Up and away over the open strip (the air above it is clear).
+  run(MovePlayer{game.findPlayer(id)->position, -90.0f, 25.0f});
+  drawFor(0.5f);
+  run(FireBow{});
+  REQUIRE(arrows().size() == 1);
+  const float v0 = arrows()[0]->body.velocity.y;
+  const float pitch0 = arrows()[0]->pitch;
+  game.tick();
+  REQUIRE(arrows().size() == 1);
+  CHECK(arrows()[0]->body.velocity.y < v0);   // gravity at work
+  CHECK(arrows()[0]->pitch < pitch0);          // the nose comes down
+  CHECK(arrows()[0]->body.velocity.z < 0.0f);  // and it carries on forward
+}
+
+TEST_CASE_FIXTURE(BowGame, "other players see the bow being drawn, and the arrow tipped in flight") {
+  arm(5);
+  CHECK(viewOf(game, other, id).draw == 0);
+  run(DrawBow{});
+  game.advance(0.5f);
+  const uint8_t half = viewOf(game, other, id).draw;
+  CHECK(half > 100);
+  CHECK(half < 160);
+  game.advance(1.0f);
+  CHECK(viewOf(game, other, id).draw == 255);
+  run(MovePlayer{game.findPlayer(id)->position, -90.0f, 30.0f});
+  run(FireBow{});
+  CHECK(viewOf(game, other, id).draw == 0);
+
+  game.advance(Game::kTickSeconds);
+  auto snap = lastSnapshot(pollAll(other));
+  REQUIRE(snap);
+  const EntityView *arrow = nullptr;
+  for (const EntityView &v : snap->entities)
+    if (v.kind == EntityKind::Arrow) arrow = &v;
+  REQUIRE(arrow);
+  CHECK(arrow->pitch > 0.0f);   // still climbing
+  CHECK(arrow->pitch < 60.0f);
+}
+
+TEST_CASE_FIXTURE(BowGame, "in creative a bow needs no arrows and wears nothing") {
+  game.setMode(GameMode::Creative);
+  wield(ItemId::BOW);
+  run(DrawBow{});
+  game.advance(1.1f);
+  run(FireBow{});
+  CHECK(arrows().size() == 1);
+  const PlayerState &me = *game.findPlayer(id);
+  CHECK(me.inventory.slot(me.selected_slot).wear == 0);
 }

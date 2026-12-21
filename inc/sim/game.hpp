@@ -224,6 +224,8 @@ private:
   void apply(Client &client, const CloseContainer &cmd);
   void apply(Client &client, const StartBreak &cmd);
   void apply(Client &client, const StopBreak &cmd);
+  void apply(Client &client, const DrawBow &cmd);
+  void apply(Client &client, const FireBow &cmd);
   void apply(Client &client, const CastLine &cmd);
   void apply(Client &client, const ReelIn &cmd);
   void apply(Client &client, const UseDoor &cmd);
@@ -409,6 +411,11 @@ private:
   // tick, and the explosions they set off go off in turn.
   bool lightTnt(glm::ivec3 pos, int fuse_ms);
   void tickTnt();
+  // Archery: arrows fly, stick in blocks and hit creatures. The Game, not the
+  // physics, steps them.
+  void tickArrows();
+  EntityId arrowTarget(const Entity &arrow, glm::vec3 at) const;
+  void arrowHits(EntityId arrow, EntityId victim);
   struct Blast {
     glm::vec3 centre{0.0f};
     bool in_water = false; // goes off in water: no blocks break

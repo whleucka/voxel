@@ -1,6 +1,7 @@
 #include "item/farming.hpp"
 #include "item/mining.hpp"
 #include "core/engine.hpp"
+#include "item/bow.hpp"
 #include "ui/cursor.hpp"
 #include "ui/menu_style.hpp"
 #include "block/block_data.hpp"
@@ -635,6 +636,7 @@ void Engine::update() {
   }
   updateMining(delta_time);
   updatePlacing(delta_time);
+  updateBow();
   {
     // The hand follows the hotbar and where you look, and bobs while you walk
     // on the ground.
@@ -643,6 +645,7 @@ void Engine::update() {
     const bool walking = player->isOnGround() && !player->isFlyMode() && !player->isInWater() &&
                          !riding();
     const ItemStack &held = inventory_view[player->getSelectedHotbarSlot()];
+    viewmodel.setDraw(bowDraw());
     viewmodel.update(delta_time, held.empty() ? ItemId::NONE : held.id, look.yaw, look.pitch,
                      walking ? glm::length(glm::vec2(v.x, v.z)) : 0.0f, g_settings.view_bobbing);
   }
@@ -963,6 +966,7 @@ void Engine::render() {
     const ItemStack &in_hand = inventory_view[player->getSelectedHotbarSlot()];
     me.held = in_hand.empty() ? ItemId::NONE : in_hand.id;
     me.swings = viewmodel.swingCount();
+    me.draw = bow_since ? drawByte(bowDraw()) : uint8_t(0);
     me.crouch = player->isCrouching() || (shot && shot->plan.crouch);
     const glm::vec3 velocity = player->getVelocity();
     me.moving = glm::length(glm::vec2(velocity.x, velocity.z)) > 0.5f;
@@ -1341,6 +1345,7 @@ void Engine::renderCrosshair() {
 
   draw->AddLine(ImVec2(cx - size, cy), ImVec2(cx + size, cy), color, thickness);
   draw->AddLine(ImVec2(cx, cy - size), ImVec2(cx, cy + size), color, thickness);
+  if (bow_since) hud.drawMiningRing(bowDraw());
 }
 
 // ─── Debug / Settings Panel ────────────────────────────────────────────
@@ -1966,7 +1971,12 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     // a block.
     const ItemStack &held = engine->inventory_view[player->getSelectedHotbarSlot()];
     auto isBoat = [](EntityKind k) { return k == EntityKind::Boat; };
-    if (auto boat = aimedEntity(isBoat))
+    if (held.id == ItemId::BOW) {
+      if (!engine->bow_since) {
+        engine->bow_since = glfwGetTime();
+        engine->connection().send(DrawBow{});
+      }
+    } else if (auto boat = aimedEntity(isBoat))
       engine->connection().send(BoardBoat{*boat});
     else if (auto animal = aimedEntity(isAnimal))
       engine->connection().send(InteractEntity{*animal});
@@ -2135,6 +2145,22 @@ void Engine::updateMining(float dt) {
     connection().send(BreakBlock{ray.block_pos});
     mining.reset(); // the next frame starts on whatever is behind it
   }
+}
+
+float Engine::bowDraw() const {
+  return bow_since ? drawFraction(static_cast<float>(glfwGetTime() - *bow_since)) : 0.0f;
+}
+
+void Engine::updateBow() {
+  if (!bow_since) return;
+  const ItemStack &held = inventory_view[player->getSelectedHotbarSlot()];
+  const bool usable = held.id == ItemId::BOW && !player->isInventoryOpen() && !chat_open &&
+                      !vitals_view.dead && !inBed() && !riding() && !paused();
+  const bool down = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+  if (usable && down) return; // still pulling
+  // Let go: loose it, or put it down if the bow went out of the hand.
+  connection().send(FireBow{usable});
+  bow_since.reset();
 }
 
 void Engine::updatePlacing(float dt) {

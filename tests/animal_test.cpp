@@ -153,7 +153,15 @@ TEST_CASE("most animals are hunted for raw meat; pets and the Shell Turtle can't
     REQUIRE(d.drops.size() == 1); // meat only: feeding is how to get the rest
     CHECK(d.drops[0].id == ItemId::RAW_MEAT);
     CHECK(d.drops[0].count >= 1);
-    CHECK(d.chance_drops.empty());
+    if (k == EntityKind::Chicken) { // the one with a second drop: feathers, for arrows
+      REQUIRE(d.chance_drops.size() == 1);
+      CHECK(d.chance_drops[0].stack.id == ItemId::FEATHER);
+      CHECK(d.chance_drops[0].stack.count >= 1);
+      CHECK(d.chance_drops[0].chance > 0.5f);
+      CHECK(d.chance_drops[0].chance <= 1.0f);
+    } else {
+      CHECK(d.chance_drops.empty());
+    }
   }
   for (EntityKind k : kPetKinds) {
     CAPTURE(entityType(k).name);

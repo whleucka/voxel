@@ -94,6 +94,13 @@ struct StartBreak { glm::ivec3 pos{0}; };
 // The button came up, or the aim left the block: they've stopped digging.
 struct StopBreak {};
 
+// Archery. DrawBow starts pulling the held bow back (the Game times it, so the
+// strength can't be claimed); FireBow lets go, and the arrow flies the way the
+// player is looking (or, with `loose` off, just lets the bow down). Changing
+// slots, or anything but a bow in hand, cancels too.
+struct DrawBow {};
+struct FireBow { bool loose = true; }; // false: let it down without shooting
+
 // Look inside a furnace or chest (in reach) until CloseContainer or walking
 // away. On a treasure chest it unlocks it, using up the held Treasure Key.
 struct OpenContainer { glm::ivec3 pos{0}; };
@@ -134,7 +141,7 @@ using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              OpenContainer, CloseContainer, StartBreak,
                              CastLine, ReelIn, UseDoor, UseBed, LeaveBed, UseItemOn,
                              Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat,
-                             StopBreak>;
+                             StopBreak, DrawBow, FireBow>;
 
 // ─── Events (sim → client) ─────────────────────────────────────────────
 
@@ -293,6 +300,7 @@ struct EntityView {
   uint16_t health = 0;        // what's left, of max_health
   uint16_t max_health = 0;    // 0: nothing that can be hurt
   bool elite = false;         // a named one (progress/creature_level.hpp)
+  float pitch = 0.0f;         // arrows: nose up positive (degrees)
 };
 
 // Another living player, as a client draws them.
@@ -315,6 +323,7 @@ struct PlayerView {
   // A change is a swing, however many arrive between two snapshots.
   uint8_t swings = 0;
   bool digging = false; // working on a block now: they keep swinging
+  uint8_t draw = 0;     // a bow pulled back: 0 not drawing, else 1..255 (item/bow.hpp)
 };
 
 // Every entity and other player within range of this player, sent every tick.
@@ -369,8 +378,10 @@ enum class Cue : uint8_t { DoorOpen, DoorClose, GateOpen, GateClose, BlockBreak,
                            ToolSnap, Pickup, PickupShiny, Craft,
                            Hiss,   // lava hardening, or something falling in
                            LevelUp,  // a player went up a level
-                           XpGain }; // the owner's XP ticked up (client-made)
-inline constexpr Cue kLastCue = Cue::XpGain;
+                           XpGain,   // the owner's XP ticked up (client-made)
+                           BowShot,  // an arrow loosed
+                           ArrowStick }; // an arrow stuck in a block
+inline constexpr Cue kLastCue = Cue::ArrowStick;
 struct SoundCue {
   Cue cue = Cue::DoorOpen;
   glm::vec3 position{0.0f};

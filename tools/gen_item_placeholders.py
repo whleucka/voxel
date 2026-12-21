@@ -565,6 +565,46 @@ ARMOR = [armor(shape)(*colour) for colour in ARMOR_COLOURS
          for shape in (helmet, chestplate, leggings, gloves, boots)]
 
 
+def feather():
+    img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    vane, edge, quill = (244, 240, 230, 255), (150, 142, 128, 255), (196, 180, 150, 255)
+    d.polygon([(6, 27), (8, 14), (17, 5), (27, 4), (26, 13), (18, 22)], fill=vane, outline=edge)
+    d.line([(5, 28), (25, 6)], fill=quill, width=2)               # the quill
+    d.line([(11, 21), (15, 17)], fill=edge)                        # barbs
+    d.line([(15, 24), (20, 18)], fill=edge)
+    d.line([(14, 13), (19, 10)], fill=edge)
+    return img
+
+
+def bow():
+    # Upright, the belly bulging to the right: held in the hand, the picture's
+    # right is the way it points.
+    img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    wood, dark, string = (160, 112, 64, 255), (84, 54, 26, 255), (236, 232, 220, 255)
+    arc = [(10, 2), (16, 6), (21, 12), (23, 16), (21, 20), (16, 26), (10, 30)]
+    d.line(arc, fill=dark, width=5, joint="curve")
+    d.line(arc, fill=wood, width=3, joint="curve")
+    d.line([(10, 2), (10, 30)], fill=string[:3] + (255,), width=1)  # the string
+    d.rectangle([20, 14, 24, 18], fill=dark)                         # the grip
+    d.rectangle([21, 15, 23, 17], fill=(120, 80, 44, 255))
+    return img
+
+
+def arrow():
+    img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.line([(6, 26), (24, 8)], fill=(70, 48, 26, 255), width=3)    # the shaft
+    d.line([(6, 26), (24, 8)], fill=(176, 130, 80, 255), width=1)
+    d.polygon([(22, 5), (28, 3), (26, 10), (24, 12)], fill=(150, 154, 162, 255),
+              outline=(70, 72, 80, 255))                           # the head
+    for off in (0, 3):                                               # the fletching
+        d.polygon([(5 + off, 27 - off), (3 + off, 21 - off), (9 + off, 23 - off)],
+                  fill=(244, 240, 230, 255), outline=(150, 142, 128, 255))
+    return img
+
+
 FISHING = [fishing_rod] + [fish(*c, cooked=cooked) for c in FISH for cooked in (False, True)] + [soggy_boot]
 
 # Animal products, crafted and smelted items, after the shape-based
@@ -574,7 +614,8 @@ DRAWN = [wool, berries, shell, petals, sticks,
          ingot((214, 120, 64), (120, 60, 28), (246, 170, 120)),     # copper
          ingot((240, 200, 60), (150, 110, 20), (255, 236, 140)),    # gold
          charcoal] + TOOLS + FISHING + [treasure_key, wooden_door] + [bed(c) for c in BED_COLOURS] + FARMING + [boat] + [
-         compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)] + ARMOR
+         compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)] + ARMOR + [
+         feather, bow, arrow]
 
 
 def main():

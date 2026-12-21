@@ -243,6 +243,7 @@ EntityTypeDef makeChicken() {
       {{-0.09f, 0.00f, -0.02f}, {0.05f, 0.22f, 0.05f}, leg, +1},      // two legs
       {{0.04f, 0.00f, -0.02f}, {0.05f, 0.22f, 0.05f}, leg, -1},
   };
+  d.chance_drops = {{{ItemId::FEATHER, 2}, 0.8f}}; // for fletching arrows
   // Seeds: tilling grass turns them up, and wheat gives them back.
   d.animal = AnimalDef{{ItemId::WHEAT_SEEDS}, {ItemId::EGG, 1},
                        {BiomeType::PLAINS, BiomeType::TROPICAL, BiomeType::BAMBOO_FOREST},
@@ -842,6 +843,16 @@ const EntityTypeDef kBobber{
      {{-0.02f, 0.18f, -0.02f}, {0.04f, 0.06f, 0.04f}, {0.86f, 0.16f, 0.16f}}},
     nullptr, {}, {}};
 
+// Shot from a bow. The Game flies it, so it has no brain or physics of its own;
+// it's centred on its own position and its point is toward -Z.
+const EntityTypeDef kArrow{
+    "Arrow", 0.05f, 0.1f, 0, 0, 0.0f,
+    {{{-0.012f, -0.012f, -0.30f}, {0.024f, 0.024f, 0.60f}, {0.62f, 0.45f, 0.27f}},   // shaft
+     {{-0.02f, -0.018f, -0.37f}, {0.04f, 0.036f, 0.08f}, {0.58f, 0.60f, 0.64f}},     // head
+     {{-0.045f, -0.003f, 0.20f}, {0.09f, 0.006f, 0.12f}, {0.96f, 0.95f, 0.90f}},     // fletching
+     {{-0.003f, -0.045f, 0.20f}, {0.006f, 0.09f, 0.12f}, {0.96f, 0.95f, 0.90f}}},
+    nullptr, {}, {}};
+
 // A wooden hull with low sides and two seats, the bow toward -Z. Its box is
 // narrower than the hull so it fits one-block canals; the Game moves it.
 EntityTypeDef makeBoat() {
@@ -922,6 +933,7 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::Giraffe:
     case EntityKind::Camel:
     case EntityKind::Panda:
+    case EntityKind::Arrow:
     case EntityKind::Shark:        return true;
   }
   return false;
@@ -974,6 +986,7 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Camel:        return kCamel;
     case EntityKind::Panda:        return kPanda;
     case EntityKind::Shark:        return kShark;
+    case EntityKind::Arrow:        return kArrow;
   }
   return kTestCreature;
 }

@@ -83,6 +83,17 @@ std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listen
     return e;
   };
   auto wobble = [&] { return std::uniform_real_distribution<float>(0.95f, 1.05f)(rng); };
+  if (cue.cue == Cue::BowShot) { // a twang and a whoosh
+    SoundEvent e = pick(Effect::Whoosh);
+    e.pitch = 0.8f * wobble();
+    return e;
+  }
+  if (cue.cue == Cue::ArrowStick) { // a thud into wood or earth
+    SoundEvent e = pick(Effect::HitWood);
+    e.pitch = 1.3f * wobble();
+    e.volume = 0.7f;
+    return e;
+  }
   if (cue.cue == Cue::BoatPlace) {
     SoundEvent e = pick(Effect::HitWood);
     e.pitch = kPlacePitch * wobble();

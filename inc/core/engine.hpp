@@ -162,6 +162,10 @@ private:
   // The held right button: keeps placing in the first block's layer.
   std::optional<PlaceRepeat> place_repeat;
   void updatePlacing(float dt);
+  // A held bow: pulled back while the right button is down, loosed on release.
+  void updateBow();
+  std::optional<double> bow_since; // when the draw began (glfw time)
+  float bowDraw() const;
   // The crafting panel's rows right now (inventory, discoveries, a table near).
   std::vector<CraftRow> craftingRowsNow();
   TitleMenu menu;

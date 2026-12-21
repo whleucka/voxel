@@ -66,6 +66,12 @@ struct Entity {
   uint32_t owner = 0;  // the PlayerId fishing with it
   bool biting = false; // dipped under: reel in now
 
+  // Arrows only (the shooter is `owner`, a PlayerId): pointing along its flight
+  float pitch = 0.0f;    // degrees, nose up positive (yaw is `yaw`)
+  bool stuck = false;    // in a block, going nowhere
+  int stuck_ms = 0;
+  int arrow_points = 0;  // hit points it carries, before the shooter's power
+
   // Lit TNT only: until it explodes
   int fuse_ms = 0;
   // Thrown by an explosion: its brain doesn't steer until this runs out.

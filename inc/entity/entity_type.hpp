@@ -43,6 +43,7 @@ enum class EntityKind : uint16_t {
   Camel = 26,       // a mount, in the desert, for two
   Panda = 27,       // grumpy: aggressive, like the bear
   Shark = 28,       // aggressive, in the deep sea: goes for swimmers
+  Arrow = 29,       // shot from a bow: the Game flies it (item/bow.hpp)
 };
 
 // What a box belongs to, for a player figure's poses: the head turns with

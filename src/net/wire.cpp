@@ -141,14 +141,14 @@ template <class IO> void fields(IO &io, ItemStack &m) { io(m.id, m.count, m.wear
 template <class IO> void fields(IO &io, BlockEdit &m) { io(m.pos, m.type); }
 template <class IO> void fields(IO &io, EntityView &m) {
   io(m.id, m.kind, m.position, m.yaw, m.item, m.hurt, m.happy, m.burning, m.owner, m.biting,
-     m.collar, m.sitting, m.flash, m.level, m.health, m.max_health, m.elite);
+     m.collar, m.sitting, m.flash, m.level, m.health, m.max_health, m.elite, m.pitch);
 }
 template <class IO> void fields(IO &io, PlayerLook &m) {
   io(m.figure, m.shirt, m.hair, m.skin, m.eyes);
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
   io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,
-     m.armor, m.level, m.held, m.swings, m.digging);
+     m.armor, m.level, m.held, m.swings, m.digging, m.draw);
 }
 
 // Commands
@@ -184,6 +184,8 @@ template <class IO> void fields(IO &io, OpenContainer &m) { io(m.pos); }
 template <class IO> void fields(IO &, CloseContainer &) {}
 template <class IO> void fields(IO &io, StartBreak &m) { io(m.pos); }
 template <class IO> void fields(IO &, StopBreak &) {}
+template <class IO> void fields(IO &, DrawBow &) {}
+template <class IO> void fields(IO &io, FireBow &m) { io(m.loose); }
 template <class IO> void fields(IO &io, CastLine &m) { io(m.dir); }
 template <class IO> void fields(IO &, ReelIn &) {}
 template <class IO> void fields(IO &io, UseDoor &m) { io(m.pos); }

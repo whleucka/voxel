@@ -68,7 +68,8 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
 
     // Boats stay where they were left, and only the Game moves them (and
     // ridden horses: their riders steer).
-    if (def.vehicle || e.ridden) continue;
+    // Arrows too: the Game flies them.
+    if (def.vehicle || e.ridden || e.kind == EntityKind::Arrow) continue;
     // Tamed pets are kept for good; strays come and go like other animals.
     if (!e.pet && def.despawn_age_ms > 0 && e.age_ms >= def.despawn_age_ms) {
       gone.push_back(id);

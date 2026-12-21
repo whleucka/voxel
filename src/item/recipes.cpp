@@ -162,6 +162,12 @@ const std::vector<Recipe> &recipes() {
                                  static_cast<uint16_t>(armorCost(piece))}}));
       }
     }
+    // Archery. A bow is sticks strung with wool; arrows are a stick, a
+    // head of coal or charcoal and a feather.
+    list.push_back(atTable({ItemId::BOW, 1}, {{{ItemId::STICKS}, 3}, {{ItemId::WOOL}, 3}}));
+    list.push_back(atTable({ItemId::ARROW, 4}, {{{ItemId::COAL, ItemId::CHARCOAL}, 1},
+                                                {{ItemId::STICKS}, 1},
+                                                {{ItemId::FEATHER}, 1}}));
     return list;
   }();
   return all;

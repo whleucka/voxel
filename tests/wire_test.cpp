@@ -224,7 +224,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 48);
+  CHECK(wire::kProtocolVersion == 49);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);
@@ -465,4 +465,30 @@ TEST_CASE("what a player holds, and their swings, cross the wire") {
   CHECK(back.players[0].held == ItemId::NONE);
   snap.players[0].held = static_cast<ItemId>(60000);
   CHECK_FALSE(wire::decodeEvent(enc(Event{snap})));
+}
+
+TEST_CASE("bows cross the wire: the commands, an arrow's tilt, the draw and the sounds") {
+  roundTrip(DrawBow{});
+  roundTrip(FireBow{});
+  roundTrip(FireBow{false});
+
+  EntitySnapshot snap;
+  EntityView arrow;
+  arrow.kind = EntityKind::Arrow;
+  arrow.pitch = -33.5f;
+  snap.entities.push_back(arrow);
+  PlayerView view;
+  view.name = "Bea";
+  view.draw = 200;
+  snap.players.push_back(view);
+  auto back = std::get<EntitySnapshot>(*wire::decodeEvent(enc(Event{snap})));
+  REQUIRE(back.entities.size() == 1);
+  CHECK(back.entities[0].kind == EntityKind::Arrow);
+  CHECK(back.entities[0].pitch == doctest::Approx(-33.5f));
+  CHECK(back.players[0].draw == 200);
+
+  for (Cue cue : {Cue::BowShot, Cue::ArrowStick}) {
+    auto sound = std::get<SoundCue>(*wire::decodeEvent(enc(Event{SoundCue{cue, {1, 2, 3}}})));
+    CHECK(sound.cue == cue);
+  }
 }

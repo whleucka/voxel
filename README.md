@@ -135,7 +135,7 @@ To launch it from your app launcher as **Grumblegrove** (Linux), run `./install.
 *   **W, A, S, D:** Move. **Space:** Jump. **Mouse:** Look around.
 *   **Left Ctrl:** Sprint (uses stamina). **Left Shift:** Crouch, or get out of a boat.
 *   **Left click:** Hit a creature, pick up an empty boat, or break a block (hold it in survival).
-*   **Right click:** Place a block, put a boat on the water or get into one, feed an animal or pet, eat the food you're holding, cast and reel in a fishing rod, open a chest, furnace or Crafting Table, open and shut a door or a gate, sleep in a bed, pick berries, eat a slice of cake, till, plant and water with a hoe, seeds or a watering can, or use compost.
+*   **Right click:** Place a block, put a boat on the water or get into one, feed an animal or pet, eat the food you're holding, cast and reel in a fishing rod, hold to draw a bow and release to shoot, open a chest, furnace or Crafting Table, open and shut a door or a gate, sleep in a bed, pick berries, eat a slice of cake, till, plant and water with a hoe, seeds or a watering can, or use compost.
 *   **E:** Inventory. **J:** Journal (survival). **1-0 / scroll:** Hotbar. **Q / Ctrl+Q:** Drop one / the stack.
 *   **F:** Toggle fly mode (creative worlds only). Space and Shift fly up and down.
 *   **T:** Chat. Type and press Enter (or click Send); Esc closes it.
@@ -477,6 +477,20 @@ You'll mostly catch the fish that lives in that water, but now and then
 something else: a shell, some sticks, a soggy boot, or, if you're lucky,
 gold, an emerald or a diamond. Raw fish heal a little. Cook them in a
 furnace and they heal a lot more. A rod lasts 64 catches.
+
+## Bows and arrows
+
+Make a **Bow** at a Crafting Table from 3 sticks and 3 wool. **Arrows** are
+1 coal or charcoal, 1 stick and 1 feather, and you get 4. Chickens drop
+feathers.
+
+Hold the bow and **hold right-click** to pull it back: a ring fills around the
+crosshair, and it takes a second to draw fully. Let go to loose an arrow where
+you're looking. A light pull is slow and weak; a full draw flies fast and hits
+about as hard as an iron sword. Arrows arc downward over distance, stick in
+blocks for a while, and credit you for any kill. Each shot uses one arrow and
+one use of the bow (250 in all). Creative mode needs neither. Switching items
+puts the bow down without shooting.
 
 ## Boats
 
