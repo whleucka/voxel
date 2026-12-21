@@ -39,6 +39,10 @@ public:
   static constexpr float kMaxDistance = 64.0f;
   static constexpr float kCountRange = 64.0f;
   static constexpr int kTriesPerAttempt = 4;
+  // Land creatures come in small herds, not crowds: no new one where this many
+  // of its kind are already within kHerdRadius of the spot.
+  static constexpr float kHerdRadius = 10.0f;
+  static constexpr int kHerdMax = 3;
   // Dug tunnels are small and near where players are, so caves look closer.
   static constexpr float kCaveMinDistance = 12.0f;
   static constexpr float kCaveMaxDistance = 32.0f;
@@ -61,6 +65,9 @@ public:
   // A random water cell in column (x, z) with water directly above or below
   // it (water at least 2 deep). In a loaded chunk; nothing if there is none.
   static std::optional<glm::ivec3> waterAt(const World &world, int x, int z, Rng &rng);
+
+  // Whether `at` is too crowded for another of `kind` (tamed pets don't count).
+  static bool crowded(const EntityStore &store, EntityKind kind, glm::vec3 at);
 
 private:
   std::vector<SpawnRule> rules_;

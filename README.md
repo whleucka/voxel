@@ -54,8 +54,6 @@
 - **Your own look:** pick a color and a hat, so players can tell each other apart on the network
 - **Quick-chat:** a wheel of "Hi!", "Follow me!" and "Help!" messages, with no typing needed
 - **Hide-and-seek:** a network mini-game
-- **Fewer, smarter animals:** some areas get crowded. Spawning should look at how many are already about, and spread them out
-- **Animals under water:** rabbits (and other land animals) can spawn in water. They should only spawn on dry ground
 - **A shorter README:** it has grown into a mess. Keep it to what the game is, how to install and run it, and the basic controls, and move the detailed documentation (crafting, combat, biomes, every system) into `docs/`
 - **In-game updates:** an Update button in the client that fetches the latest version and restarts the game when it's done, with an updating screen and a progress bar if possible
 

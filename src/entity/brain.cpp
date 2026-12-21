@@ -36,8 +36,9 @@ Intent WanderBrain::think(const Entity &self, const BrainContext &ctx) {
   // Water or a cliff ahead, or the land it suits ending: turn around instead
   // of going on.
   auto blocked = [&] {
-    return (opts.cautious && self.body.on_ground && !safeAhead(self, world)) ||
-           !habitatAhead(self);
+    // A hopper steers in the air too: it mustn't leap, or be carried, into water.
+    const bool checks = opts.cautious && (self.body.on_ground || opts.hop);
+    return (checks && !safeAhead(self, world, !self.body.on_ground)) || !habitatAhead(self);
   };
   if (blocked()) {
     dir = -dir;
@@ -127,9 +128,10 @@ Intent WanderBrain::flee(const Entity &self, const World &world) {
   return in;
 }
 
-bool WanderBrain::safeAhead(const Entity &self, const World &world) const {
+bool WanderBrain::safeAhead(const Entity &self, const World &world, bool airborne) const {
   glm::vec3 probe = self.body.position +
-                    glm::vec3(dir.x, 0.0f, dir.y) * (self.body.half_width + 0.4f);
+                    glm::vec3(dir.x, 0.0f, dir.y) *
+                        (self.body.half_width + (opts.hop ? kHopReach : 0.4f));
   int x = static_cast<int>(std::floor(probe.x));
   int z = static_cast<int>(std::floor(probe.z));
   int feet = static_cast<int>(std::floor(self.body.position.y + 0.01f));
@@ -140,13 +142,14 @@ bool WanderBrain::safeAhead(const Entity &self, const World &world) const {
   // Nothing walks into lava, swimmer or not.
   if (isLava(block(feet)) || (!opts.can_swim && isLiquid(block(feet)))) return false;
   // Scan down for the ground it would land on.
-  for (int down = 1; down <= kMaxSafeDrop + 1; ++down) {
+  const int reach = airborne ? kMaxSafeDrop + 4 : kMaxSafeDrop + 1;
+  for (int down = 1; down <= reach; ++down) {
     BlockType b = block(feet - down);
     if (isLava(b)) return false;
     if (isLiquid(b)) return opts.can_swim;
     if (b != BlockType::AIR) return true;
   }
-  return false; // a drop of more than kMaxSafeDrop
+  return airborne; // on the ground, a drop of more than kMaxSafeDrop
 }
 
 // ─── Swimming ──────────────────────────────────────────────────────────

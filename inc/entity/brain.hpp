@@ -57,6 +57,9 @@ struct WanderOptions {
 class WanderBrain : public Brain {
 public:
   static constexpr int kMaxSafeDrop = 2;
+  // A hopper's leap carries it this far past its edge before it can steer
+  // again, so it looks that far ahead.
+  static constexpr float kHopReach = 1.7f;
   static constexpr float kFleeSpeed = 1.8f; // times the walk speed, while fleeing
   static constexpr float kHabitatLook = 3.0f; // how far ahead it checks it's still at home
 
@@ -65,7 +68,8 @@ public:
 
 private:
   WanderOptions opts;
-  bool safeAhead(const Entity &self, const World &world) const;
+  // `airborne`: mid-leap, only water and lava matter (a drop is just the fall).
+  bool safeAhead(const Entity &self, const World &world, bool airborne = false) const;
   // Wild animals stay in the land they suit: false when the way ahead leaves
   // their biomes (and they're in them now). Chunks asked about are remembered.
   bool habitatAhead(const Entity &self);

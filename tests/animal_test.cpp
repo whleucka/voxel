@@ -601,3 +601,76 @@ TEST_CASE("a turtle may swim out of its tropical shore into the sea") {
   }
   CHECK(furthest > east_edge); // it went out over the sea chunk
 }
+
+// ─── Water ─────────────────────────────────────────────────────────────
+
+TEST_CASE("a bunny hopping about never lands in the water beside it") {
+  World world;
+  world.loadChunkSync(0, 0);
+  fill(world, {0, kBase - 1, 0}, {15, kBase - 1, 15}, BlockType::STONE);
+  fill(world, {0, kBase, 0}, {15, kBase + 4, 15}, BlockType::AIR);
+  fill(world, {0, kBase, 0}, {15, kBase, 15}, BlockType::STONE);
+  fill(world, {7, kBase, 0}, {10, kBase, 15}, BlockType::WATER); // a river across it
+  fill(world, {7, kBase - 1, 0}, {10, kBase - 1, 15}, BlockType::STONE);
+  int wet_ticks = 0;
+  for (uint32_t seed = 1; seed <= 8; ++seed) {
+    EntityStore store;
+    Rng rng{seed};
+    const auto id = store.spawn(EntityKind::Bunny, {5.5f, kBase + 1.0f, 8.0f});
+    REQUIRE(id);
+    for (int i = 0; i < 20 * 90; ++i) {
+      store.tick(world, rng, {});
+      const glm::vec3 p = store.find(*id)->body.position;
+      if (isLiquid(world.getBlockAt(glm::vec3(p.x, p.y + 0.1f, p.z)))) ++wet_ticks;
+    }
+  }
+  CHECK(wet_ticks == 0);
+}
+
+// ─── Crowding ──────────────────────────────────────────────────────────
+
+TEST_CASE("animals spawn in small herds, not crowds") {
+  World world;
+  for (int cx = -3; cx <= 3; ++cx)
+    for (int cz = -3; cz <= 3; ++cz) world.loadChunkSync(cx, cz);
+  fill(world, {-48, kBase, -48}, {47, kBase, 47}, BlockType::STONE);
+  fill(world, {-48, kBase + 1, -48}, {47, kBase + 4, 47}, BlockType::AIR);
+
+  EntityStore store;
+  Spawner spawner;
+  SpawnRule rule;
+  rule.kind = EntityKind::Cow;
+  rule.max_per_player = 200; // the cap isn't what limits it here
+  rule.interval_ms = EntityStore::kTickMs;
+  spawner.addRule(rule);
+  Rng rng{11};
+  int worst = 0, spawned = 0;
+  SpawnHooks hooks;
+  hooks.spawned = [&](Entity &fresh, const SpawnRule &) {
+    ++spawned;
+    int others = 0;
+    for (const auto &[id, e] : store.all())
+      if (&e != &fresh && e.kind == fresh.kind &&
+          glm::length(glm::vec2(e.body.position.x - fresh.body.position.x,
+                                e.body.position.z - fresh.body.position.z)) <= Spawner::kHerdRadius)
+        ++others;
+    worst = std::max(worst, others);
+  };
+  std::vector<glm::vec3> players{{0.0f, kBase + 1.0f, 0.0f}};
+  for (int i = 0; i < 20 * 600; ++i) spawner.tick(store, world, rng, players, 0.5f, Difficulty::Normal, hooks);
+  REQUIRE(spawned > 10);
+  CHECK(worst < Spawner::kHerdMax); // never a newcomer into a crowd
+}
+
+TEST_CASE("crowded counts only its own kind, and not tamed pets") {
+  EntityStore store;
+  const glm::vec3 at{10.0f, 100.0f, 10.0f};
+  for (int i = 0; i < Spawner::kHerdMax; ++i) store.spawn(EntityKind::Pig, at + glm::vec3(i, 0, 0));
+  CHECK(Spawner::crowded(store, EntityKind::Pig, at));
+  CHECK_FALSE(Spawner::crowded(store, EntityKind::Cow, at));
+  CHECK_FALSE(Spawner::crowded(store, EntityKind::Pig, at + glm::vec3(Spawner::kHerdRadius + 2, 0, 0)));
+  for (auto &[id, e] : store.all()) {
+    e.pet = PetOwner{};
+  }
+  CHECK_FALSE(Spawner::crowded(store, EntityKind::Pig, at));
+}

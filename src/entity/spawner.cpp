@@ -68,6 +68,15 @@ std::optional<glm::ivec3> Spawner::waterAt(const World &world, int x, int z, Rng
   return glm::ivec3(x, cells[pick], z);
 }
 
+bool Spawner::crowded(const EntityStore &store, EntityKind kind, glm::vec3 at) {
+  int near = 0;
+  for (const auto &[id, e] : store.all())
+    if (e.kind == kind && !e.pet &&
+        glm::length(glm::vec2(e.body.position.x - at.x, e.body.position.z - at.z)) <= kHerdRadius)
+      ++near;
+  return near >= kHerdMax;
+}
+
 void Spawner::tick(EntityStore &store, const World &world, Rng &rng,
                    std::span<const glm::vec3> players, float time_of_day,
                    Difficulty difficulty, const SpawnHooks &hooks) {
@@ -110,6 +119,8 @@ void Spawner::tick(EntityStore &store, const World &world, Rng &rng,
         float y = water ? ground->y + 0.1f : ground->y + 1.0f;
         const glm::vec3 at(x + 0.5f, y, z + 0.5f);
         if (hooks.allow && !hooks.allow(rule, at)) continue;
+        // Land animals and enemies spread out; fish and the like don't mind.
+        if (!water && !cave && crowded(store, rule.kind, at)) continue;
         auto id = store.spawn(rule.kind, at);
         if (Entity *e = id ? store.find(*id) : nullptr) {
           if (rule.hostile) e->health = e->max_health = scaledHealth(e->health, difficulty);
