@@ -30,7 +30,6 @@ constexpr int kMountainRise = 25;
 constexpr float kDesertWetness = 0.35f;
 constexpr float kTropicalWetness = 0.6f;
 constexpr float kForestWetness = 0.55f;
-constexpr float kGroveFreq = 0.007f;
 constexpr float kGroveNoise = 0.25f;
 constexpr float kGroveWetness = 0.35f;
 constexpr float kBambooWarmth = 0.5f;
@@ -54,18 +53,18 @@ BiomeType landBiomeV11(float wx, float wz, bool below_snow) {
   if (warmth < climate::kTundraWarmth) return BiomeType::TUNDRA;
   if (warmth < climate::kTaigaWarmth) return BiomeType::TAIGA;
   // Bamboo forests: groves of their own noise in the warm, wet land.
-  const float bamboo = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x - 4000.0f) * kGroveFreq,
-                                             (wz + g_settings.noise_offset.y - 4000.0f) * kGroveFreq));
-  if (warmth > kBambooWarmth && warmth < climate::kHotWarmth + 0.06f &&
+  const float bamboo = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x - 4000.0f) * climate::groveFreq(),
+                                             (wz + g_settings.noise_offset.y - 4000.0f) * climate::groveFreq()));
+  if (warmth > kBambooWarmth && warmth < climate::hotWarmth() + 0.06f &&
       wetness > kBambooWetness && bamboo > kBambooNoise)
     return BiomeType::BAMBOO_FOREST;
-  if (warmth > climate::kHotWarmth) {
+  if (warmth > climate::hotWarmth()) {
     if (wetness < kDesertWetness) return BiomeType::DESERT;
     if (wetness > kTropicalWetness) return BiomeType::TROPICAL;
     return BiomeType::SAVANNA;
   }
-  const float grove = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x + 3000.0f) * kGroveFreq,
-                                            (wz + g_settings.noise_offset.y + 3000.0f) * kGroveFreq));
+  const float grove = glm::perlin(glm::vec2((wx + g_settings.noise_offset.x + 3000.0f) * climate::groveFreq(),
+                                            (wz + g_settings.noise_offset.y + 3000.0f) * climate::groveFreq()));
   // Cherries need grass to spawn on, so none above the snow line.
   if (below_snow && grove > kGroveNoise && wetness > kGroveWetness) return BiomeType::CHERRY;
   if (wetness > kForestWetness) return BiomeType::FOREST;

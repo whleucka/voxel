@@ -19,6 +19,7 @@ constexpr uint8_t kCaverns = 8;  // great caverns with pillars, a lava sea at th
 constexpr uint8_t kFalls = 9;    // waterfalls and lavafalls pour from cave walls
 constexpr uint8_t kLakes = 10;   // lakes lie in bowls on flat land
 constexpr uint8_t kClimate = 11; // lower land, mountain ranges, a snow line set by temperature
-constexpr uint8_t kLatest = kClimate;
+constexpr uint8_t kBiomes = 12;  // bigger biomes: slower moisture and grove noise, a wider hot belt; v11 otherwise
+constexpr uint8_t kLatest = kBiomes;
 
 } // namespace worldgen

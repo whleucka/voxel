@@ -32,7 +32,13 @@ float temperature(float wx, float wz) {
                         field(wx, wz, 5000.0f, 0.0f, kZoneFreq * 4.0f) * 0.2f,
                     0.0f, 1.0f);
 }
-float moisture(float wx, float wz) { return field(wx, wz, 2000.0f, 0.004f, 0.0055f); }
+float moisture(float wx, float wz) {
+  const float v11 = 0.0055f, v12 = 0.0030f;
+  return field(wx, wz, 2000.0f, 0.004f, g_settings.worldgen >= worldgen::kBiomes ? v12 : v11);
+}
+
+float hotWarmth() { return g_settings.worldgen >= worldgen::kBiomes ? 0.58f : kHotWarmth; }
+float groveFreq() { return g_settings.worldgen >= worldgen::kBiomes ? 0.0035f : 0.007f; }
 
 float warmth(float wx, float wz) {
   return glm::clamp((temperature(wx, wz) - 0.5f) * 1.6f + 0.5f, 0.0f, 1.0f);
@@ -49,7 +55,7 @@ float swampness(float wx, float wz) {
   const float warm = warmth(wx, wz);
   return glm::smoothstep(kSwampWetFrom, kSwampWetTo, wet) *
          glm::smoothstep(kTaigaWarmth, kTaigaWarmth + 0.08f, warm) *
-         (1.0f - glm::smoothstep(kHotWarmth - 0.08f, kHotWarmth, warm));
+         (1.0f - glm::smoothstep(hotWarmth() - 0.08f, hotWarmth(), warm));
 }
 
 int snowLine(float wx, float wz) {

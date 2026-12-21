@@ -158,7 +158,7 @@ std::unique_ptr<Lake> makeLake(int cx, int cz) {
   return nullptr;
 }
 
-// Each worker thread keeps the lakes it has looked at, by square and seed.
+// Each worker thread keeps the lakes it has looked at, by square, seed and generator version.
 const Lake *lakeFor(int cx, int cz) {
   thread_local std::unordered_map<uint64_t, std::unique_ptr<Lake>> cache;
   uint32_t ox, oz;
@@ -167,6 +167,7 @@ const Lake *lakeFor(int cx, int cz) {
   uint64_t key = worldgen::mix(g_settings.world_seed);
   key = worldgen::mix(key ^ ox);
   key = worldgen::mix(key ^ oz);
+  key = worldgen::mix(key ^ g_settings.worldgen); // lakes follow the climate, which follows the version
   key = worldgen::mix(key ^ static_cast<uint32_t>(cx));
   key = worldgen::mix(key ^ static_cast<uint32_t>(cz));
   auto it = cache.find(key);
