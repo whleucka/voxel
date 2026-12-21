@@ -1502,3 +1502,90 @@ TEST_CASE("a bamboo forest stands thick with stalks, each on grass or the stalk 
       }
   CHECK(stalks > 20);
 }
+
+// ─── Version 12: bigger biomes ───
+
+TEST_CASE("worlds made before version 12 keep their biomes") {
+  SeededWorld world(12345, worldgen::kClimate);
+  const int expected[12] = {3, 11, 3, 3, 3, 1, 1, 3, 3, 6, 2, 0};
+  for (int i = 0; i < 12; ++i) {
+    CAPTURE(i);
+    CHECK(static_cast<int>(BiomeManager::getBiomeForChunk(i * 37 - 200, i * 53 - 300)) == expected[i]);
+  }
+  // And the ground itself, which the climate shapes near swamps.
+  const int heights[10] = {120, 115, 101, 109, 82, 102, 131, 108, 80, 66};
+  for (int i = 0; i < 10; ++i) {
+    CAPTURE(i);
+    CHECK(Biome::getHeight({i * 211.0f - 900.0f, i * 173.0f - 700.0f}) == heights[i]);
+  }
+}
+
+TEST_CASE("version 12 has more desert, savanna and tropics than version 11") {
+  auto hotShare = [](uint32_t seed, uint8_t version) {
+    SeededWorld world(seed, version);
+    auto n = biomeCounts();
+    int land = 0;
+    for (auto [b, count] : n) land += b == BiomeType::OCEAN ? 0 : count;
+    return static_cast<float>(n[BiomeType::DESERT] + n[BiomeType::SAVANNA] + n[BiomeType::TROPICAL]) /
+           static_cast<float>(land);
+  };
+  for (uint32_t seed : {12345u, 7u}) {
+    CAPTURE(seed);
+    CHECK(hotShare(seed, worldgen::kBiomes) > hotShare(seed, worldgen::kClimate) + 0.04f);
+  }
+}
+
+TEST_CASE("version 12's biomes come in bigger patches") {
+  // The same land, sampled each way: the patches of savanna are larger.
+  auto meanPatch = [](uint8_t version) {
+    SeededWorld world(12345, version);
+    constexpr int R = 120, N = 2 * R;
+    std::vector<BiomeType> g(N * N);
+    for (int z = 0; z < N; ++z)
+      for (int x = 0; x < N; ++x) g[z * N + x] = BiomeManager::getBiomeForChunk(x - R, z - R);
+    std::vector<char> seen(g.size(), 0);
+    long total = 0;
+    int patches = 0;
+    for (int i = 0; i < N * N; ++i) {
+      if (seen[i] || g[i] != BiomeType::SAVANNA) continue;
+      int size = 0;
+      std::vector<int> stack{i};
+      seen[i] = 1;
+      while (!stack.empty()) {
+        const int c = stack.back();
+        stack.pop_back();
+        ++size;
+        const int x = c % N, z = c / N;
+        for (auto [dx, dz] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+          const int nx = x + dx, nz = z + dz;
+          if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+          const int j = nz * N + nx;
+          if (!seen[j] && g[j] == BiomeType::SAVANNA) {
+            seen[j] = 1;
+            stack.push_back(j);
+          }
+        }
+      }
+      total += size;
+      ++patches;
+    }
+    REQUIRE(patches > 0);
+    return static_cast<float>(total) / static_cast<float>(patches);
+  };
+  CHECK(meanPatch(worldgen::kBiomes) > meanPatch(worldgen::kClimate) * 1.3f);
+}
+
+TEST_CASE("version 12 still has every land biome in a fair share, and none takes over") {
+  SeededWorld world(12345, worldgen::kBiomes);
+  auto n = biomeCounts();
+  int land = 0;
+  for (auto [b, count] : n) land += b == BiomeType::OCEAN ? 0 : count;
+  for (BiomeType b : {BiomeType::PLAINS, BiomeType::MOUNTAIN, BiomeType::DESERT,
+                      BiomeType::TROPICAL, BiomeType::CHERRY, BiomeType::FOREST,
+                      BiomeType::TAIGA, BiomeType::TUNDRA, BiomeType::SAVANNA, BiomeType::SWAMP,
+                      BiomeType::BAMBOO_FOREST}) {
+    CAPTURE(static_cast<int>(b));
+    CHECK(n[b] > land / 80);
+    CHECK(n[b] < land / 3);
+  }
+}

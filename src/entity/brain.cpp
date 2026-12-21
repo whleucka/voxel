@@ -3,6 +3,8 @@
 #include "entity/entity.hpp"
 #include "entity/entity_store.hpp"
 #include "block/block_data.hpp"
+#include "biome/biome_manager.hpp"
+#include "core/constants.hpp"
 #include "world/world.hpp"
 #include <algorithm>
 #include <cmath>
@@ -31,13 +33,18 @@ Intent WanderBrain::think(const Entity &self, const BrainContext &ctx) {
   in.yaw = yaw;
   if (!walking) return in;
 
-  // Water or a cliff ahead: turn around instead of stepping off.
-  if (opts.cautious && self.body.on_ground && !safeAhead(self, world)) {
+  // Water or a cliff ahead, or the land it suits ending: turn around instead
+  // of going on.
+  auto blocked = [&] {
+    return (opts.cautious && self.body.on_ground && !safeAhead(self, world)) ||
+           !habitatAhead(self);
+  };
+  if (blocked()) {
     dir = -dir;
     yaw = std::fmod(yaw + 180.0f, 360.0f);
     in.yaw = yaw;
-    // Unsafe both ways (a narrow ledge): stand still until the next decision.
-    if (!safeAhead(self, world)) {
+    // Blocked both ways (a narrow ledge): stand still until the next decision.
+    if (blocked()) {
       walking = false;
       return in;
     }
@@ -53,6 +60,38 @@ Intent WanderBrain::think(const Entity &self, const BrainContext &ctx) {
                     glm::vec3(dir.x, 0.0f, dir.y) * (self.body.half_width + 0.3f);
   in.jump = self.body.on_ground && self.body.collidesAt(&world, ahead);
   return in;
+}
+
+bool WanderBrain::suits(const Entity &self, int cx, int cz) {
+  for (const ChunkSuit &c : suit_cache)
+    if (c.valid && c.cx == cx && c.cz == cz) return c.ok;
+  const auto &biomes = entityType(self.kind).animal->biomes;
+  const BiomeType here = BiomeManager::getBiomeForChunk(cx, cz);
+  // The sea (and the beaches that count as it) is for the water and cliff
+  // checks to guard, so a turtle can swim out and nothing is stranded on a shore.
+  const bool ok = here == BiomeType::OCEAN ||
+                  std::find(biomes.begin(), biomes.end(), here) != biomes.end();
+  suit_cache[suit_next] = {cx, cz, true, ok};
+  suit_next = (suit_next + 1) % suit_cache.size();
+  return ok;
+}
+
+bool WanderBrain::habitatAhead(const Entity &self) {
+  const EntityTypeDef &def = entityType(self.kind);
+  if (!def.animal || def.animal->biomes.empty() || self.pet) return true;
+  auto chunkOf = [](float v, int size) { return static_cast<int>(std::floor(v / size)); };
+  const glm::vec3 at = self.body.position;
+  const int here_x = chunkOf(at.x, kChunkWidth), here_z = chunkOf(at.z, kChunkDepth);
+  const int ahead_x = chunkOf(at.x + dir.x * kHabitatLook, kChunkWidth);
+  const int ahead_z = chunkOf(at.z + dir.y * kHabitatLook, kChunkDepth);
+  if (ahead_x == here_x && ahead_z == here_z) return true;
+  // Already out of its land (knocked, grown over): it may walk where it likes.
+  if (!suits(self, here_x, here_z)) return true;
+  // Cutting a corner crosses the chunks beside it too.
+  if (ahead_x != here_x && ahead_z != here_z &&
+      (!suits(self, ahead_x, here_z) || !suits(self, here_x, ahead_z)))
+    return false;
+  return suits(self, ahead_x, ahead_z);
 }
 
 // Hit: run straight away from whoever did it, faster than a walk; along a

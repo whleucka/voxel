@@ -1,6 +1,7 @@
 #pragma once
 
 #include "physics/path.hpp"
+#include <array>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <random>
@@ -55,6 +56,7 @@ class WanderBrain : public Brain {
 public:
   static constexpr int kMaxSafeDrop = 2;
   static constexpr float kFleeSpeed = 1.8f; // times the walk speed, while fleeing
+  static constexpr float kHabitatLook = 3.0f; // how far ahead it checks it's still at home
 
   explicit WanderBrain(WanderOptions options = {}) : opts(options) {}
   Intent think(const Entity &self, const BrainContext &ctx) override;
@@ -62,12 +64,19 @@ public:
 private:
   WanderOptions opts;
   bool safeAhead(const Entity &self, const World &world) const;
+  // Wild animals stay in the land they suit: false when the way ahead leaves
+  // their biomes (and they're in them now). Chunks asked about are remembered.
+  bool habitatAhead(const Entity &self);
+  bool suits(const Entity &self, int cx, int cz);
   Intent flee(const Entity &self, const World &world);
 
   int timer_ms = 0;
   bool walking = false;
   glm::vec2 dir{0.0f};
   float yaw = 0.0f;
+  struct ChunkSuit { int cx = 0, cz = 0; bool valid = false, ok = true; };
+  std::array<ChunkSuit, 4> suit_cache{}; // the last few chunks it was asked about
+  size_t suit_next = 0;
 };
 
 // Drifts through water in random 3D directions with pauses, and turns away

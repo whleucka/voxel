@@ -25,6 +25,11 @@ constexpr float kTundraWarmth = 0.2f;
 constexpr float kTaigaWarmth = 0.36f;
 // Warmer than this is hot: desert, savanna or the tropics.
 constexpr float kHotWarmth = 0.64f;
+// From v12 the hot belt is wider, so desert, savanna and the tropics are bigger.
+float hotWarmth();
+// How fast the grove noise (cherry, bamboo) and the moisture change across
+// the land: slower from v12, so the patches are bigger.
+float groveFreq();
 
 // How much of a swamp the land is (v11), 0..1: very wet, and neither cold
 // nor hot. getHeight() flattens the land to the water's edge as this rises,

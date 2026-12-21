@@ -2,6 +2,9 @@
 #include "item/smelting.hpp"
 #include "block/block_data.hpp"
 #include "entity/entity_store.hpp"
+#include "biome/biome_manager.hpp"
+#include "core/seed.hpp"
+#include "core/settings.hpp"
 #include "test_util.hpp"
 #include "world/world.hpp"
 
@@ -514,4 +517,87 @@ TEST_CASE("every animal finds ground to spawn on in each of its biomes") {
       CHECK(found >= 32); // plenty, over a few chunks
     }
   }
+}
+
+// ─── Staying in the land they suit ─────────────────────────────────────
+
+TEST_CASE("a wild animal turns back at the edge of the biomes it suits") {
+  ScopedSeed seed_guard; // before the World, which reads the settings as it generates
+  ScopedWorldgen version(worldgen::kBiomes);
+  g_settings.world_seed = 12345;
+  g_settings.noise_offset = noiseOffsetFor(12345);
+
+  const auto &suits = entityType(EntityKind::Woolly).animal->biomes;
+  auto fits = [&](int cx, int cz) {
+    const BiomeType b = BiomeManager::getBiomeForChunk(cx, cz);
+    return b == BiomeType::OCEAN || std::find(suits.begin(), suits.end(), b) != suits.end();
+  };
+  // A chunk it suits, with one it doesn't just to the east, and land it suits
+  // to the west and along the sides, so it has somewhere to turn back to.
+  std::optional<glm::ivec2> edge;
+  for (int cz = -60; cz < 60 && !edge; ++cz)
+    for (int cx = -60; cx < 60 && !edge; ++cx)
+      if (fits(cx, cz) && !fits(cx + 1, cz) && fits(cx - 1, cz) &&
+          BiomeManager::getBiomeForChunk(cx, cz) != BiomeType::OCEAN)
+        edge = glm::ivec2(cx, cz);
+  REQUIRE(edge);
+
+  World world;
+  for (int dx = -1; dx <= 1; ++dx)
+    for (int dz = -1; dz <= 1; ++dz) world.loadChunkSync(edge->x + dx, edge->y + dz);
+  const int x0 = (edge->x - 1) * kChunkWidth, x1 = (edge->x + 2) * kChunkWidth - 1;
+  const int z0 = (edge->y - 1) * kChunkDepth, z1 = (edge->y + 2) * kChunkDepth - 1;
+  fill(world, {x0, kBase, z0}, {x1, kBase, z1}, BlockType::STONE);
+  fill(world, {x0, kBase + 1, z0}, {x1, kBase + 6, z1}, BlockType::AIR);
+
+  EntityStore store;
+  Rng rng{5};
+  const float east_edge = static_cast<float>((edge->x + 1) * kChunkWidth);
+  const auto id = store.spawn(EntityKind::Woolly, {east_edge - 1.0f, kBase + 1.0f,
+                                                   (edge->y + 0.5f) * kChunkDepth});
+  REQUIRE(id);
+  bool strayed = false;
+  for (int i = 0; i < 20 * 120; ++i) { // two minutes of wandering
+    store.tick(world, rng, {});
+    const glm::vec3 p = store.find(*id)->body.position;
+    // From a chunk it suits, it never sets foot in one that doesn't.
+    strayed |= !fits(static_cast<int>(std::floor(p.x / kChunkWidth)),
+                     static_cast<int>(std::floor(p.z / kChunkDepth)));
+  }
+  CHECK_FALSE(strayed);
+}
+
+TEST_CASE("a turtle may swim out of its tropical shore into the sea") {
+  CHECK(entityType(EntityKind::ShellTurtle).animal->biomes ==
+        std::vector<BiomeType>{BiomeType::TROPICAL});
+  ScopedSeed seed_guard;
+  ScopedWorldgen version(worldgen::kBiomes);
+  // Tropical land with the sea just to the east, in some world or other.
+  std::optional<glm::ivec2> shore;
+  for (uint32_t seed : {12345u, 7u, 99u, 2024u, 31u, 8u}) {
+    g_settings.world_seed = seed;
+    g_settings.noise_offset = noiseOffsetFor(seed);
+    for (int cz = -80; cz < 80 && !shore; ++cz)
+      for (int cx = -80; cx < 80 && !shore; ++cx)
+        if (BiomeManager::getBiomeForChunk(cx, cz) == BiomeType::TROPICAL &&
+            BiomeManager::getBiomeForChunk(cx + 1, cz) == BiomeType::OCEAN)
+          shore = glm::ivec2(cx, cz);
+    if (shore) break;
+  }
+  REQUIRE(shore);
+  World world;
+  for (int dx = 0; dx <= 1; ++dx) world.loadChunkSync(shore->x + dx, shore->y);
+  const int x0 = shore->x * kChunkWidth, z0 = shore->y * kChunkDepth;
+  fill(world, {x0, kBase, z0}, {x0 + 31, kBase + 3, z0 + 15}, BlockType::WATER);
+  EntityStore store;
+  Rng rng{9};
+  const float east_edge = static_cast<float>(x0 + kChunkWidth);
+  const auto id = store.spawn(EntityKind::ShellTurtle, {east_edge - 1.0f, kBase + 1.0f, z0 + 8.0f});
+  REQUIRE(id);
+  float furthest = -1e9f;
+  for (int i = 0; i < 20 * 120; ++i) {
+    store.tick(world, rng, {});
+    furthest = std::max(furthest, store.find(*id)->body.position.x);
+  }
+  CHECK(furthest > east_edge); // it went out over the sea chunk
 }
