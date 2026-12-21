@@ -130,6 +130,6 @@ glm::mat4 Viewmodel::hand() const {
   m *= rotate(sway_yaw_ * 0.1f, {0, 1, 0});
   // A bow drawn is held up toward the middle, and trembles at full draw.
   const float shake = draw_ >= 1.0f ? 0.004f * std::sin(bob_phase_ * 90.0f + draw_ * 40.0f) : 0.0f;
-  m *= move(-0.22f * draw_ + shake, 0.10f * draw_, 0.12f * draw_);
+  m *= move(-0.04f * draw_ + shake, 0.02f * draw_, 0.14f * draw_);
   return m * armTransform(swingProgress(), equip_);
 }
