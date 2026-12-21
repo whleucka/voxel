@@ -163,6 +163,9 @@ bool SettingsPage::draw(Settings &s, bool difficulty_locked) {
   ImGui::SameLine(0, 40 + ImGui::CalcTextSize("Fullscreen").x - ImGui::CalcTextSize("Clouds").x);
   ImGui::Checkbox("Shadows", &s.shadows_enabled);
   ImGui::Checkbox("Minimap", &s.show_minimap);
+  ImGui::Checkbox("Held item", &s.show_held_item);
+  ImGui::SameLine(0, 40);
+  ImGui::Checkbox("View bobbing", &s.view_bobbing);
   ImGui::PopItemWidth();
 
   ImGui::Spacing();

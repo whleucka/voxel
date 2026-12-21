@@ -505,6 +505,17 @@ void Engine::update() {
   }
   updateMining(delta_time);
   updatePlacing(delta_time);
+  {
+    // The hand follows the hotbar and where you look, and bobs while you walk
+    // on the ground.
+    const Camera &look = player->getCamera();
+    const glm::vec3 v = player->getVelocity();
+    const bool walking = player->isOnGround() && !player->isFlyMode() && !player->isInWater() &&
+                         !riding();
+    const ItemStack &held = inventory_view[player->getSelectedHotbarSlot()];
+    viewmodel.update(delta_time, held.empty() ? ItemId::NONE : held.id, look.yaw, look.pitch,
+                     walking ? glm::length(glm::vec2(v.x, v.z)) : 0.0f, g_settings.view_bobbing);
+  }
   blast_effects.update(delta_time);
   {
     const auto block_at = [&](glm::ivec3 p) { return world().getBlockAt(glm::vec3(p) + 0.5f); };
@@ -858,6 +869,17 @@ void Engine::render() {
     }
     if (auto aimed = BlockOutline::target(world(), eye.position, eye.front, reach))
       block_outline.draw(*aimed, BlockOutline::boxes(world(), *aimed), view, proj);
+  }
+
+  // The item in your hand, over everything the world drew: its own near plane
+  // and a cleared depth buffer keep it out of the walls.
+  if (shown_view == CameraView::First && g_settings.show_held_item && !vitals_view.dead &&
+      !inBed()) {
+    const glm::mat4 hand_proj = glm::perspective(
+        glm::radians(g_settings.fov), (float)win_width / (float)win_height, 0.05f, 10.0f);
+    entity_renderer.drawViewmodel(viewmodel.shown(), viewmodel.hand(), view, hand_proj, world(),
+                                  player->getPosition() + glm::vec3(0.0f, 0.6f, 0.0f), view_pos,
+                                  player->viewUnderwater(), session->clock().fractionOfDay());
   }
 
   gpu_timer.end(kGpuScene);
@@ -1792,11 +1814,14 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     if (auto target = aimedEntity(hittable)) {
       engine->connection().send(AttackEntity{*target});
       engine->swinging = true;
+      engine->viewmodel.swing();
     }
     // Survival mines while the button is held (updateMining); creative
     // breaks on the click.
-    else if (ray.hit && !rulesFor(engine->game_mode).timed_mining)
+    else if (ray.hit && !rulesFor(engine->game_mode).timed_mining) {
       engine->connection().send(BreakBlock{ray.block_pos});
+      engine->viewmodel.swing();
+    }
   } else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
     // Feed an animal, else fish with a rod, else eat held food, else place
     // a block.
@@ -1819,6 +1844,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
         engine->connection().send(ReelIn{});
       else
         engine->connection().send(CastLine{cam.front});
+      engine->viewmodel.swing();
     }
     // Lie down in a bed, or at least make it home (crouch to place against
     // it instead).
@@ -1863,12 +1889,16 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
       if (wet.hit && !isWater(wet.block_type) && held.wear >= kCanSplashes &&
           rulesFor(engine->game_mode).timed_mining)
         engine->hud.notice("The watering can is empty. Fill it at some water!", glfwGetTime());
-      else if (wet.hit)
+      else if (wet.hit) {
         engine->connection().send(UseItemOn{wet.block_pos});
+        engine->viewmodel.swing();
+      }
     }
     else if (ray.hit && (toolOf(held.id).kind == ToolKind::Hoe || cropForSeed(held.id) ||
-                         held.id == ItemId::COMPOST))
+                         held.id == ItemId::COMPOST)) {
       engine->connection().send(UseItemOn{ray.block_pos});
+      engine->viewmodel.swing();
+    }
     else if (!held.empty() && itemDef(held.id).food_heal > 0)
       engine->connection().send(EatItem{});
     // Build on the face aimed at (tall grass and the like are built over);
@@ -1876,6 +1906,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     else if (ray.hit) {
       PlaceBlock place = placementFor(ray);
       engine->connection().send(place);
+      engine->viewmodel.swing();
       engine->place_repeat.emplace(place);
       engine->place_repeat->sent(place);
     }
@@ -1955,6 +1986,7 @@ void Engine::updateMining(float dt) {
   mining->seconds += dt;
   mining->progress = need == 0 ? 1.0f : mining->seconds * 1000.0f / need;
   mining->breaking = need > 0; // picked at once: just the break
+  if (!viewmodel.swinging()) viewmodel.swing(); // the tool chops while it works
   if (mining->progress >= 1.0f) {
     connection().send(BreakBlock{ray.block_pos});
     mining.reset(); // the next frame starts on whatever is behind it

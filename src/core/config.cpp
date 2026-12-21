@@ -110,6 +110,9 @@ std::string serializeSettings(const Settings &s, bool blank_seed) {
     << "fov=" << s.fov << "\n"
     << "# The map in the top-left corner (P drops a pin on it).\n"
     << "minimap=" << (s.show_minimap ? "true" : "false") << "\n"
+    << "# The tool in your hand in first person, and whether it bobs as you walk.\n"
+    << "held-item=" << (s.show_held_item ? "true" : "false") << "\n"
+    << "view-bobbing=" << (s.view_bobbing ? "true" : "false") << "\n"
     << "fog-start=" << s.fog_start << "\n"
     << "fog-end=" << s.fog_end << "\n"
     << "mouse-sensitivity=" << s.mouse_sensitivity << "\n"
@@ -220,6 +223,8 @@ void loadServerProperties(const std::string &path) {
     else if (k == "window-height")     applyInt(k, v, g_settings.window_height);
     else if (k == "fov")               applyFloat(k, v, g_settings.fov);
     else if (k == "minimap")           applyBool(k, v, g_settings.show_minimap);
+    else if (k == "held-item")         applyBool(k, v, g_settings.show_held_item);
+    else if (k == "view-bobbing")      applyBool(k, v, g_settings.view_bobbing);
     else if (k == "fog-start")         applyFloat(k, v, g_settings.fog_start);
     else if (k == "fog-end")           applyFloat(k, v, g_settings.fog_end);
     else if (k == "mouse-sensitivity") applyFloat(k, v, g_settings.mouse_sensitivity);

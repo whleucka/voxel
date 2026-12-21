@@ -35,6 +35,8 @@ struct Settings {
   float fov;
   float fog_start;
   float fog_end;
+  bool  show_held_item; // the tool in your hand, in first person
+  bool  view_bobbing;   // it sways as you walk
 
   // Controls
   float mouse_sensitivity;
@@ -69,6 +71,7 @@ struct Settings {
         window_width(1600), window_height(900),
         wireframe(false), vsync(false), fullscreen(true), show_cursor(false),
         fov(70.0f), fog_start(80.0f), fog_end(260.0f),
+        show_held_item(true), view_bobbing(true),
         mouse_sensitivity(0.05f),
         time_scale(35.0f), water_fog_density(0.04f),
         music_volume(0.25f), sfx_volume(0.5f),

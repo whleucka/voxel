@@ -11,7 +11,7 @@ in vec3 vLocalPos;
 
 const vec3 BLOCK_LIGHT_COLOR = vec3(1.0, 0.80, 0.52);
 
-uniform int   uMode;        // 0 = flat colour, 1 = block faces, 2 = item card
+uniform int   uMode;        // 0 = flat colour, 1 = block faces, 2 = item card, 3 = held slab
 uniform vec3  uColor;       // sRGB, for uMode 0
 uniform sampler2D uAtlas;
 uniform vec2  uTileTop;     // atlas UV of each face's tile (top-left)
@@ -47,7 +47,9 @@ void main() {
     } else {
         // Item cards only show their front and back.
         if (uMode == 2 && abs(vLocalNormal.z) < 0.5) discard;
-        vec2 tile = vLocalNormal.y > 0.5  ? uTileTop
+        // A held slab (3) wears one picture on every face, walls included.
+        vec2 tile = uMode == 3            ? uTileSide
+                  : vLocalNormal.y > 0.5  ? uTileTop
                   : vLocalNormal.y < -0.5 ? uTileBottom
                                           : uTileSide;
         vec2 uv = vUV;

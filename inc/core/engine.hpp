@@ -6,6 +6,7 @@
 #include "player/place_repeat.hpp"
 #include "render/camera_view.hpp"
 #include "render/camera.hpp"
+#include "render/viewmodel.hpp"
 #include "audio/audio.hpp"
 #include "audio/footstep_director.hpp"
 #include "audio/lava_bubbles.hpp"
@@ -150,6 +151,7 @@ private:
   };
   std::optional<Mining> mining;
   bool swinging = false; // this press hit a creature: holding it doesn't mine
+  Viewmodel viewmodel;   // the item in your hand in first person
   void updateMining(float dt);
   // The held right button: keeps placing in the first block's layer.
   std::optional<PlaceRepeat> place_repeat;

@@ -195,3 +195,20 @@ TEST_CASE("Reset to defaults keeps the character") {
   s.player_look = PlayerLook{kFigureGirl, 2, 2, 2, 2};
   CHECK(defaultsKeepingIdentity(s).player_look == s.player_look);
 }
+
+TEST_CASE("the held item and view bobbing settings are on by default and round-trip") {
+  CHECK(Settings{}.show_held_item);
+  CHECK(Settings{}.view_bobbing);
+
+  ScopedSettings keep;
+  TempDir dir;
+  std::string path = (dir.path / "voxel.properties").string();
+  g_settings.show_held_item = false;
+  g_settings.view_bobbing = false;
+  REQUIRE(saveServerProperties(path));
+  g_settings.show_held_item = true;
+  g_settings.view_bobbing = true;
+  loadServerProperties(path);
+  CHECK_FALSE(g_settings.show_held_item);
+  CHECK_FALSE(g_settings.view_bobbing);
+}

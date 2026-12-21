@@ -5,6 +5,8 @@
 #include "entity/entity_type.hpp"
 #include "entity/entity_interp.hpp"
 #include "entity/player_model.hpp"
+#include "item/item_mesh.hpp"
+#include "render/viewmodel.hpp"
 #include "render/texture_util.hpp"
 #include "ui/item_icon_geometry.hpp"
 #include "world/world.hpp"
@@ -62,10 +64,16 @@ bool EntityRenderer::init() {
 
   block_tex = loadSrgbTexture("res/block_atlas.png");
   item_tex = loadSrgbTexture("res/item_atlas.png");
+  item_alpha = loadAlphaImage("res/item_atlas.png");
   return block_tex && item_tex;
 }
 
 void EntityRenderer::shutdown() {
+  for (auto &[id, m] : held_meshes) {
+    if (m.vbo) glDeleteBuffers(1, &m.vbo);
+    if (m.vao) glDeleteVertexArrays(1, &m.vao);
+  }
+  held_meshes.clear();
   if (vbo) glDeleteBuffers(1, &vbo);
   if (vao) glDeleteVertexArrays(1, &vao);
   if (preview_fbo) glDeleteFramebuffers(1, &preview_fbo);
@@ -86,6 +94,72 @@ void EntityRenderer::drawBox(const glm::mat4 &entity_model, glm::vec3 offset,
   glUniformMatrix3fv(glGetUniformLocation(shader->ID, "uNormalMat"), 1, GL_FALSE,
                      &normal_mat[0][0]);
   glDrawArrays(GL_TRIANGLES, 0, 36);
+}
+
+const EntityRenderer::HeldMesh &EntityRenderer::heldMesh(ItemId item) const {
+  auto [it, fresh] = held_meshes.try_emplace(static_cast<uint16_t>(item));
+  HeldMesh &m = it->second;
+  if (!fresh) return m;
+  // The picture's pixels: its tile of the atlas.
+  constexpr int kTile = 32;
+  const glm::ivec2 tile = itemDef(item).icon.tile;
+  std::vector<uint8_t> alpha(kTile * kTile, 0);
+  if (item_alpha.width >= (tile.x + 1) * kTile && item_alpha.height >= (tile.y + 1) * kTile)
+    for (int y = 0; y < kTile; ++y)
+      for (int x = 0; x < kTile; ++x)
+        alpha[y * kTile + x] = item_alpha.alpha[(tile.y * kTile + y) * item_alpha.width + tile.x * kTile + x];
+  const ItemMesh mesh = extrudeSprite(alpha, kTile);
+  m.count = mesh.vertexCount();
+  if (m.count == 0) return m;
+  glGenVertexArrays(1, &m.vao);
+  glGenBuffers(1, &m.vbo);
+  glBindVertexArray(m.vao);
+  glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
+  glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(float), mesh.vertices.data(),
+               GL_STATIC_DRAW);
+  const GLsizei stride = 8 * sizeof(float);
+  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void *)0);
+  glEnableVertexAttribArray(0);
+  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void *)(3 * sizeof(float)));
+  glEnableVertexAttribArray(1);
+  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (void *)(6 * sizeof(float)));
+  glEnableVertexAttribArray(2);
+  glBindVertexArray(0);
+  return m;
+}
+
+void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
+                                   const glm::mat4 &projection, const World &world,
+                                   glm::vec3 light_at, glm::vec3 camera_pos, bool underwater,
+                                   float time_of_day) {
+  if (!shader || !heldInHand(item) || !isValidItem(item)) return;
+  const HeldMesh &mesh = heldMesh(item);
+  if (mesh.count == 0) return;
+
+  // Whatever the world left in the depth buffer must not hide it.
+  glClear(GL_DEPTH_BUFFER_BIT);
+  glDisable(GL_CULL_FACE);
+  setScene(view, projection, camera_pos, underwater, time_of_day);
+  setLight(world, light_at);
+  shader->setFloat("uHurt", 0.0f);
+  shader->setFloat("uBurn", 0.0f);
+  shader->setInt("uMode", 3);
+  shader->setFloat("uTileSpan", 1.0f / kItemAtlasTiles);
+  const glm::vec2 tile = iconUv(itemDef(item).icon).uv0;
+  glUniform2fv(glGetUniformLocation(shader->ID, "uTileSide"), 1, &tile[0]);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, item_tex);
+
+  // The hand is placed in view space; the shader lights in world space.
+  const glm::mat4 model = glm::inverse(view) * hand * handheldDisplay();
+  shader->setMat4("uModel", model);
+  const glm::mat3 normal_mat = glm::transpose(glm::inverse(glm::mat3(model)));
+  glUniformMatrix3fv(glGetUniformLocation(shader->ID, "uNormalMat"), 1, GL_FALSE,
+                     &normal_mat[0][0]);
+  glBindVertexArray(mesh.vao);
+  glDrawArrays(GL_TRIANGLES, 0, mesh.count);
+  glBindVertexArray(0);
+  glEnable(GL_CULL_FACE);
 }
 
 void EntityRenderer::drawLine(glm::vec3 from, glm::vec3 to, const World &world) const {

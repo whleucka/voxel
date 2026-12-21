@@ -4,11 +4,14 @@
 #include "render/renderer.hpp"
 #include "render/shader.hpp"
 #include "entity/entity_type.hpp"
+#include "item/item.hpp"
 #include "sim/protocol.hpp"
+#include "render/texture_util.hpp"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <memory>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 class World;
@@ -38,6 +41,14 @@ public:
                 const glm::mat4 &view, const glm::mat4 &projection, glm::vec3 camera_pos,
                 bool underwater, float time_of_day);
 
+  // The item held in front of you, on top of the finished scene: `hand` is
+  // where the Viewmodel has put it (view space), `view` and `projection` are
+  // the viewmodel's own, so it never sinks into a wall. Lit as at `light_at`.
+  // Does nothing for an item that isn't drawn in the hand.
+  void drawViewmodel(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
+                     const glm::mat4 &projection, const World &world, glm::vec3 light_at,
+                     glm::vec3 camera_pos, bool underwater, float time_of_day);
+
   // A character slowly turning in the noon light, on a clear background, for
   // the Character page. Returns the texture it's in. Needs no world.
   GLuint drawPreview(const PlayerLook &look, std::string_view name, int width, int height,
@@ -49,6 +60,16 @@ private:
   GLuint block_tex = 0, item_tex = 0;
   GLuint preview_fbo = 0, preview_tex = 0, preview_depth = 0;
   int preview_width = 0, preview_height = 0;
+
+  // Held items: each flat item's picture turned into a slab, built the first
+  // time it's held.
+  struct HeldMesh {
+    GLuint vao = 0, vbo = 0;
+    int count = 0;
+  };
+  AlphaImage item_alpha; // the item atlas's alpha, to find each picture's pixels
+  mutable std::unordered_map<uint16_t, HeldMesh> held_meshes;
+  const HeldMesh &heldMesh(ItemId item) const;
 
   void setScene(const glm::mat4 &view, const glm::mat4 &projection, glm::vec3 camera_pos,
                 bool underwater, float time_of_day) const;

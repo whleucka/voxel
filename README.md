@@ -295,6 +295,10 @@ it digs six times as fast as stone, its sword hits four times as hard, its
 tools last twelve times as long, and its pickaxe doubles ore half the time.
 Creative breaks everything in one hit, as before.
 
+In first person you see the tool you're holding in your right hand: it
+swings when you hit, dig or build, rises when you change slots, and bobs as
+you walk. Settings has a **Held item** switch and a **View bobbing** one.
+
 ## Armor
 
 Craft armor at a Crafting Table from ingots (copper, gold, iron) or gems (emerald, ruby, diamond): a helmet takes 5, a chestplate 8, leggings 7, gloves 4 and boots 4. Open your inventory and shift-click a piece to put it on (or move it into its slot above the inventory). Other players see what you're wearing.
