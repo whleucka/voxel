@@ -298,6 +298,9 @@ Creative breaks everything in one hit, as before.
 In first person you see the tool you're holding in your right hand: it
 swings when you hit, dig or build, rises when you change slots, and bobs as
 you walk. Settings has a **Held item** switch and a **View bobbing** one.
+Others see it too, and so do you in third person (V): the figure carries the
+tool in its right hand, swings it when you hit, dig or build, and turns its
+head to where you look.
 
 ## Armor
 

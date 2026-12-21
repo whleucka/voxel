@@ -5791,3 +5791,60 @@ TEST_CASE_FIXTURE(EnemyGame, "an elite stays when the sun comes up") {
   CHECK(game.entities().find(elite));
   CHECK_FALSE(game.entities().find(other_one));
 }
+
+// ─── What others see in a player's hand ────────────────────────────────
+
+namespace {
+
+// `viewer`'s latest snapshot's view of player `who`.
+PlayerView viewOf(Game &game, LocalConnection &viewer, PlayerId who) {
+  game.advance(Game::kTickSeconds);
+  auto snap = lastSnapshot(pollAll(viewer));
+  REQUIRE(snap);
+  for (const PlayerView &p : snap->players)
+    if (p.id == who) return p;
+  FAIL("the player isn't in the snapshot");
+  return {};
+}
+
+} // namespace
+
+TEST_CASE_FIXTURE(FightGame, "other players are told what's in a player's hand") {
+  game.findPlayer(id)->inventory.set(game.findPlayer(id)->selected_slot, {});
+  CHECK(viewOf(game, other, id).held == ItemId::NONE);
+  wield(ItemId::IRON_SWORD);
+  CHECK(viewOf(game, other, id).held == ItemId::IRON_SWORD);
+
+  // Changing slots changes it.
+  PlayerState &me = *game.findPlayer(id);
+  me.inventory.set(3, {ItemId::STONE_PICKAXE, 1});
+  run(SelectSlot{3});
+  CHECK(viewOf(game, other, id).held == ItemId::STONE_PICKAXE);
+}
+
+TEST_CASE_FIXTURE(FightGame, "each swing a player makes counts, once, for everyone") {
+  wield(ItemId::IRON_SWORD);
+  const uint8_t before = viewOf(game, other, id).swings;
+
+  run(AttackEntity{target});
+  CHECK(viewOf(game, other, id).swings == uint8_t(before + 1));
+
+  // Too soon after: refused, and no swing.
+  CHECK(reason(run(AttackEntity{target})) == "attack: too soon");
+  CHECK(viewOf(game, other, id).swings == uint8_t(before + 1));
+
+  // Starting in on a block, and building, are swings too.
+  const uint8_t now = viewOf(game, other, id).swings;
+  run(StartBreak{{5, ground, 5}});
+  CHECK(viewOf(game, other, id).swings == uint8_t(now + 1));
+  place({5, ground + 1, 5}, BlockType::STONE);
+  CHECK(viewOf(game, other, id).swings == uint8_t(now + 2));
+}
+
+TEST_CASE_FIXTURE(FightGame, "a swing counted in a snapshot isn't counted again in the next") {
+  wield(ItemId::IRON_SWORD);
+  run(AttackEntity{target});
+  const uint8_t once = viewOf(game, other, id).swings;
+  CHECK(viewOf(game, other, id).swings == once);
+  CHECK(viewOf(game, other, id).swings == once);
+}

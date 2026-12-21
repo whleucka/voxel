@@ -825,6 +825,10 @@ void Engine::render() {
     me.armor = wornBy(inventory_screen.armor());
     me.position = player->getPosition();
     me.yaw = camera.yaw;
+    me.pitch = camera.pitch;
+    const ItemStack &in_hand = inventory_view[player->getSelectedHotbarSlot()];
+    me.held = in_hand.empty() ? ItemId::NONE : in_hand.id;
+    me.swings = viewmodel.swingCount();
     const glm::vec3 velocity = player->getVelocity();
     me.moving = glm::length(glm::vec2(velocity.x, velocity.z)) > 0.5f;
     if (riding_view) {

@@ -45,6 +45,10 @@ enum class EntityKind : uint16_t {
   Shark = 28,       // aggressive, in the deep sea: goes for swimmers
 };
 
+// What a box belongs to, for a player figure's poses: the head turns with
+// where they look, the right arm swings and holds things.
+enum class ModelPart : uint8_t { Body, Head, RightArm };
+
 // One cuboid of a box model, in blocks, relative to the entity's feet
 // (x/z centred on the entity, y up). Facing is -Z at yaw 0.
 struct ModelBox {
@@ -62,6 +66,7 @@ struct ModelBox {
   // Wagging boxes with this set (>= 0) turn instead about the upright line
   // x = 0, z = sweep_z, so a tail built of several boxes sweeps as one.
   float sweep_z = -1.0f;
+  ModelPart part = ModelPart::Body;
 };
 
 // How a wagging tail (ModelBox::wag) moves, turned by `angle` radians.

@@ -143,23 +143,31 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
   setLight(world, light_at);
   shader->setFloat("uHurt", 0.0f);
   shader->setFloat("uBurn", 0.0f);
+
+  // The hand is placed in view space; the shader lights in world space.
+  drawSlab(item, glm::inverse(view) * hand * handheldDisplay());
+  glBindVertexArray(0);
+  glEnable(GL_CULL_FACE);
+}
+
+void EntityRenderer::drawSlab(ItemId item, const glm::mat4 &model) const {
+  if (!isValidItem(item)) return;
+  const HeldMesh &mesh = heldMesh(item);
+  if (mesh.count == 0) return;
   shader->setInt("uMode", 3);
   shader->setFloat("uTileSpan", 1.0f / kItemAtlasTiles);
   const glm::vec2 tile = iconUv(itemDef(item).icon).uv0;
   glUniform2fv(glGetUniformLocation(shader->ID, "uTileSide"), 1, &tile[0]);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, item_tex);
-
-  // The hand is placed in view space; the shader lights in world space.
-  const glm::mat4 model = glm::inverse(view) * hand * handheldDisplay();
   shader->setMat4("uModel", model);
   const glm::mat3 normal_mat = glm::transpose(glm::inverse(glm::mat3(model)));
   glUniformMatrix3fv(glGetUniformLocation(shader->ID, "uNormalMat"), 1, GL_FALSE,
                      &normal_mat[0][0]);
   glBindVertexArray(mesh.vao);
   glDrawArrays(GL_TRIANGLES, 0, mesh.count);
-  glBindVertexArray(0);
-  glEnable(GL_CULL_FACE);
+  glBindVertexArray(vao); // the boxes' cube again
+  shader->setInt("uMode", 0);
 }
 
 void EntityRenderer::drawLine(glm::vec3 from, glm::vec3 to, const World &world) const {
@@ -197,15 +205,17 @@ void EntityRenderer::setLight(const World &world, glm::vec3 position) const {
 void EntityRenderer::drawModel(const std::vector<ModelBox> &model, glm::vec3 position,
                                float yaw, bool moving, const World &world, double now,
                                bool lying, uint8_t collar, float sit_drop, bool wagging,
-                               float scale) const {
+                               float scale, const FigurePose *figure) const {
   setLight(world, position);
-  drawBoxes(model, position, yaw, moving, now, lying, collar, sit_drop, wagging, scale);
+  drawBoxes(model, position, yaw, moving, now, lying, collar, sit_drop, wagging, scale, figure);
 }
 
 void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 position, float yaw,
                                bool moving, double now, bool lying, uint8_t collar,
-                               float sit_drop, bool wagging, float scale) const {
+                               float sit_drop, bool wagging, float scale,
+                               const FigurePose *figure) const {
   const bool sitting = sit_drop > 0.0f;
+  if (lying || sitting) figure = nullptr; // posed standing only
   if (sitting) moving = false;
   // Models face -Z at yaw 0; positive yaw turns toward +X.
   glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), position), -glm::radians(yaw),
@@ -222,12 +232,28 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
   float swing = moving && !lying ? std::sin(static_cast<float>(now) * 10.0f) * glm::radians(30.0f)
                                  : 0.0f;
   if (sitting) m = glm::translate(m, glm::vec3(0.0f, -sit_drop, 0.0f));
+  // A figure's turned head, and its right arm held up or swinging (the walk
+  // swing included, so it takes over from the plain one).
+  const glm::mat4 up = glm::mat4(1.0f);
+  glm::mat4 head_local = up, arm_local = up;
+  if (figure) {
+    head_local = glm::translate(up, figure->neck) *
+                 glm::rotate(up, figure->head_tilt, glm::vec3(1, 0, 0)) *
+                 glm::translate(up, -figure->neck);
+    const float raise = rightArmRaise(swing, figure->holding, figure->swing_progress);
+    arm_local = glm::translate(up, figure->shoulder) * glm::rotate(up, raise, glm::vec3(1, 0, 0)) *
+                glm::translate(up, -figure->shoulder);
+  }
   for (const ModelBox &box : model) {
     if ((box.collar || box.collar_tag) && collar == 0) continue;
     if (sitting && box.swing != 0) continue; // legs tucked under
     shader->setVec3("uColor", box.collar ? collarColour(collar) : box.color);
     if (box.glow) shader->setBool("uGlow", true);
-    if (box.wag && (swing != 0.0f || wagging)) {
+    if (figure && box.part == ModelPart::Head && figure->head_tilt != 0.0f) {
+      drawBox(m, box.offset, box.size, head_local);
+    } else if (figure && figure->arm_posed && box.part == ModelPart::RightArm) {
+      drawBox(m, box.offset, box.size, arm_local);
+    } else if (box.wag && (swing != 0.0f || wagging)) {
       drawBox(m, box.offset, box.size,
               tailWag(box, std::sin(static_cast<float>(now) * 10.0f) * glm::radians(30.0f)));
     } else if (box.swing == 0 || swing == 0.0f) {
@@ -243,6 +269,8 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
     }
     if (box.glow) shader->setBool("uGlow", false);
   }
+  // What's in the hand goes with the arm.
+  if (figure && figure->holding) drawSlab(figure->item, m * arm_local * figure->item_in_hand);
 }
 
 void EntityRenderer::setScene(const glm::mat4 &view, const glm::mat4 &projection,
@@ -487,11 +515,23 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
   shader->setFloat("uBurn", 0.0f);
   for (const PlayerView &p : players) {
     const ResolvedLook look = resolveLook(p.look, p.name);
-    if (p.riding)
+    if (p.riding) {
       drawModel(seatedPlayerModel(look, p.armor), p.position, playerModelYaw(p.yaw), false, world, now);
-    else
-      drawModel(playerModel(look, p.armor), p.position, playerModelYaw(p.yaw), p.moving, world, now,
-                p.sleeping);
+      continue;
+    }
+    SwingTracker &swings = swing_trackers[p.id];
+    swings.see(p.swings, now);
+    FigurePose pose;
+    pose.head_tilt = headTilt(p.pitch);
+    pose.holding = heldInHand(p.held);
+    pose.item = p.held;
+    pose.swing_progress = swings.progress(now);
+    pose.arm_posed = pose.holding || pose.swing_progress > 0.0f;
+    pose.shoulder = rightShoulder(look);
+    pose.neck = neck();
+    pose.item_in_hand = heldItemInHand(look);
+    drawModel(playerModel(look, p.armor), p.position, playerModelYaw(p.yaw), p.moving, world, now,
+              p.sleeping, 0, 0.0f, false, 1.0f, &pose);
   }
 
   glBindVertexArray(0);

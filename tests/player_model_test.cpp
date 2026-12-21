@@ -341,3 +341,95 @@ TEST_CASE("a chestplate covers the arms from shoulder to hand") {
     }
   }
 }
+
+// ─── Posing: the head and the right arm ────────────────────────────────
+
+namespace {
+
+int count(const std::vector<ModelBox> &m, ModelPart part) {
+  return static_cast<int>(
+      std::count_if(m.begin(), m.end(), [&](const ModelBox &b) { return b.part == part; }));
+}
+
+ArmorLook wearing(ItemId helmet, ItemId chest) {
+  ArmorLook a{};
+  a[static_cast<int>(ArmorPiece::Helmet)] = helmet;
+  a[static_cast<int>(ArmorPiece::Chestplate)] = chest;
+  return a;
+}
+
+} // namespace
+
+TEST_CASE("the right arm and its hand are tagged to be posed, and nothing else swinging is") {
+  for (bool girl : {false, true}) {
+    PlayerLook look;
+    look.figure = girl ? kFigureGirl : 0;
+    auto model = playerModel(resolveLook(look, "Bea"));
+    CHECK(count(model, ModelPart::RightArm) == 2); // the arm and the hand
+    for (const ModelBox &b : model)
+      if (b.part == ModelPart::RightArm) {
+        CHECK(b.swing == +1);
+        CHECK(b.offset.x > 0.0f); // the +x side is the right
+      }
+  }
+}
+
+TEST_CASE("the head, its face and hair are tagged to turn with the look") {
+  auto model = playerModel(resolveLook({}, "Bea"));
+  CHECK(count(model, ModelPart::Head) >= 8);
+  for (const ModelBox &b : model)
+    if (b.part == ModelPart::Head) CHECK(b.offset.y >= 1.40f - 0.25f); // up in the head
+  // Nothing from the neck down is.
+  for (const ModelBox &b : model)
+    if (b.offset.y + b.size.y <= 1.40f) CHECK(b.part != ModelPart::Head);
+}
+
+TEST_CASE("worn armor turns with what it covers") {
+  const ArmorLook iron = wearing(armorItem(ArmorMaterial::Iron, ArmorPiece::Helmet),
+                                 armorItem(ArmorMaterial::Iron, ArmorPiece::Chestplate));
+  auto bare = playerModel(resolveLook({}, "Bea"));
+  auto worn = playerModel(resolveLook({}, "Bea"), iron);
+  // A helmet's boxes go with the head; the right sleeve goes with the arm and
+  // the left one stays.
+  CHECK(count(worn, ModelPart::Head) > count(bare, ModelPart::Head));
+  const int sleeves = count(worn, ModelPart::RightArm) - count(bare, ModelPart::RightArm);
+  CHECK(sleeves == 3);
+  for (const ModelBox &b : worn)
+    if (b.part == ModelPart::RightArm) CHECK(b.swing == +1);
+  // And the seated figure's, though it isn't posed, are tagged the same way.
+  CHECK(count(seatedPlayerModel(resolveLook({}, "Bea"), iron), ModelPart::Head) > 8);
+}
+
+TEST_CASE("a held item's handle is in the right fist, its tip forward and up") {
+  for (bool girl : {false, true}) {
+    PlayerLook look;
+    look.figure = girl ? kFigureGirl : 0;
+    const ResolvedLook r = resolveLook(look, "Bea");
+    const glm::mat4 m = heldItemInHand(r);
+    const glm::vec3 grip = glm::vec3(m * glm::vec4(0.2f, 0.2f, 0.0f, 1.0f));
+    const glm::vec3 tip = glm::vec3(m * glm::vec4(0.9f, 0.9f, 0.0f, 1.0f));
+    auto model = playerModel(r);
+    const ModelBox &hand = model[8];
+    CHECK(hand.part == ModelPart::RightArm);
+    // The grip is inside the hand's box.
+    CHECK(grip.x >= hand.offset.x);
+    CHECK(grip.x <= hand.offset.x + hand.size.x);
+    CHECK(grip.y >= hand.offset.y);
+    CHECK(grip.y <= hand.offset.y + hand.size.y);
+    CHECK(grip.z >= hand.offset.z - 0.05f);
+    CHECK(grip.z <= hand.offset.z + hand.size.z + 0.05f);
+    // The tip is out in front (-Z) and higher.
+    CHECK(tip.z < grip.z - 0.05f);
+    CHECK(tip.y > grip.y + 0.25f); // mostly up, a blade raised to strike
+    CHECK(glm::length(tip - grip) > 0.4f);
+    CHECK(glm::length(tip - grip) < 0.9f);
+  }
+}
+
+TEST_CASE("the shoulder and neck are where the arm and head turn") {
+  const ResolvedLook r = resolveLook({}, "Bea");
+  CHECK(rightShoulder(r).y == doctest::Approx(1.40f)); // top of the arm
+  CHECK(rightShoulder(r).x > 0.0f);
+  CHECK(neck().y == doctest::Approx(1.40f));          // bottom of the head
+  CHECK(neck().x == 0.0f);
+}

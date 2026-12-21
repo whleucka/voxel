@@ -61,6 +61,7 @@ void Viewmodel::swing() {
   if (!swinging_ || swing_t_ >= kSwingSeconds * 0.5f) {
     swinging_ = true;
     swing_t_ = 0.0f;
+    ++swing_count_;
   }
 }
 

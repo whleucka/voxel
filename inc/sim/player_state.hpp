@@ -65,6 +65,7 @@ struct PlayerState {
   Activity activity;       // from the latest MovePlayer
   int dead_ms = 0;         // time spent dead, toward respawn
   int attack_cooldown_ms = 0;
+  uint8_t swings = 0;      // counted for everyone who can see them (PlayerView::swings)
   int prick_cooldown_ms = 0; // until a cactus can prick them again
   int burning_ms = 0;        // alight from lava: time left
   int burn_tick_ms = 0;      // toward the next point of burn damage

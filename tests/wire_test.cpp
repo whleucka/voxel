@@ -224,7 +224,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 46);
+  CHECK(wire::kProtocolVersion == 47);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);
@@ -443,4 +443,23 @@ TEST_CASE("a player's look crosses the wire") {
 
   MapPlayers marks{{{2, "Bea", {0.0f, 64.0f, 0.0f}, 45.0f, look}}};
   CHECK(std::get<MapPlayers>(*wire::decodeEvent(enc(Event{marks}))).players[0].look == look);
+}
+
+TEST_CASE("what a player holds, and their swings, cross the wire") {
+  EntitySnapshot snap;
+  PlayerView view;
+  view.name = "Bea";
+  view.held = ItemId::IRON_SWORD;
+  view.swings = 200;
+  snap.players.push_back(view);
+  auto back = std::get<EntitySnapshot>(*wire::decodeEvent(enc(Event{snap})));
+  CHECK(back.players[0].held == ItemId::IRON_SWORD);
+  CHECK(back.players[0].swings == 200);
+
+  // An empty hand, and a made-up item, which is refused.
+  snap.players[0].held = ItemId::NONE;
+  back = std::get<EntitySnapshot>(*wire::decodeEvent(enc(Event{snap})));
+  CHECK(back.players[0].held == ItemId::NONE);
+  snap.players[0].held = static_cast<ItemId>(60000);
+  CHECK_FALSE(wire::decodeEvent(enc(Event{snap})));
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "entity/arm_pose.hpp"
 #include "item/item.hpp"
 #include <glm/glm.hpp>
 
@@ -14,7 +15,6 @@
 // What is drawn in the hand. So far: tools and weapons.
 bool heldInHand(ItemId id);
 
-constexpr float kSwingSeconds = 0.3f;  // one swing, 6 ticks at 20 per second
 constexpr float kEquipPerSecond = 6.0f; // raising or lowering takes about 1/6 s
 
 // The hand's pose, at the grip: `swing` 0..1 through a swing (0 at rest),
@@ -34,6 +34,8 @@ public:
   // so quick clicks make quick swings and never cut one short.
   void swing();
   bool swinging() const { return swinging_; }
+  // Goes up by one each time a swing starts: what other players are told.
+  uint8_t swingCount() const { return swing_count_; }
 
   // Advances by `dt` seconds. `held` is what the hotbar has selected, `yaw`
   // and `pitch` where the player looks (degrees), `speed` how fast they're
@@ -53,6 +55,7 @@ private:
   ItemId shown_ = ItemId::NONE;
   float equip_ = 0.0f;
   bool swinging_ = false;
+  uint8_t swing_count_ = 0;
   float swing_t_ = 0.0f;
   float bob_ = 0.0f;       // how strongly it bobs, easing in and out
   float bob_phase_ = 0.0f; // grows with the distance walked

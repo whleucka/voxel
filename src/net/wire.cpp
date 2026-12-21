@@ -148,7 +148,7 @@ template <class IO> void fields(IO &io, PlayerLook &m) {
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
   io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,
-     m.armor, m.level);
+     m.armor, m.level, m.held, m.swings);
 }
 
 // Commands

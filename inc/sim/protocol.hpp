@@ -307,6 +307,10 @@ struct PlayerView {
   PlayerLook look = {};
   ArmorLook armor = {};     // what they're wearing
   uint8_t level = 0;        // for their name tag
+  ItemId held = ItemId::NONE; // what's in their hand (the selected slot)
+  // Goes up by one (and wraps) each time they swing: hit, dig, build or use.
+  // A change is a swing, however many arrive between two snapshots.
+  uint8_t swings = 0;
 };
 
 // Every entity and other player within range of this player, sent every tick.

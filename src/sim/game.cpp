@@ -652,7 +652,8 @@ void Game::sendEntitySnapshots() {
                               other.riding ? other.riding->boat : 0,
                               static_cast<uint8_t>(other.riding ? other.riding->seat : 0),
                               other.look, wornBy(other.inventory.armor()),
-                              static_cast<uint8_t>(levelFor(other.xp))});
+                              static_cast<uint8_t>(levelFor(other.xp)),
+                              other.inventory.slot(other.selected_slot).id, other.swings});
     }
     client.link->deliver(std::move(snap));
   }
@@ -1131,6 +1132,7 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
     ps->breaking.reset();
   }
 
+  ++ps->swings;
   const bool natural = !world_.edited(cmd.pos); // asked before it's cleared
   const BlockType dug = target;
   const bool ripe = isCrop(target) && cropRipe(target);
@@ -1197,6 +1199,7 @@ void Game::apply(Client &client, const StartBreak &cmd) {
   PlayerState *ps = playerFor(client);
   if (!ps || ps->vitals.dead() || ps->riding) return;
   ps->breaking = PlayerState::Breaking{cmd.pos, nowMs()};
+  ++ps->swings; // they've started in on it
 }
 
 bool Game::wearHeldTool(Client &client, PlayerState &ps) {
@@ -1239,6 +1242,7 @@ void Game::apply(Client &client, const PlaceBlock &cmd) {
   int cx = static_cast<int>(std::floor(static_cast<float>(cmd.pos.x) / kChunkWidth));
   int cz = static_cast<int>(std::floor(static_cast<float>(cmd.pos.z) / kChunkDepth));
   if (!world_.hasChunk(cx, cz)) return reject(client, "place: chunk not loaded");
+  ++ps->swings;
 
   BlockType placed = *block;
   glm::ivec3 pos = cmd.pos;
@@ -1855,6 +1859,7 @@ void Game::apply(Client &client, const UseItemOn &cmd) {
     return reject(client, "use: outside world height");
   if (!inReach(*ps, cmd.pos)) return reject(client, "use: out of reach");
   if (!chunkLoaded(world_, cmd.pos)) return reject(client, "use: chunk not loaded");
+  ++ps->swings;
 
   // A ripe bush is picked and a cake eaten, whatever's in hand.
   const BlockType target = world_.getBlockAt(glm::vec3(cmd.pos) + 0.5f);
@@ -2565,6 +2570,7 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   if (!inReachOf(*ps, *e)) return reject(client, "attack: out of reach");
 
   ps->attack_cooldown_ms = kAttackCooldownMs;
+  ++ps->swings;
   const ItemId held = ps->inventory.slot(ps->selected_slot).id;
   int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
   if (hasFeat(*ps, Feat::MonsterHunter) && (isEnemy(e->kind) || isAggressive(e->kind)))

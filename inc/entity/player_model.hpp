@@ -15,6 +15,14 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
 // The same figure sitting: hips at the feet position (a seat's top), legs
 // out in front, arms down, nothing swinging.
 std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor = {});
+// Where the right arm turns (the shoulder) and the head does (the neck), in
+// the standing figure's own space, for posing its ModelPart boxes.
+glm::vec3 rightShoulder(const ResolvedLook &look);
+glm::vec3 neck();
+// Where a held flat item's slab (x and y over 0..1, see item/item_mesh.hpp)
+// goes while the arm hangs at rest, in the standing figure's space: in the
+// right hand. Turn it with the arm to follow the hand.
+glm::mat4 heldItemInHand(const ResolvedLook &look);
 // PlayerView::yaw is the camera's (0 = +X, -90 = -Z); models use 0 = -Z.
 inline float playerModelYaw(float camera_yaw) { return camera_yaw + 90.0f; }
 

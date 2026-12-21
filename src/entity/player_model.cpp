@@ -1,10 +1,12 @@
 #include "entity/player_model.hpp"
+#include <glm/gtc/matrix_transform.hpp>
 #include <utility>
 
 namespace {
 
 // The head, its bottom at height `y`: the same standing and sitting.
 void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
+  const size_t first = m.size();
   const glm::vec3 white{0.95f, 0.95f, 0.93f}, lash{0.06f, 0.05f, 0.06f};
   const glm::vec3 nose = look.skin * 0.88f;
   const glm::vec3 mouth = look.skin * glm::vec3(0.62f, 0.42f, 0.42f);
@@ -30,6 +32,7 @@ void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
     for (float x : {-0.225f, 0.20f}) // ears
       m.push_back({{x, y + 0.13f, -0.04f}, {0.025f, 0.09f, 0.08f}, look.skin});
   }
+  for (size_t i = first; i < m.size(); ++i) m[i].part = ModelPart::Head;
 }
 
 // The girl's narrower body, arms and legs, or the boy's.
@@ -77,8 +80,10 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
     return true;
   };
   // By opposite corners. `pivot_y` matters to swinging boxes only.
+  ModelPart part = ModelPart::Body; // what the boxes being added belong to
   auto box = [&](glm::vec3 lo, glm::vec3 hi, glm::vec3 c, int swing = 0, float pivot_y = -1.0f) {
     m.push_back(cuff(lo, hi - lo, c, seated ? 0 : swing, pivot_y));
+    m.back().part = part;
   };
   // Left then right: where each leg starts and its swing.
   const std::array<std::pair<float, int>, 2> legs = {
@@ -94,11 +99,14 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
   // The same for an arm, mirrored about the body's middle.
   auto aroundArm = [&](int i, float out, float in, float y0, float y1, float z, glm::vec3 c) {
     const float lo = -b.arm_x - out, hi = -b.body_x + in;
+    part = i == 1 ? ModelPart::RightArm : ModelPart::Body;
     box({i == 0 ? lo : -hi, y0 + drop, -z}, {i == 0 ? hi : -lo, y1 + drop, z}, c,
         i == 0 ? -1 : +1, 1.40f);
+    part = ModelPart::Body;
   };
 
   if (wears(ArmorPiece::Helmet)) {
+    part = ModelPart::Head;
     const float y = 1.40f + drop; // the head's bottom; the face stays bare
     box({-0.245f, y + 0.29f, -0.245f}, {0.245f, y + 0.45f, 0.245f}, color);
     box({-0.252f, y + 0.288f, -0.252f}, {0.252f, y + 0.325f, 0.252f}, trim); // brim
@@ -106,6 +114,7 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
     for (float x : {-0.235f, 0.205f}) // over the ears
       box({x, y + 0.05f, -0.17f}, {x + 0.03f, y + 0.30f, 0.232f}, color);
     box({-0.23f, y + 0.06f, 0.19f}, {0.23f, y + 0.305f, 0.238f}, color); // neck guard
+    part = ModelPart::Body;
   }
   if (wears(ArmorPiece::Chestplate)) {
     const float x = b.body_x + 0.012f;
@@ -169,9 +178,30 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
       cuff({-b.arm_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, -1, 1.40f), // hands
       cuff({b.body_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, +1, 1.40f),
   };
+  m[6].part = m[8].part = ModelPart::RightArm; // the right arm and its hand
   addHead(m, look, 1.40f);
   addArmor(m, look, armor, false);
   return m;
+}
+
+glm::vec3 rightShoulder(const ResolvedLook &look) {
+  const Build b = buildOf(look);
+  return {b.body_x + b.arm_w * 0.5f, 1.40f, 0.0f};
+}
+
+glm::vec3 neck() { return {0.0f, 1.40f, 0.0f}; }
+
+glm::mat4 heldItemInHand(const ResolvedLook &look) {
+  const Build b = buildOf(look);
+  // The grip is the middle of the right fist: the handle is in it and the
+  // blade comes out of the top. The picture's tip points mostly up and a little
+  // forward, like a blade raised ready to strike, its flat side turned out and forward so it shows from the front as
+  // well as the side; held by its handle (the lower left corner of the picture).
+  glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.84f, -0.02f});
+  m = glm::rotate(m, glm::radians(105.0f), {0, 1, 0});
+  m = glm::rotate(m, glm::radians(20.0f), {0, 0, 1});
+  m = glm::scale(m, glm::vec3(0.62f));
+  return glm::translate(m, {-0.2f, -0.2f, 0.0f});
 }
 
 std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor) {

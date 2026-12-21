@@ -16,7 +16,7 @@
 //          values; strings are u16 length + bytes.
 namespace wire {
 
-constexpr uint16_t kProtocolVersion = 46; // 46: combat dice, armor that blocks
+constexpr uint16_t kProtocolVersion = 47; // 47: held item and swings in PlayerView
 constexpr uint32_t kMaxFrame = 4 * 1024 * 1024;
 
 std::vector<uint8_t> encode(const Command &cmd);
