@@ -28,9 +28,19 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 
 Engine::~Engine() { cleanup(); }
+
+void Engine::setShot(ShotPlan plan) {
+  g_settings.fullscreen = false;
+  g_settings.vsync = false;
+  g_settings.window_width = plan.width;
+  g_settings.window_height = plan.height;
+  g_settings.world_seed = plan.seed;
+  shot = ShotRun{std::move(plan)};
+}
 
 bool Engine::init() {
   // world_seed was already resolved from voxel.properties (blank = random).
@@ -68,6 +78,7 @@ bool Engine::init() {
   last_x = win_width / 2.0f;
   last_y = win_height / 2.0f;
 
+  if (shot) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE); // drawn off screen
   window = glfwCreateWindow(win_width, win_height, win_title.c_str(),
                             g_settings.fullscreen ? primaryMonitor : nullptr,
                             nullptr);
@@ -102,6 +113,7 @@ bool Engine::init() {
   glClearDepth(1.0);
   glDepthRange(0.0, 1.0);
   glViewport(0, 0, win_width, win_height);
+  if (shot) shotCreateTarget();
 
   glfwSwapInterval(g_settings.vsync ? 1 : 0);
   shown_vsync = g_settings.vsync;
@@ -143,6 +155,7 @@ void Engine::run() {
     updateCursor();
     updateMusic();
 
+    if (shot) shotBeforeFrame();
     const bool in_game = playing();
     if (in_game) {
       {
@@ -152,9 +165,13 @@ void Engine::run() {
       update();
       if (playing()) render(); // the update may have ended the game
       if (playing()) updateFootsteps(); // after render, which moves the others
+    } else if (shot) {
+      glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     } else {
       menuFrame();
     }
+    if (shot) shotAfterFrame();
 
     const double swap_start = glfwGetTime();
     glfwSwapBuffers(window);
@@ -309,8 +326,121 @@ void Engine::menuFrame() {
   else if (choice.kind != TitleMenu::Choice::None) startFromMenu(choice);
 }
 
+void Engine::shotCreateTarget() {
+  ShotRun &s = *shot;
+  glGenTextures(1, &s.color);
+  glBindTexture(GL_TEXTURE_2D, s.color);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, s.plan.width, s.plan.height, 0, GL_RGBA,
+               GL_UNSIGNED_BYTE, nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glGenRenderbuffers(1, &s.depth);
+  glBindRenderbuffer(GL_RENDERBUFFER, s.depth);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, s.plan.width, s.plan.height);
+  glGenFramebuffers(1, &s.fbo);
+  glBindFramebuffer(GL_FRAMEBUFFER, s.fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s.color, 0);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s.depth);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    shotFail("can't make an off-screen buffer");
+}
+
+void Engine::shotFail(const std::string &why) {
+  std::cerr << "[shot] " << why << "\n";
+  exit_code = 1;
+  glfwSetWindowShouldClose(window, true);
+}
+
+// Each frame of a screenshot run: draw into the off-screen buffer, and move the
+// scene along one step (give the item, pick the view, wait, swing, snap).
+void Engine::shotBeforeFrame() {
+  ShotRun &s = *shot;
+  using Stage = ShotRun::Stage;
+  glBindFramebuffer(GL_FRAMEBUFFER, s.fbo);
+  glViewport(0, 0, s.plan.width, s.plan.height);
+  win_width = s.plan.width;
+  win_height = s.plan.height;
+  const double now = glfwGetTime();
+  switch (s.stage) {
+  case Stage::Start: {
+    // Always a fresh world of its own: never a person's save.
+    std::error_code ignored;
+    std::filesystem::remove_all(WorldSave::worldDir("shot"), ignored);
+    TitleMenu::Choice choice;
+    choice.kind = TitleMenu::Choice::Play;
+    choice.world = "shot";
+    startWorld(choice);
+    s.stage = Stage::Load;
+    s.since = now;
+    break;
+  }
+  case Stage::Load:
+    if (playing()) {
+      s.stage = Stage::Give;
+      s.since = now;
+    } else if (now - s.since > 60.0) {
+      shotFail("the world didn't load");
+    }
+    break;
+  case Stage::Give:
+    if (now - s.since >= s.plan.wait) {
+      connection().send(SetTimeOfDay{43200.0f}); // noon
+      if (s.plan.hold) connection().send(GiveItem{*s.plan.hold, 1});
+      s.stage = Stage::Equip;
+      s.since = now;
+    }
+    break;
+  case Stage::Equip:
+    if (now - s.since >= 0.5) {
+      if (s.plan.hold) {
+        for (int i = 0; i < kHotbarSlots; ++i)
+          if (inventory_view[i].id == *s.plan.hold) selectSlot(i);
+      }
+      camera_view = s.plan.view == "first"    ? CameraView::First
+                    : s.plan.view == "behind" ? CameraView::Behind
+                                              : CameraView::Front;
+      s.stage = Stage::Settle;
+      s.since = now;
+    }
+    break;
+  case Stage::Settle:
+    if (now - s.since >= 1.5) { // the item has risen, the camera has settled
+      s.capture_at = now + 0.5;
+      s.swing_at = s.capture_at - std::max(s.plan.swing, 0.0f) * kSwingSeconds;
+      s.stage = Stage::Capture;
+    }
+    break;
+  case Stage::Capture:
+    if (s.plan.swing >= 0.0f && !s.swung && now >= s.swing_at) {
+      viewmodel.swing();
+      s.swung = true;
+    }
+    if (now >= s.capture_at) s.snap = true;
+    break;
+  }
+}
+
+void Engine::shotAfterFrame() {
+  ShotRun &s = *shot;
+  if (!s.snap) return;
+  const int w = s.plan.width, h = s.plan.height;
+  std::vector<uint8_t> px(static_cast<size_t>(w) * h * 3), flipped(px.size());
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+  for (int y = 0; y < h; ++y) // GL's rows run bottom to top
+    std::copy_n(px.begin() + static_cast<size_t>(y) * w * 3, w * 3,
+                flipped.begin() + static_cast<size_t>(h - 1 - y) * w * 3);
+  if (writePng(s.plan.path, w, h, flipped)) std::cout << "[shot] wrote " << s.plan.path << "\n";
+  else shotFail("can't write " + s.plan.path);
+  glfwSetWindowShouldClose(window, true);
+}
+
 void Engine::startFromMenu(const TitleMenu::Choice &choice) {
   saveServerProperties(); // remember the name (and the last world) for next time
+  startWorld(choice);
+}
+
+void Engine::startWorld(const TitleMenu::Choice &choice) {
   // World generation reads the global seed: the scene must be gone first.
   scene.close();
 
@@ -826,10 +956,14 @@ void Engine::render() {
     me.position = player->getPosition();
     me.yaw = camera.yaw;
     me.pitch = camera.pitch;
+    if (shot) { // a screenshot run poses the figure
+      me.yaw += shot->plan.spin;
+      me.pitch = shot->plan.pitch;
+    }
     const ItemStack &in_hand = inventory_view[player->getSelectedHotbarSlot()];
     me.held = in_hand.empty() ? ItemId::NONE : in_hand.id;
     me.swings = viewmodel.swingCount();
-    me.crouch = player->isCrouching();
+    me.crouch = player->isCrouching() || (shot && shot->plan.crouch);
     const glm::vec3 velocity = player->getVelocity();
     me.moving = glm::length(glm::vec2(velocity.x, velocity.z)) > 0.5f;
     if (riding_view) {

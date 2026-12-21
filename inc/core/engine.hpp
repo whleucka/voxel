@@ -11,6 +11,7 @@
 #include "audio/footstep_director.hpp"
 #include "audio/lava_bubbles.hpp"
 #include "core/frame_profile.hpp"
+#include "core/shot.hpp"
 #include "core/session.hpp"
 #include "ui/xp_view.hpp"
 #include "ui/combat_text.hpp"
@@ -40,6 +41,11 @@ public:
 
   bool init();
   void run();
+
+  // A screenshot run (see core/shot.hpp): call before init().
+  void setShot(ShotPlan plan);
+  // 0 unless a screenshot run failed.
+  int exitCode() const { return exit_code; }
 
 private:
   GLFWwindow *window = nullptr;
@@ -186,6 +192,23 @@ private:
   Connection &connection() { return session->connection(); }
   // Starts playing in `s` with fresh client-side state.
   void startSession(std::unique_ptr<Session> s);
+  // Opens `choice`'s world as a single player game.
+  void startWorld(const TitleMenu::Choice &choice);
+
+  // A screenshot run: the steps from an empty window to a saved picture.
+  struct ShotRun {
+    ShotPlan plan;
+    enum class Stage { Start, Load, Give, Equip, Settle, Capture } stage = Stage::Start;
+    double since = 0.0, capture_at = 0.0, swing_at = 0.0;
+    bool swung = false, snap = false;
+    GLuint fbo = 0, color = 0, depth = 0;
+  };
+  std::optional<ShotRun> shot;
+  int exit_code = 0;
+  void shotCreateTarget();
+  void shotBeforeFrame();
+  void shotAfterFrame();
+  void shotFail(const std::string &why);
   // Saves and leaves the current game, back to the menu with `message`.
   void endSession(std::string message = {});
   bool playing() const { return session && player; }

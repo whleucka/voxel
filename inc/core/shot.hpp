@@ -1,0 +1,38 @@
+#pragma once
+
+#include "item/item.hpp"
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+// A screenshot run: `./bin/app --shot out.png ...` starts a throwaway world in
+// a hidden window, sets up a scene, saves one picture and quits. For checking
+// how things look without a person at the keyboard. Pure parsing and file
+// writing here; the Engine does the rest.
+struct ShotPlan {
+  std::string path;              // where the PNG goes
+  std::string view = "front";    // first, behind or front
+  std::optional<ItemId> hold;    // given and held (a name or an id)
+  float swing = -1.0f;           // 0..1 through a swing at the moment of the shot; < 0: none
+  bool crouch = false;
+  float spin = 0.0f;             // turns the figure (not the camera), degrees
+  float pitch = 0.0f;            // where the player looks, degrees; up is positive
+  float wait = 4.0f;             // seconds for the world to load before setting up
+  int width = 900, height = 700;
+  uint32_t seed = 12345;         // the throwaway world's
+};
+
+// The `--shot` run asked for by `args` (without the program name), or nothing
+// when `--shot` isn't there. A mistake in the arguments leaves `error` set.
+std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::string &error);
+
+// An item by its name (any case) or its number.
+std::optional<ItemId> itemByName(const std::string &name);
+
+// `rgb` is width x height pixels of 3 bytes, top row first. False if the file
+// can't be written.
+bool writePng(const std::string &path, int width, int height, std::span<const uint8_t> rgb);
+// The same, as the bytes of the file.
+std::vector<uint8_t> encodePng(int width, int height, std::span<const uint8_t> rgb);

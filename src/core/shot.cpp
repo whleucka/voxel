@@ -1,0 +1,176 @@
+#include "core/shot.hpp"
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <charconv>
+#include <cstdio>
+
+namespace {
+
+std::string lower(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+  return s;
+}
+
+template <class T> bool number(const std::string &s, T &out) {
+  const char *end = s.data() + s.size();
+  return !s.empty() && std::from_chars(s.data(), end, out).ptr == end;
+}
+
+bool floatNumber(const std::string &s, float &out) {
+  try {
+    size_t used = 0;
+    out = std::stof(s, &used);
+    return used == s.size();
+  } catch (...) {
+    return false;
+  }
+}
+
+uint32_t crc32(const uint8_t *data, size_t n, uint32_t crc = 0) {
+  static const std::array<uint32_t, 256> table = [] {
+    std::array<uint32_t, 256> t{};
+    for (uint32_t i = 0; i < 256; ++i) {
+      uint32_t c = i;
+      for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+      t[i] = c;
+    }
+    return t;
+  }();
+  crc = ~crc;
+  for (size_t i = 0; i < n; ++i) crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+  return ~crc;
+}
+
+void put32(std::vector<uint8_t> &out, uint32_t v) {
+  for (int shift = 24; shift >= 0; shift -= 8) out.push_back(static_cast<uint8_t>(v >> shift));
+}
+
+void chunk(std::vector<uint8_t> &out, const char type[4], const std::vector<uint8_t> &data) {
+  put32(out, static_cast<uint32_t>(data.size()));
+  const size_t from = out.size();
+  out.insert(out.end(), type, type + 4);
+  out.insert(out.end(), data.begin(), data.end());
+  put32(out, crc32(out.data() + from, out.size() - from));
+}
+
+} // namespace
+
+std::optional<ItemId> itemByName(const std::string &name) {
+  uint32_t id = 0;
+  if (number(name, id)) {
+    const ItemId item = static_cast<ItemId>(id);
+    if (isValidItem(item)) return item;
+    return std::nullopt;
+  }
+  const std::string want = lower(name);
+  for (uint32_t i = 1; i <= static_cast<uint32_t>(kLastMaterialItem); ++i) {
+    const ItemId item = static_cast<ItemId>(i);
+    if (isValidItem(item) && lower(std::string(itemDef(item).name)) == want) return item;
+  }
+  return std::nullopt;
+}
+
+std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::string &error) {
+  error.clear();
+  if (std::find(args.begin(), args.end(), "--shot") == args.end()) return std::nullopt;
+  ShotPlan plan;
+  auto bad = [&](const std::string &why) {
+    error = why;
+    return std::nullopt;
+  };
+  for (size_t i = 0; i < args.size(); ++i) {
+    const std::string &a = args[i];
+    auto value = [&]() -> const std::string * { return i + 1 < args.size() ? &args[++i] : nullptr; };
+    if (a == "--crouch") {
+      plan.crouch = true;
+      continue;
+    }
+    const bool known = a == "--shot" || a == "--view" || a == "--hold" || a == "--swing" ||
+                       a == "--spin" || a == "--pitch" || a == "--wait" || a == "--size" ||
+                       a == "--seed";
+    if (!known) return bad("unknown argument " + a);
+    const std::string *v = value();
+    if (!v) return bad(a + " needs a value");
+    if (a == "--shot") {
+      plan.path = *v;
+    } else if (a == "--view") {
+      if (*v != "first" && *v != "behind" && *v != "front") return bad("--view is first, behind or front");
+      plan.view = *v;
+    } else if (a == "--hold") {
+      plan.hold = itemByName(*v);
+      if (!plan.hold) return bad("no item called " + *v);
+    } else if (a == "--swing") {
+      if (!floatNumber(*v, plan.swing) || plan.swing < 0.0f || plan.swing > 1.0f)
+        return bad("--swing is 0 to 1");
+    } else if (a == "--spin") {
+      if (!floatNumber(*v, plan.spin)) return bad("--spin is degrees");
+    } else if (a == "--pitch") {
+      if (!floatNumber(*v, plan.pitch) || plan.pitch < -89.0f || plan.pitch > 89.0f)
+        return bad("--pitch is -89 to 89");
+    } else if (a == "--wait") {
+      if (!floatNumber(*v, plan.wait) || plan.wait < 0.0f || plan.wait > 120.0f)
+        return bad("--wait is 0 to 120 seconds");
+    } else if (a == "--seed") {
+      if (!number(*v, plan.seed)) return bad("--seed is a number");
+    } else if (a == "--size") {
+      const size_t x = v->find('x');
+      if (x == std::string::npos || !number(v->substr(0, x), plan.width) ||
+          !number(v->substr(x + 1), plan.height) || plan.width < 64 || plan.height < 64 ||
+          plan.width > 4096 || plan.height > 4096)
+        return bad("--size is WIDTHxHEIGHT, 64 to 4096");
+    }
+  }
+  if (plan.path.empty()) return bad("--shot needs a file name");
+  return plan;
+}
+
+std::vector<uint8_t> encodePng(int width, int height, std::span<const uint8_t> rgb) {
+  // Each row is a filter byte (none) and its pixels.
+  std::vector<uint8_t> raw;
+  raw.reserve(static_cast<size_t>(height) * (width * 3 + 1));
+  for (int y = 0; y < height; ++y) {
+    raw.push_back(0);
+    raw.insert(raw.end(), rgb.begin() + static_cast<size_t>(y) * width * 3,
+               rgb.begin() + static_cast<size_t>(y + 1) * width * 3);
+  }
+  // zlib, with the data in stored (uncompressed) blocks: big but simple.
+  std::vector<uint8_t> z = {0x78, 0x01};
+  uint32_t a = 1, b = 0;
+  for (uint8_t byte : raw) {
+    a = (a + byte) % 65521;
+    b = (b + a) % 65521;
+  }
+  for (size_t at = 0; at < raw.size() || at == 0;) {
+    const size_t n = std::min<size_t>(65535, raw.size() - at);
+    const bool last = at + n >= raw.size();
+    z.push_back(last ? 1 : 0);
+    z.push_back(static_cast<uint8_t>(n & 0xFF));
+    z.push_back(static_cast<uint8_t>(n >> 8));
+    z.push_back(static_cast<uint8_t>(~n & 0xFF));
+    z.push_back(static_cast<uint8_t>((~n >> 8) & 0xFF));
+    z.insert(z.end(), raw.begin() + at, raw.begin() + at + n);
+    at += n;
+    if (last) break;
+  }
+  put32(z, (b << 16) | a);
+
+  std::vector<uint8_t> out = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+  std::vector<uint8_t> header;
+  put32(header, static_cast<uint32_t>(width));
+  put32(header, static_cast<uint32_t>(height));
+  header.insert(header.end(), {8, 2, 0, 0, 0}); // 8 bit RGB
+  chunk(out, "IHDR", header);
+  chunk(out, "IDAT", z);
+  chunk(out, "IEND", {});
+  return out;
+}
+
+bool writePng(const std::string &path, int width, int height, std::span<const uint8_t> rgb) {
+  if (width <= 0 || height <= 0 || rgb.size() != static_cast<size_t>(width) * height * 3) return false;
+  const std::vector<uint8_t> bytes = encodePng(width, height, rgb);
+  FILE *f = std::fopen(path.c_str(), "wb");
+  if (!f) return false;
+  const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+  return std::fclose(f) == 0 && ok;
+}
