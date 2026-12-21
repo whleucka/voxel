@@ -91,6 +91,8 @@ struct MoveItems { int from = 0; int to = 0; uint16_t count = 0; };
 // Survival: the left button went down on a block (or the aim moved to a new
 // one). The BreakBlock that follows is checked against the time since.
 struct StartBreak { glm::ivec3 pos{0}; };
+// The button came up, or the aim left the block: they've stopped digging.
+struct StopBreak {};
 
 // Look inside a furnace or chest (in reach) until CloseContainer or walking
 // away. On a treasure chest it unlocks it, using up the held Treasure Key.
@@ -131,7 +133,8 @@ using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              SpawnDebugEntity, InteractEntity, EatItem, Craft,
                              OpenContainer, CloseContainer, StartBreak,
                              CastLine, ReelIn, UseDoor, UseBed, LeaveBed, UseItemOn,
-                             Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat>;
+                             Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat,
+                             StopBreak>;
 
 // ─── Events (sim → client) ─────────────────────────────────────────────
 
@@ -311,6 +314,7 @@ struct PlayerView {
   // Goes up by one (and wraps) each time they swing: hit, dig, build or use.
   // A change is a swing, however many arrive between two snapshots.
   uint8_t swings = 0;
+  bool digging = false; // working on a block now: they keep swinging
 };
 
 // Every entity and other player within range of this player, sent every tick.

@@ -8,6 +8,7 @@
 // (the figure faces -Z; see ModelBox).
 
 constexpr float kSwingSeconds = 0.3f; // one swing, 6 ticks at 20 per second
+constexpr float kArmReady = 0.70f;    // radians: the arm held forward with something in the hand
 
 // How far the right arm is raised forward about the shoulder (0 hangs down,
 // pi/2 points straight ahead, pi straight up). `walk` is the arm's own walking
@@ -26,7 +27,8 @@ float headTilt(float pitch_degrees);
 // someone coming into view doesn't swing.
 class SwingTracker {
 public:
-  void see(uint8_t counter, double now);
+  // `digging`: they're still working on a block, so one swing follows another.
+  void see(uint8_t counter, double now, bool digging = false);
   // 0 when not swinging, else how far through, up to 1.
   float progress(double now) const;
 

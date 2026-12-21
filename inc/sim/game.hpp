@@ -223,6 +223,7 @@ private:
   void apply(Client &client, const OpenContainer &cmd);
   void apply(Client &client, const CloseContainer &cmd);
   void apply(Client &client, const StartBreak &cmd);
+  void apply(Client &client, const StopBreak &cmd);
   void apply(Client &client, const CastLine &cmd);
   void apply(Client &client, const ReelIn &cmd);
   void apply(Client &client, const UseDoor &cmd);
@@ -272,6 +273,9 @@ private:
   void endLine(PlayerState &ps);
   // A break may come this much before its time (network and tick jitter).
   static constexpr int kBreakSlackMs = 150;
+  // How long a dig is shown to others without a StopBreak: a guest who
+  // vanishes mid-dig doesn't swing for ever.
+  static constexpr uint64_t kDigShownMs = 30000;
   uint64_t nowMs() const { return static_cast<uint64_t>(tick_count) * kTickMs; }
   // Survival: the held tool spends a use, and breaks when it's used up.
   // False if nothing tool-like was held (so nothing changed).

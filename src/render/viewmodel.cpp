@@ -1,4 +1,5 @@
 #include "render/viewmodel.hpp"
+#include "block/block_data.hpp"
 #include "item/tools.hpp"
 #include <algorithm>
 #include <cmath>
@@ -22,9 +23,10 @@ float wrapDegrees(float d) {
 
 } // namespace
 
-bool heldInHand(ItemId id) {
-  return toolOf(id).kind != ToolKind::None || id == ItemId::FISHING_ROD ||
-         id == ItemId::WATERING_CAN;
+HeldShape heldShape(ItemId id) {
+  if (!isValidItem(id)) return HeldShape::None;
+  const std::optional<BlockType> places = itemDef(id).places;
+  return places && !hasFlatIcon(*places) ? HeldShape::Block : HeldShape::Flat;
 }
 
 glm::mat4 armTransform(float swing, float equip) {
@@ -45,6 +47,14 @@ glm::mat4 armTransform(float swing, float equip) {
   m *= rotate(f1 * -30.0f, {1, 0, 0});
   m *= rotate(-45.0f, {0, 1, 0});
   return m;
+}
+
+glm::mat4 blockDisplay() {
+  glm::mat4 m = move(0.0f, 0.22f, -0.06f);
+  m *= rotate(25.0f, {1, 0, 0});
+  m *= rotate(45.0f, {0, 1, 0});
+  m *= glm::scale(glm::mat4(1.0f), glm::vec3(0.34f));
+  return m * move(-0.5f, -0.5f, -0.5f);
 }
 
 glm::mat4 handheldDisplay() {

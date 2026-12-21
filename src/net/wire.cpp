@@ -148,7 +148,7 @@ template <class IO> void fields(IO &io, PlayerLook &m) {
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
   io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,
-     m.armor, m.level, m.held, m.swings);
+     m.armor, m.level, m.held, m.swings, m.digging);
 }
 
 // Commands
@@ -183,6 +183,7 @@ template <class IO> void fields(IO &io, Craft &m) { io(m.recipe, m.all); }
 template <class IO> void fields(IO &io, OpenContainer &m) { io(m.pos); }
 template <class IO> void fields(IO &, CloseContainer &) {}
 template <class IO> void fields(IO &io, StartBreak &m) { io(m.pos); }
+template <class IO> void fields(IO &, StopBreak &) {}
 template <class IO> void fields(IO &io, CastLine &m) { io(m.dir); }
 template <class IO> void fields(IO &, ReelIn &) {}
 template <class IO> void fields(IO &io, UseDoor &m) { io(m.pos); }

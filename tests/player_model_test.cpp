@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include <cmath>
 #include "entity/entity_interp.hpp"
 #include "entity/player_model.hpp"
 #include <algorithm>
@@ -400,7 +401,7 @@ TEST_CASE("worn armor turns with what it covers") {
   CHECK(count(seatedPlayerModel(resolveLook({}, "Bea"), iron), ModelPart::Head) > 8);
 }
 
-TEST_CASE("a held item's handle is in the right fist, its tip forward and up") {
+TEST_CASE("a held item's handle is in the right fist, its blade out to the side") {
   for (bool girl : {false, true}) {
     PlayerLook look;
     look.figure = girl ? kFigureGirl : 0;
@@ -411,18 +412,26 @@ TEST_CASE("a held item's handle is in the right fist, its tip forward and up") {
     auto model = playerModel(r);
     const ModelBox &hand = model[8];
     CHECK(hand.part == ModelPart::RightArm);
-    // The grip is inside the hand's box.
+    // The grip is at the middle of the hand's front face.
     CHECK(grip.x >= hand.offset.x);
     CHECK(grip.x <= hand.offset.x + hand.size.x);
-    CHECK(grip.y >= hand.offset.y);
+    // The grip is low on it, so the guard above the handle is on the face.
+    CHECK(grip.y >= hand.offset.y - 0.1f);
     CHECK(grip.y <= hand.offset.y + hand.size.y);
-    CHECK(grip.z >= hand.offset.z - 0.05f);
-    CHECK(grip.z <= hand.offset.z + hand.size.z + 0.05f);
+    const glm::vec3 guard = glm::vec3(m * glm::vec4(0.35f, 0.35f, 0.0f, 1.0f));
+    CHECK(guard.y >= hand.offset.y);
+    CHECK(guard.y <= hand.offset.y + hand.size.y + 0.05f);
+    CHECK(grip.z >= hand.offset.z);          // through the middle of the fist
+    CHECK(grip.z <= hand.offset.z + hand.size.z);
     // The tip is out in front (-Z) and higher.
-    CHECK(tip.z < grip.z - 0.05f);
-    CHECK(tip.y > grip.y + 0.25f); // mostly up, a blade raised to strike
-    CHECK(glm::length(tip - grip) > 0.4f);
-    CHECK(glm::length(tip - grip) < 0.9f);
+    CHECK(tip.z < grip.z - 0.6f);  // out of the hand's front face, pointing forward
+    CHECK(tip.y >= grip.y);        // level with the hand or a touch above
+    CHECK(std::abs(tip.x - grip.x) < 0.05f); // not leaning to either side
+    const glm::vec3 guard2 = glm::vec3(m * glm::vec4(0.35f, 0.35f, 0.0f, 1.0f));
+    CHECK(guard2.z <= hand.offset.z + 0.02f); // the guard is at the front face
+    CHECK(guard2.z >= hand.offset.z - 0.08f);
+    CHECK(glm::length(tip - grip) > 0.7f);  // a long blade, as tall as the head above the fist
+    CHECK(glm::length(tip - grip) < 1.1f);
   }
 }
 
@@ -432,4 +441,60 @@ TEST_CASE("the shoulder and neck are where the arm and head turn") {
   CHECK(rightShoulder(r).x > 0.0f);
   CHECK(neck().y == doctest::Approx(1.40f));          // bottom of the head
   CHECK(neck().x == 0.0f);
+}
+
+// ─── Crouching and held blocks ─────────────────────────────────────────
+
+TEST_CASE("legs and shoes are tagged to stay put in a crouch, armor on them too") {
+  const ResolvedLook r = resolveLook({}, "Bea");
+  auto bare = playerModel(r);
+  CHECK(count(bare, ModelPart::Legs) == 4);
+  for (const ModelBox &b : bare)
+    if (b.part == ModelPart::Legs) CHECK(b.offset.y + b.size.y <= 0.76f);
+  const ArmorLook legs = [] {
+    ArmorLook a{};
+    a[static_cast<int>(ArmorPiece::Leggings)] = armorItem(ArmorMaterial::Iron, ArmorPiece::Leggings);
+    a[static_cast<int>(ArmorPiece::Boots)] = armorItem(ArmorMaterial::Iron, ArmorPiece::Boots);
+    return a;
+  }();
+  auto worn = playerModel(r, legs);
+  CHECK(count(worn, ModelPart::Legs) > 4);
+  // Whatever swings below the hips is a leg; the arms' boxes never are.
+  for (const ModelBox &b : worn) {
+    if (b.swing != 0 && b.offset.y + b.size.y <= 0.8f) CHECK(b.part == ModelPart::Legs);
+    if (b.part == ModelPart::Legs) CHECK(b.swing != 0);
+  }
+}
+
+TEST_CASE("a crouch leans the body forward from the hips and lowers it") {
+  const glm::mat4 lean = crouchLean();
+  const glm::vec3 neck_at = glm::vec3(lean * glm::vec4(neck(), 1.0f));
+  CHECK(neck_at.z < -0.2f);      // forward is -Z
+  CHECK(neck_at.y < neck().y);   // and down
+  CHECK(neck_at.y > 1.0f);       // but not folded in half
+  // The hips hardly move: only the little sink.
+  const glm::vec3 hip = glm::vec3(lean * glm::vec4(0.0f, 0.75f, 0.0f, 1.0f));
+  CHECK(hip.z == doctest::Approx(0.0f));
+  CHECK(hip.y == doctest::Approx(0.75f - 0.06f));
+  // Still the same size: no stretching.
+  CHECK(glm::length(glm::vec3(lean * glm::vec4(0, 1, 0, 0))) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("a held block sits in front of the right fist, about a third of a block across") {
+  for (bool girl : {false, true}) {
+    PlayerLook look;
+    look.figure = girl ? kFigureGirl : 0;
+    const ResolvedLook r = resolveLook(look, "Bea");
+    const glm::mat4 m = heldBlockInHand(r);
+    auto model = playerModel(r);
+    const ModelBox &hand = model[8];
+    const glm::vec3 centre = glm::vec3(m * glm::vec4(0.5f, 0.5f, 0.5f, 1.0f));
+    CHECK(centre.x >= hand.offset.x);
+    CHECK(centre.x <= hand.offset.x + hand.size.x);
+    CHECK(centre.y == doctest::Approx(hand.offset.y + hand.size.y * 0.5f).epsilon(0.15));
+    CHECK(centre.z < hand.offset.z);                // out in front of the fist
+    CHECK(centre.z > hand.offset.z - 0.25f);        // not floating off
+    const float edge = glm::length(glm::vec3(m * glm::vec4(1, 0, 0, 1)) - glm::vec3(m * glm::vec4(0, 0, 0, 1)));
+    CHECK(edge == doctest::Approx(0.30f));
+  }
 }

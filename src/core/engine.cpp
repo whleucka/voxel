@@ -829,6 +829,7 @@ void Engine::render() {
     const ItemStack &in_hand = inventory_view[player->getSelectedHotbarSlot()];
     me.held = in_hand.empty() ? ItemId::NONE : in_hand.id;
     me.swings = viewmodel.swingCount();
+    me.crouch = player->isCrouching();
     const glm::vec3 velocity = player->getVelocity();
     me.moving = glm::length(glm::vec2(velocity.x, velocity.z)) > 0.5f;
     if (riding_view) {
@@ -1952,15 +1953,20 @@ void Engine::updateMining(float dt) {
                  rulesFor(game_mode).timed_mining && !player->isInventoryOpen() &&
                  !chat_open && !vitals_view.dead && !inBed() && !riding() &&
                  !ImGui::GetIO().WantCaptureMouse;
-  if (!holding || swinging) {
+  // Letting go (or aiming off) tells the Game the dig has stopped.
+  auto stop = [&] {
+    if (mining) connection().send(StopBreak{});
     mining.reset();
+  };
+  if (!holding || swinging) {
+    stop();
     if (!holding) swinging = false;
     return;
   }
   const Camera &cam = player->getCamera();
   RaycastResult ray = world().raycast(cam.position, cam.front, kPlayerReach);
   if (!ray.hit) {
-    mining.reset();
+    stop();
     return;
   }
   if (!mining || mining->pos != ray.block_pos) {

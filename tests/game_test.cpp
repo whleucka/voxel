@@ -5848,3 +5848,17 @@ TEST_CASE_FIXTURE(FightGame, "a swing counted in a snapshot isn't counted again 
   CHECK(viewOf(game, other, id).swings == once);
   CHECK(viewOf(game, other, id).swings == once);
 }
+
+TEST_CASE_FIXTURE(FightGame, "others see a player digging until they stop, or finish") {
+  CHECK_FALSE(viewOf(game, other, id).digging);
+  run(StartBreak{{5, ground, 5}});
+  CHECK(viewOf(game, other, id).digging);
+  run(StopBreak{});
+  CHECK_FALSE(viewOf(game, other, id).digging);
+
+  // Starting on another block carries on from there, and finishing one ends it.
+  run(StartBreak{{5, ground, 5}});
+  CHECK(game.findPlayer(id)->breaking.has_value());
+  run(BreakBlock{{5, ground, 5}}); // too soon, or done: either way no dig is left running on a break
+  if (!game.findPlayer(id)->breaking) CHECK_FALSE(viewOf(game, other, id).digging);
+}

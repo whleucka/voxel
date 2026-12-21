@@ -4,14 +4,13 @@
 
 namespace {
 constexpr float kPi = 3.14159265358979f;
-constexpr float kReadyArm = 0.70f;
 }
 
 TEST_CASE("an empty hand keeps its walking swing; a held item sits a little forward") {
   CHECK(rightArmRaise(0.4f, false, 0.0f) == doctest::Approx(0.4f));
   CHECK(rightArmRaise(0.0f, false, 0.0f) == 0.0f);
-  CHECK(rightArmRaise(0.0f, true, 0.0f) == doctest::Approx(kReadyArm));
-  CHECK(rightArmRaise(0.4f, true, 0.0f) == doctest::Approx(0.2f + kReadyArm));
+  CHECK(rightArmRaise(0.0f, true, 0.0f) == doctest::Approx(kArmReady));
+  CHECK(rightArmRaise(0.4f, true, 0.0f) == doctest::Approx(0.2f + kArmReady));
 }
 
 TEST_CASE("a swing winds up high, chops down, and settles back to rest") {
@@ -64,4 +63,20 @@ TEST_CASE("several swings between snapshots are one swing, and the counter wraps
   // A newer change restarts it.
   t.see(4, 5.2);
   CHECK(t.progress(5.2 + kSwingSeconds * 0.5) == doctest::Approx(0.5f));
+}
+
+TEST_CASE("while someone keeps digging, one swing follows another, and it stops when they do") {
+  SwingTracker t;
+  t.see(0, 0.0, true); // seen already digging: swinging from the start
+  CHECK(t.progress(kSwingSeconds * 0.5) == doctest::Approx(0.5f));
+  t.see(0, kSwingSeconds * 0.9, true); // not over yet: not restarted
+  CHECK(t.progress(kSwingSeconds * 0.95) == doctest::Approx(0.95f).epsilon(0.01));
+  t.see(0, kSwingSeconds * 1.01, true); // over: the next begins
+  CHECK(t.progress(kSwingSeconds * 1.01 + kSwingSeconds * 0.5) == doctest::Approx(0.5f));
+  // They stop: the one under way finishes, and no more.
+  const double stopped = kSwingSeconds * 1.2;
+  t.see(0, stopped, false);
+  CHECK(t.progress(stopped + 0.01) > 0.0f);
+  t.see(0, kSwingSeconds * 3.0, false);
+  CHECK(t.progress(kSwingSeconds * 3.0) == 0.0f);
 }

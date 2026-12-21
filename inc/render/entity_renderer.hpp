@@ -68,6 +68,7 @@ private:
     GLuint vao = 0, vbo = 0;
     int count = 0;
   };
+  AlphaImage block_alpha; // and the block atlas's, for the blocks drawn flat
   AlphaImage item_alpha; // the item atlas's alpha, to find each picture's pixels
   mutable std::unordered_map<uint16_t, HeldMesh> held_meshes;
   const HeldMesh &heldMesh(ItemId item) const;
@@ -84,11 +85,14 @@ private:
   struct FigurePose {
     float head_tilt = 0.0f;       // radians, up positive
     bool arm_posed = false;       // the right arm is held up or swinging
-    bool holding = false;         // a tool or weapon is in the hand
+    bool holding = false;         // something is in the hand
+    bool crouch = false;          // leaning forward, low
     float swing_progress = 0.0f;  // 0 when not swinging
     ItemId item = ItemId::NONE;
     glm::vec3 shoulder{0.0f}, neck{0.0f};
     glm::mat4 item_in_hand{1.0f}; // the slab's place while the arm hangs
+    glm::mat4 block_in_hand{1.0f}; // a held block's cell, the same
+    glm::mat4 lean{1.0f};         // what a crouch does to all above the hips
   };
 
   // Box models (creatures and players), lit at `position`. Lying, the model
@@ -107,6 +111,10 @@ private:
   // A flat item's slab, in the hand or in front of the view: `model` places
   // the picture's 0..1 square. Uses the light set already.
   void drawSlab(ItemId item, const glm::mat4 &model) const;
+  // A held block: its shape as in the HUD icon, in the 0..1 cell `model` places.
+  void drawHeldBlock(BlockType type, const glm::mat4 &model) const;
+  // Whatever's in the hand, as a slab or a block, each with its own placing.
+  void drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block) const;
   void setLight(const World &world, glm::vec3 position) const;
   mutable glm::vec3 sun_dir{0.0f, 1.0f, 0.0f}; // from the last setScene, for cloud shade
   // `local` is applied before the box is placed (e.g. a leg's swing).

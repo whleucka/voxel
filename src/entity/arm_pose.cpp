@@ -4,7 +4,6 @@
 
 namespace {
 constexpr float kPi = 3.14159265358979f;
-constexpr float kReady = 0.70f; // the arm held forward, ready, with something in the hand
 } // namespace
 
 namespace {
@@ -27,7 +26,7 @@ float chop(float a) {
 } // namespace
 
 float rightArmRaise(float walk, bool holding, float swing) {
-  const float rest = holding ? walk * 0.5f + kReady : walk;
+  const float rest = holding ? walk * 0.5f + kArmReady : walk;
   return swing > 0.0f ? rest + chop(std::clamp(swing, 0.0f, 1.0f)) : rest;
 }
 
@@ -35,16 +34,15 @@ float headTilt(float pitch_degrees) {
   return std::clamp(pitch_degrees, -70.0f, 70.0f) * kPi / 180.0f;
 }
 
-void SwingTracker::see(uint8_t counter, double now) {
+void SwingTracker::see(uint8_t counter, double now, bool digging) {
   if (!seen_) {
     seen_ = true;
     last_ = counter;
-    return;
-  }
-  if (counter != last_) {
+  } else if (counter != last_) {
     last_ = counter;
     start_ = now;
   }
+  if (digging && now - start_ >= kSwingSeconds) start_ = now;
 }
 
 float SwingTracker::progress(double now) const {

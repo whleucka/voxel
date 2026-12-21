@@ -23,6 +23,12 @@ glm::vec3 neck();
 // goes while the arm hangs at rest, in the standing figure's space: in the
 // right hand. Turn it with the arm to follow the hand.
 glm::mat4 heldItemInHand(const ResolvedLook &look);
+// The same for a held block: its 0..1 cell, a small cube out in front of the
+// right fist.
+glm::mat4 heldBlockInHand(const ResolvedLook &look);
+// A crouch: everything above the hips (not ModelPart::Legs) leans forward and
+// sinks a little, in the standing figure's space.
+glm::mat4 crouchLean();
 // PlayerView::yaw is the camera's (0 = +X, -90 = -Z); models use 0 = -Z.
 inline float playerModelYaw(float camera_yaw) { return camera_yaw + 90.0f; }
 

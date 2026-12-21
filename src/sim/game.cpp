@@ -653,7 +653,8 @@ void Game::sendEntitySnapshots() {
                               static_cast<uint8_t>(other.riding ? other.riding->seat : 0),
                               other.look, wornBy(other.inventory.armor()),
                               static_cast<uint8_t>(levelFor(other.xp)),
-                              other.inventory.slot(other.selected_slot).id, other.swings});
+                              other.inventory.slot(other.selected_slot).id, other.swings,
+                              other.breaking && nowMs() - other.breaking->since_ms < kDigShownMs});
     }
     client.link->deliver(std::move(snap));
   }
@@ -1200,6 +1201,10 @@ void Game::apply(Client &client, const StartBreak &cmd) {
   if (!ps || ps->vitals.dead() || ps->riding) return;
   ps->breaking = PlayerState::Breaking{cmd.pos, nowMs()};
   ++ps->swings; // they've started in on it
+}
+
+void Game::apply(Client &client, const StopBreak &) {
+  if (PlayerState *ps = playerFor(client)) ps->breaking.reset();
 }
 
 bool Game::wearHeldTool(Client &client, PlayerState &ps) {

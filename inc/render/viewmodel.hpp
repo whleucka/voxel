@@ -12,8 +12,12 @@
 // Everything is in view space (the camera at the origin, looking down -z), in
 // blocks, with the right hand on the +x side.
 
-// What is drawn in the hand. So far: tools and weapons.
-bool heldInHand(ItemId id);
+// What an item looks like in the hand: a flat picture stood up as a thin slab
+// (tools, food, ingots, a torch), a small model of the block (anything a
+// player builds with), or nothing (an empty hand).
+enum class HeldShape { None, Flat, Block };
+HeldShape heldShape(ItemId id);
+inline bool heldInHand(ItemId id) { return heldShape(id) != HeldShape::None; }
 
 constexpr float kEquipPerSecond = 6.0f; // raising or lowering takes about 1/6 s
 
@@ -26,6 +30,9 @@ glm::mat4 armTransform(float swing, float equip);
 // relative to the grip: held by its handle (the picture's lower left), stood
 // up and shrunk. The hand is the origin, so a swing turns about the handle.
 glm::mat4 handheldDisplay();
+// Where a held block's 0..1 cell goes relative to the grip: a small cube just
+// above and in front of it, turned corner-on with its top showing.
+glm::mat4 blockDisplay();
 
 // The state that moves from frame to frame.
 class Viewmodel {

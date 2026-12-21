@@ -65,6 +65,7 @@ bool EntityRenderer::init() {
   block_tex = loadSrgbTexture("res/block_atlas.png");
   item_tex = loadSrgbTexture("res/item_atlas.png");
   item_alpha = loadAlphaImage("res/item_atlas.png");
+  block_alpha = loadAlphaImage("res/block_atlas.png");
   return block_tex && item_tex;
 }
 
@@ -102,12 +103,14 @@ const EntityRenderer::HeldMesh &EntityRenderer::heldMesh(ItemId item) const {
   if (!fresh) return m;
   // The picture's pixels: its tile of the atlas.
   constexpr int kTile = 32;
-  const glm::ivec2 tile = itemDef(item).icon.tile;
+  const ItemIcon &icon = itemDef(item).icon;
+  const glm::ivec2 tile = icon.tile;
+  const AlphaImage &atlas = icon.atlas == ItemIcon::Atlas::Block ? block_alpha : item_alpha;
   std::vector<uint8_t> alpha(kTile * kTile, 0);
-  if (item_alpha.width >= (tile.x + 1) * kTile && item_alpha.height >= (tile.y + 1) * kTile)
+  if (atlas.width >= (tile.x + 1) * kTile && atlas.height >= (tile.y + 1) * kTile)
     for (int y = 0; y < kTile; ++y)
       for (int x = 0; x < kTile; ++x)
-        alpha[y * kTile + x] = item_alpha.alpha[(tile.y * kTile + y) * item_alpha.width + tile.x * kTile + x];
+        alpha[y * kTile + x] = atlas.alpha[(tile.y * kTile + y) * atlas.width + tile.x * kTile + x];
   const ItemMesh mesh = extrudeSprite(alpha, kTile);
   m.count = mesh.vertexCount();
   if (m.count == 0) return m;
@@ -132,9 +135,7 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
                                    const glm::mat4 &projection, const World &world,
                                    glm::vec3 light_at, glm::vec3 camera_pos, bool underwater,
                                    float time_of_day) {
-  if (!shader || !heldInHand(item) || !isValidItem(item)) return;
-  const HeldMesh &mesh = heldMesh(item);
-  if (mesh.count == 0) return;
+  if (!shader || !heldInHand(item)) return;
 
   // Whatever the world left in the depth buffer must not hide it.
   glClear(GL_DEPTH_BUFFER_BIT);
@@ -145,7 +146,8 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
   shader->setFloat("uBurn", 0.0f);
 
   // The hand is placed in view space; the shader lights in world space.
-  drawSlab(item, glm::inverse(view) * hand * handheldDisplay());
+  const glm::mat4 at = glm::inverse(view) * hand;
+  drawHeld(item, at * handheldDisplay(), at * blockDisplay());
   glBindVertexArray(0);
   glEnable(GL_CULL_FACE);
 }
@@ -159,7 +161,7 @@ void EntityRenderer::drawSlab(ItemId item, const glm::mat4 &model) const {
   const glm::vec2 tile = iconUv(itemDef(item).icon).uv0;
   glUniform2fv(glGetUniformLocation(shader->ID, "uTileSide"), 1, &tile[0]);
   glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, item_tex);
+  glBindTexture(GL_TEXTURE_2D, itemDef(item).icon.atlas == ItemIcon::Atlas::Block ? block_tex : item_tex);
   shader->setMat4("uModel", model);
   const glm::mat3 normal_mat = glm::transpose(glm::inverse(glm::mat3(model)));
   glUniformMatrix3fv(glGetUniformLocation(shader->ID, "uNormalMat"), 1, GL_FALSE,
@@ -168,6 +170,36 @@ void EntityRenderer::drawSlab(ItemId item, const glm::mat4 &model) const {
   glDrawArrays(GL_TRIANGLES, 0, mesh.count);
   glBindVertexArray(vao); // the boxes' cube again
   shader->setInt("uMode", 0);
+}
+
+void EntityRenderer::drawHeldBlock(BlockType type, const glm::mat4 &model) const {
+  glBindVertexArray(vao);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, block_tex);
+  shader->setInt("uMode", 1);
+  shader->setFloat("uTileSpan", 1.0f / kBlockAtlasTiles);
+  shader->setVec3("uColor", glm::vec3(1.0f));
+  auto tile = [&](const char *name, glm::ivec2 t) {
+    glm::vec2 uv = glm::vec2(t) / float(kBlockAtlasTiles);
+    glUniform2fv(glGetUniformLocation(shader->ID, name), 1, &uv[0]);
+  };
+  for (const IconBox &b : iconModel(type)) {
+    tile("uTileTop", b.top);
+    tile("uTileSide", b.side);
+    tile("uTileBottom", b.bottom);
+    shader->setVec3("uCellLo", b.lo);
+    shader->setVec3("uCellHi", b.hi);
+    drawBox(model, b.lo, b.hi - b.lo);
+  }
+  shader->setInt("uMode", 0);
+}
+
+void EntityRenderer::drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block) const {
+  switch (heldShape(item)) {
+  case HeldShape::Flat: drawSlab(item, flat); break;
+  case HeldShape::Block: drawHeldBlock(*itemDef(item).places, block); break;
+  case HeldShape::None: break;
+  }
 }
 
 void EntityRenderer::drawLine(glm::vec3 from, glm::vec3 to, const World &world) const {
@@ -244,25 +276,28 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
     arm_local = glm::translate(up, figure->shoulder) * glm::rotate(up, raise, glm::vec3(1, 0, 0)) *
                 glm::translate(up, -figure->shoulder);
   }
+  const glm::mat4 lean = figure && figure->crouch ? figure->lean : up;
   for (const ModelBox &box : model) {
     if ((box.collar || box.collar_tag) && collar == 0) continue;
     if (sitting && box.swing != 0) continue; // legs tucked under
     shader->setVec3("uColor", box.collar ? collarColour(collar) : box.color);
     if (box.glow) shader->setBool("uGlow", true);
+    // Everything above the hips leans with a crouch; the legs don't.
+    const glm::mat4 &upper = box.part == ModelPart::Legs ? up : lean;
     if (figure && box.part == ModelPart::Head && figure->head_tilt != 0.0f) {
-      drawBox(m, box.offset, box.size, head_local);
+      drawBox(m, box.offset, box.size, upper * head_local);
     } else if (figure && figure->arm_posed && box.part == ModelPart::RightArm) {
-      drawBox(m, box.offset, box.size, arm_local);
+      drawBox(m, box.offset, box.size, upper * arm_local);
     } else if (box.wag && (swing != 0.0f || wagging)) {
       drawBox(m, box.offset, box.size,
               tailWag(box, std::sin(static_cast<float>(now) * 10.0f) * glm::radians(30.0f)));
     } else if (box.swing == 0 || swing == 0.0f) {
-      drawBox(m, box.offset, box.size);
+      drawBox(m, box.offset, box.size, upper);
     } else {
       // Legs (and arms) swing forward and back about the top of the box.
       glm::vec3 pivot = box.offset + glm::vec3(box.size.x * 0.5f, box.size.y, box.size.z * 0.5f);
       if (box.pivot_y >= 0.0f) pivot.y = box.pivot_y;
-      glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot) *
+      glm::mat4 local = upper * glm::translate(glm::mat4(1.0f), pivot) *
                         glm::rotate(glm::mat4(1.0f), swing * box.swing, glm::vec3(1, 0, 0)) *
                         glm::translate(glm::mat4(1.0f), -pivot);
       drawBox(m, box.offset, box.size, local);
@@ -270,7 +305,10 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
     if (box.glow) shader->setBool("uGlow", false);
   }
   // What's in the hand goes with the arm.
-  if (figure && figure->holding) drawSlab(figure->item, m * arm_local * figure->item_in_hand);
+  if (figure && figure->holding) {
+    const glm::mat4 hand = m * lean * arm_local;
+    drawHeld(figure->item, hand * figure->item_in_hand, hand * figure->block_in_hand);
+  }
 }
 
 void EntityRenderer::setScene(const glm::mat4 &view, const glm::mat4 &projection,
@@ -520,13 +558,16 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
       continue;
     }
     SwingTracker &swings = swing_trackers[p.id];
-    swings.see(p.swings, now);
+    swings.see(p.swings, now, p.digging);
     FigurePose pose;
     pose.head_tilt = headTilt(p.pitch);
     pose.holding = heldInHand(p.held);
     pose.item = p.held;
     pose.swing_progress = swings.progress(now);
     pose.arm_posed = pose.holding || pose.swing_progress > 0.0f;
+    pose.crouch = p.crouch;
+    pose.lean = crouchLean();
+    pose.block_in_hand = heldBlockInHand(look);
     pose.shoulder = rightShoulder(look);
     pose.neck = neck();
     pose.item_in_hand = heldItemInHand(look);

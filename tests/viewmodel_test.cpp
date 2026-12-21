@@ -28,15 +28,37 @@ bool onScreen(glm::vec3 p) {
 
 } // namespace
 
-TEST_CASE("tools and weapons are held, and nothing else yet") {
+TEST_CASE("tools, food and the like are held flat, blocks as a cube, and a bare hand not at all") {
   for (int kind = 1; kind <= 5; ++kind)
-    CHECK(heldInHand(toolItem(static_cast<ToolKind>(kind), Tier::Wood)));
-  CHECK(heldInHand(ItemId::FISHING_ROD));
-  CHECK(heldInHand(ItemId::WATERING_CAN));
+    CHECK(heldShape(toolItem(static_cast<ToolKind>(kind), Tier::Wood)) == HeldShape::Flat);
+  CHECK(heldShape(ItemId::FISHING_ROD) == HeldShape::Flat);
+  CHECK(heldShape(ItemId::WATERING_CAN) == HeldShape::Flat);
+  CHECK(heldShape(ItemId::COAL) == HeldShape::Flat);
+  CHECK(heldShape(ItemId::BREAD) == HeldShape::Flat);
+  CHECK(heldShape(itemForBlock(BlockType::DIRT)) == HeldShape::Block);
+  CHECK(heldShape(itemForBlock(BlockType::STONE)) == HeldShape::Block);
+  // A block drawn as a flat picture (a torch) is held like one.
+  CHECK(heldShape(itemForBlock(BlockType::TORCH)) == HeldShape::Flat);
+  CHECK(heldShape(ItemId::NONE) == HeldShape::None);
+  CHECK(heldShape(static_cast<ItemId>(60000)) == HeldShape::None);
+  CHECK(heldInHand(ItemId::BREAD));
   CHECK_FALSE(heldInHand(ItemId::NONE));
-  CHECK_FALSE(heldInHand(ItemId::COAL));
-  CHECK_FALSE(heldInHand(ItemId::BREAD));
-  CHECK_FALSE(heldInHand(itemForBlock(BlockType::DIRT)));
+}
+
+TEST_CASE("a held block is a small cube just above and in front of the grip, in view") {
+  const glm::mat4 hand = armTransform(0.0f, 1.0f);
+  const glm::mat4 m = hand * blockDisplay();
+  const glm::vec3 centre = glm::vec3(m * glm::vec4(0.5f, 0.5f, 0.5f, 1.0f));
+  CHECK(centre.z < -0.3f);
+  CHECK(centre.x > 0.0f); // the right
+  CHECK(onScreen(centre));
+  for (float x : {0.0f, 1.0f})
+    for (float y : {0.0f, 1.0f})
+      for (float z : {0.0f, 1.0f}) CHECK(onScreen(glm::vec3(m * glm::vec4(x, y, z, 1.0f))));
+  // Sized like a block in a hand, not a boulder.
+  const float edge = glm::length(glm::vec3(m * glm::vec4(1, 0, 0, 1)) - glm::vec3(m * glm::vec4(0, 0, 0, 1)));
+  CHECK(edge > 0.25f);
+  CHECK(edge < 0.45f);
 }
 
 TEST_CASE("at rest the item stands at the lower right, wholly in view") {

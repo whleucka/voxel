@@ -46,8 +46,9 @@ enum class EntityKind : uint16_t {
 };
 
 // What a box belongs to, for a player figure's poses: the head turns with
-// where they look, the right arm swings and holds things.
-enum class ModelPart : uint8_t { Body, Head, RightArm };
+// where they look, the right arm swings and holds things, and the legs stay
+// put when the rest of the body leans in a crouch.
+enum class ModelPart : uint8_t { Body, Head, RightArm, Legs };
 
 // One cuboid of a box model, in blocks, relative to the entity's feet
 // (x/z centred on the entity, y up). Facing is -Z at yaw 0.

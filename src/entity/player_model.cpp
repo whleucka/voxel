@@ -1,8 +1,12 @@
 #include "entity/player_model.hpp"
+#include "entity/arm_pose.hpp"
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <utility>
 
 namespace {
+constexpr float kCrouchLean = 0.45f; // radians, forward about the hips
+constexpr float kCrouchDrop = 0.06f; // the leaning body sinks a little
 
 // The head, its bottom at height `y`: the same standing and sitting.
 void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
@@ -93,8 +97,10 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
   auto aroundLeg = [&](int i, float out, float in, float y0, float y1, float z0, float z1,
                        glm::vec3 c) {
     const float x = legs[i].first;
+    part = ModelPart::Legs;
     box({x - (i == 0 ? out : in), y0, z0}, {x + b.leg_w + (i == 0 ? in : out), y1, z1}, c,
         legs[i].second, 0.75f);
+    part = ModelPart::Body;
   };
   // The same for an arm, mirrored about the body's middle.
   auto aroundArm = [&](int i, float out, float in, float y0, float y1, float z, glm::vec3 c) {
@@ -137,8 +143,10 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
         box({x + 0.05f, 0.24f, -0.20f}, {x + b.leg_w - 0.05f, 0.266f, -0.11f}, trim); // knee
       } else {
         aroundLeg(i, 0.015f, 0.006f, 0.22f, 0.76f, -0.134f, 0.134f, color);
+        part = ModelPart::Legs;
         box({x + 0.05f, 0.40f, -0.148f}, {x + b.leg_w - 0.05f, 0.49f, -0.12f}, trim,
             legs[i].second, 0.75f);
+        part = ModelPart::Body;
       }
     }
   }
@@ -178,6 +186,7 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
       cuff({-b.arm_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, -1, 1.40f), // hands
       cuff({b.body_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, +1, 1.40f),
   };
+  for (int i = 0; i < 4; ++i) m[i].part = ModelPart::Legs; // legs and shoes
   m[6].part = m[8].part = ModelPart::RightArm; // the right arm and its hand
   addHead(m, look, 1.40f);
   addArmor(m, look, armor, false);
@@ -193,15 +202,43 @@ glm::vec3 neck() { return {0.0f, 1.40f, 0.0f}; }
 
 glm::mat4 heldItemInHand(const ResolvedLook &look) {
   const Build b = buildOf(look);
-  // The grip is the middle of the right fist: the handle is in it and the
-  // blade comes out of the top. The picture's tip points mostly up and a little
-  // forward, like a blade raised ready to strike, its flat side turned out and forward so it shows from the front as
-  // well as the side; held by its handle (the lower left corner of the picture).
-  glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.84f, -0.02f});
-  m = glm::rotate(m, glm::radians(105.0f), {0, 1, 0});
-  m = glm::rotate(m, glm::radians(20.0f), {0, 0, 1});
-  m = glm::scale(m, glm::vec3(0.62f));
+  // A clenched fist, thumb on top, holds the handle: the blade comes straight
+  // out of the hand's front face (-Z in the arm's own space, so it points
+  // forward and up with the arm held ready), a touch raised. The guard sits on
+  // that face and the handle runs back through the fist. The flat side faces
+  // out (+X), so it shows broadside from the side.
+  constexpr float kRaise = 10.0f; // degrees above straight out of the face
+  const glm::vec3 blade = glm::normalize(glm::vec3(0.0f, std::sin(glm::radians(kRaise)),
+                                                   -std::cos(glm::radians(kRaise))));
+  const glm::vec3 face(1.0f, 0.0f, 0.0f);
+  const glm::vec3 side = glm::cross(blade, face);
+  // The picture's x and y run along and across the diagonal its handle and tip
+  // lie on; its z is the face's normal (a right-handed turn, so it isn't mirrored).
+  const float r = 0.70710678f;
+  const glm::mat4 turn(glm::vec4((blade + side) * r, 0.0f), glm::vec4((blade - side) * r, 0.0f),
+                       glm::vec4(face, 0.0f), glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+  glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.84f, 0.05f});
+  m *= turn;
+  m = glm::scale(m, glm::vec3(0.90f));
   return glm::translate(m, {-0.2f, -0.2f, 0.0f});
+}
+
+glm::mat4 heldBlockInHand(const ResolvedLook &look) {
+  const Build b = buildOf(look);
+  // A small block held out in front of the fist, turned a corner-on so two
+  // sides and the top show; the picture's 0..1 cell is its own.
+  glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.86f, -0.22f});
+  m = glm::rotate(m, glm::radians(45.0f), {0, 1, 0});
+  m = glm::scale(m, glm::vec3(0.30f));
+  return glm::translate(m, glm::vec3(-0.5f));
+}
+
+glm::mat4 crouchLean() {
+  const glm::vec3 hip{0.0f, 0.75f, 0.0f};
+  glm::mat4 m = glm::translate(glm::mat4(1.0f), {0.0f, -kCrouchDrop, 0.0f});
+  m = glm::translate(m, hip);
+  m = glm::rotate(m, -kCrouchLean, {1, 0, 0}); // forward is -Z
+  return glm::translate(m, -hip);
 }
 
 std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor) {
