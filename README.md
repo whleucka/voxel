@@ -57,6 +57,7 @@
 - **Better world generation:** some biomes (savanna, desert) come out very small, so animals spawn in them and wander off into places they don't belong, like giraffes in the forest. Bigger, more believable biomes, and animals that stay in the kind of land they suit
 - **Fewer, smarter animals:** some areas get crowded. Spawning should look at how many are already about, and spread them out
 - **Animals under water:** rabbits (and other land animals) can spawn in water. They should only spawn on dry ground
+- **In-game updates:** an Update button in the client that fetches the latest version and restarts the game when it's done, with an updating screen and a progress bar if possible
 
 ---
 
