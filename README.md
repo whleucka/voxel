@@ -54,6 +54,9 @@
 - **Your own look:** pick a color and a hat, so players can tell each other apart on the network
 - **Quick-chat:** a wheel of "Hi!", "Follow me!" and "Help!" messages, with no typing needed
 - **Hide-and-seek:** a network mini-game
+- **Better world generation:** some biomes (savanna, desert) come out very small, so animals spawn in them and wander off into places they don't belong, like giraffes in the forest. Bigger, more believable biomes, and animals that stay in the kind of land they suit
+- **Fewer, smarter animals:** some areas get crowded. Spawning should look at how many are already about, and spread them out
+- **Animals under water:** rabbits (and other land animals) can spawn in water. They should only spawn on dry ground
 
 ---
 
@@ -110,6 +113,20 @@ After successful compilation, you can run the game using:
 ```
 
 Drawing blocks couldn't be *that* hard... *Right?*
+
+### Screenshots from the command line
+
+```bash
+./bin/app --shot out.png --hold "iron sword" --view front --swing 0.4
+```
+
+This opens a throwaway world (`saves/shot`, wiped each time, so your own worlds
+are never touched) in a hidden window, sets the scene up, saves one picture and
+quits. It's for checking how things look without playing: `--view` is `first`,
+`behind` or `front`; `--hold` an item's name or number; `--swing` how far
+through a swing (0 to 1); `--crouch`; `--spin` turns the figure (degrees) and
+`--pitch` tilts where it looks; `--wait` is the seconds to let the world load
+(default 4); `--size 900x700`; `--seed`.
 
 To launch it from your app launcher as **Grumblegrove** (Linux), run `./install.sh`. It builds the game and adds a menu entry that starts it from this folder, so your worlds are the same ones.
 
