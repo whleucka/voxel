@@ -86,6 +86,40 @@ std::vector<Offer> shopOffers(uint32_t variant) {
   return offers;
 }
 
+namespace {
+
+// Everything a trader might offer. What they ask for mostly has to be
+// gathered, hunted, fished or grown.
+const std::vector<Recipe> &swapPool() {
+  static const std::vector<Recipe> pool{
+      {{I::TREASURE_KEY, 1}, {{{I::SEA_SHELL}, 6}, {{I::SWEET_PETALS}, 6}}},
+      {{I::DIAMOND, 1}, {{{I::BONE}, 16}, {{I::FEATHER}, 8}}},
+      {{I::EMERALD, 1}, {{{I::SOGGY_BOOT}, 3}}},
+      {{I::RUBY, 1}, {{{block(BlockType::RED_MUSHROOM)}, 16}, {{I::BERRIES}, 16}}},
+      {{I::ARROW, 32}, {{{I::BONE}, 8}}},
+      {{I::BOW, 1}, {{{I::FEATHER}, 6}, {{I::BREAD}, 4}}},
+      {{block(BlockType::GLOWSTONE), 4}, {{{I::COOKED_GLOWFIN}, 3}}},
+      {{I::IRON_CHESTPLATE, 1}, {{{I::WOOL}, 12}, {{I::COOKED_MEAT}, 8}}},
+      {{I::GOLD_HELMET, 1}, {{{I::CARROT}, 16}, {{I::STRAWBERRY}, 16}}},
+      {{I::IRON_BOOTS, 1}, {{{I::EGG}, 8}, {{I::MILK}, 4}}},
+      {{I::DIAMOND_PICKAXE, 1}, {{{I::RUBY}, 3}, {{I::EMERALD}, 3}}},
+  };
+  return pool;
+}
+
+} // namespace
+
+bool isTrader(uint32_t variant) { return (villagerSeed(variant) >> 20) % 3 == 0; }
+
+std::vector<Recipe> swapOffers(uint32_t variant) {
+  if (!isTrader(variant)) return {};
+  const std::vector<Recipe> &pool = swapPool();
+  const uint32_t h = villagerSeed(variant) * 2654435761u;
+  const size_t first = (h >> 8) % pool.size();
+  const size_t second = (first + 1 + (h >> 20) % (pool.size() - 1)) % pool.size();
+  return {pool[first], pool[second]};
+}
+
 std::optional<Inventory> buyLot(const Offer &offer, const Inventory &inventory) {
   if (!offer.buy) return std::nullopt;
   Inventory after = inventory;

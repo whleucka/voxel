@@ -1,4 +1,5 @@
 #include "npc/villager.hpp"
+#include "npc/shop.hpp"
 #include "entity/player_model.hpp"
 
 namespace {
@@ -76,5 +77,10 @@ std::vector<ModelBox> villagerModel(uint32_t variant) {
   model.push_back({{-0.265f, 0.96f, -0.155f}, {0.53f, 0.06f, 0.31f}, trim}); // waist tie
   model.push_back({{-0.21f, 0.56f, -0.165f}, {0.42f, 0.40f, 0.02f}, cloth}); // skirt
   model.push_back({{-0.12f, 0.70f, -0.175f}, {0.24f, 0.13f, 0.01f}, trim});  // pocket
+  if (isTrader(variant)) { // a full pack on their back (+Z)
+    model.push_back({{-0.20f, 0.84f, 0.13f}, {0.40f, 0.48f, 0.20f}, {0.50f, 0.34f, 0.20f}});
+    model.push_back({{-0.22f, 1.32f, 0.11f}, {0.44f, 0.12f, 0.24f}, {0.62f, 0.20f, 0.18f}}); // bedroll
+    model.push_back({{-0.14f, 0.90f, 0.33f}, {0.28f, 0.18f, 0.04f}, {0.36f, 0.24f, 0.14f}}); // pocket
+  }
   return model;
 }

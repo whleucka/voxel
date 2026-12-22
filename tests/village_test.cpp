@@ -245,3 +245,22 @@ TEST_CASE_FIXTURE(VillageGame, "trading moves goods and coins, and only when it 
   trade(them, n, true);
   CHECK(me.coins == 1000); // too far
 }
+
+TEST_CASE_FIXTURE(VillageGame, "a swap takes what's asked and hands over the goods") {
+  visit();
+  REQUIRE(villager());
+  const EntityId them = villager()->id;
+  game.entities().find(them)->variant = villagerVariant(BiomeType::PLAINS, VillagerRole::Fisher, 0);
+  const Recipe swap = swapOffers(game.entities().find(them)->variant)[0];
+  PlayerState &me = *game.findPlayer(id);
+  me.position = game.entities().find(them)->body.position + glm::vec3(1.0f, 0.0f, 0.0f);
+  me.inventory = Inventory{};
+  conn.send(Barter{them, 0});
+  game.pump();
+  CHECK(countOf(me.inventory, {{swap.makes.id}, 1}) == 0);
+  for (const Ingredient &in : swap.needs) me.inventory.add({in.any_of.front(), in.count});
+  conn.send(Barter{them, 0});
+  game.pump();
+  CHECK(countOf(me.inventory, {{swap.makes.id}, 1}) == swap.makes.count);
+  for (const Ingredient &in : swap.needs) CHECK(countOf(me.inventory, in) == 0);
+}

@@ -3473,6 +3473,22 @@ void Game::apply(Client &client, const Trade &cmd) {
   }
 }
 
+void Game::apply(Client &client, const Barter &cmd) {
+  PlayerState *ps = playerFor(client);
+  if (!ps || ps->vitals.dead()) return;
+  if (!rules().money) return reject(client, "swap: not in this mode"); // as the shops
+  Entity *e = entities_.find(cmd.villager);
+  if (!e || e->kind != EntityKind::Villager) return reject(client, "swap: nobody there");
+  if (!inReachOf(*ps, *e)) return reject(client, "swap: out of reach");
+  const std::vector<Recipe> swaps = swapOffers(e->variant);
+  if (cmd.swap >= swaps.size()) return reject(client, "swap: no such thing");
+  const std::optional<Inventory> after = craftOnce(swaps[cmd.swap], ps->inventory);
+  if (!after) return reject(client, "swap: you haven't got what they want");
+  talkTo(*ps, *e);
+  ps->inventory = *after;
+  sendInventory(client, *ps);
+}
+
 void Game::burnPlayers() {
   for (auto &[id, ps] : players) {
     if (!rules().damage || ps.vitals.dead() || ps.fly) {

@@ -146,7 +146,7 @@ private:
     EntityId id = 0;
     uint32_t variant = 0;
     int turn = 0;
-    bool shop = false;
+    uint8_t page = 0; // a TalkPage
     double held_at = 0.0; // when they were last asked to stay
   };
   std::optional<Talking> talking;

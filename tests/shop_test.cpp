@@ -43,28 +43,69 @@ TEST_CASE("nothing sells for what it can be bought for") {
   }
 }
 
-TEST_CASE("making something from bought goods never turns a profit") {
+// Buy, swap, craft and cook in any order, as cheaply as can be: none of it
+// may be worth selling.
+TEST_CASE("no chain of buying, swapping, crafting and cooking turns a profit") {
   const Prices p;
-  auto worth = [&](ItemId id) { return p.worth.contains(id) ? p.worth.at(id) : 0.0; };
-  for (const Recipe &r : recipes()) {
-    double cost = 0.0;
-    bool buyable = true;
-    for (const Ingredient &in : r.needs) {
-      double best = -1.0;
-      for (ItemId id : in.any_of)
-        if (p.cost.contains(id) && (best < 0 || p.cost.at(id) < best)) best = p.cost.at(id);
-      buyable &= best >= 0;
-      cost += best * in.count;
-    }
-    if (!buyable) continue;
-    CAPTURE(static_cast<int>(r.makes.id));
-    CHECK(worth(r.makes.id) * r.makes.count < cost);
+  std::map<ItemId, double> cost = p.cost;
+  std::vector<Recipe> ways = recipes();
+  int traders = 0;
+  for (uint32_t seed = 0; seed < 4000; ++seed) {
+    const uint32_t v = villagerVariant(BiomeType::PLAINS, VillagerRole::Farmer, seed * 4099);
+    for (const Recipe &s : swapOffers(v)) ways.push_back(s);
+    traders += isTrader(v);
   }
-  for (const auto &[id, each] : p.cost)
-    if (const auto cooked = smeltResult(id)) {
-      CAPTURE(static_cast<int>(id));
-      CHECK(worth(*cooked) < each);
+  REQUIRE(traders > 0);
+  bool cheaper = true;
+  for (int round = 0; cheaper && round < 50; ++round) {
+    cheaper = false;
+    auto offer = [&](ItemId id, double each) {
+      auto [it, fresh] = cost.try_emplace(id, each);
+      if (!fresh && each >= it->second - 1e-9) return;
+      it->second = each;
+      cheaper = true;
+    };
+    for (const Recipe &r : ways) {
+      double total = 0.0;
+      bool have = true;
+      for (const Ingredient &in : r.needs) {
+        double best = -1.0;
+        for (ItemId id : in.any_of)
+          if (cost.contains(id) && (best < 0 || cost.at(id) < best)) best = cost.at(id);
+        have &= best >= 0;
+        total += best * in.count;
+      }
+      if (have) offer(r.makes.id, total / r.makes.count);
     }
+    for (const auto &[id, each] : std::map(cost))
+      if (const auto cooked = smeltResult(id)) offer(*cooked, each);
+  }
+  CHECK_FALSE(cheaper); // a way to get things ever cheaper would be a loop too
+  for (const auto &[id, worth] : p.worth) {
+    CAPTURE(static_cast<int>(id));
+    if (cost.contains(id)) CHECK(worth < cost.at(id));
+  }
+}
+
+TEST_CASE("only traders swap, two different things, and all of a swap or none") {
+  const uint32_t trader = villagerVariant(BiomeType::PLAINS, VillagerRole::Fisher, 0);
+  const uint32_t other = villagerVariant(BiomeType::PLAINS, VillagerRole::Fisher, 1u << 20);
+  REQUIRE(isTrader(trader));
+  CHECK_FALSE(isTrader(other));
+  CHECK(swapOffers(other).empty());
+  for (uint32_t seed = 0; seed < 500; ++seed) {
+    const auto swaps = swapOffers(villagerVariant(BiomeType::PLAINS, VillagerRole::Fisher, seed));
+    REQUIRE(swaps.size() == 2);
+    CHECK(swaps[0].makes.id != swaps[1].makes.id);
+    for (const Recipe &s : swaps) {
+      Inventory inv;
+      CHECK_FALSE(craftOnce(s, inv));
+      for (const Ingredient &in : s.needs) inv.add({in.any_of.front(), in.count});
+      const auto after = craftOnce(s, inv);
+      REQUIRE(after);
+      CHECK(countOf(*after, {{s.makes.id}, 1}) == s.makes.count);
+    }
+  }
 }
 
 TEST_CASE("every shop has things to sell, and a list short enough to number") {

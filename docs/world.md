@@ -129,3 +129,7 @@ Houses are built of ordinary blocks, the first time someone explores nearby, on 
 ### Trading
 
 In survival, press **Trade** while talking to buy and sell with coins. What a villager deals in depends on their job: farmers in seeds and crops, woodcutters in wood and axes, fishers in rods and fish, herbalists in food and foraged things, tinkers in ore, gems and tools. Each land's villagers also sell something local. Selling pays well under what buying costs.
+
+### Swaps
+
+A villager with a pack on their back also swaps. No coins change hands: bring what they ask for and press **Swap** to get something hard to come by, such as a treasure key, a gem, armor or a diamond pickaxe. Each has two swaps of their own, so it's worth visiting more than one.

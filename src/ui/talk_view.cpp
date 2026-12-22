@@ -54,6 +54,39 @@ void drawShop(uint32_t variant, const ShopView &shop, TalkAction &action) {
   ImGui::EndChild();
 }
 
+void itemLine(const ShopView &shop, ItemId id, int count) {
+  const float icon = ImGui::GetFrameHeight();
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  shop.hud->drawItemIcon(ImGui::GetWindowDrawList(), {at.x, at.y, icon, icon}, id, 1.0f, 1.0f);
+  ImGui::Dummy(ImVec2(icon, icon));
+  ImGui::SameLine();
+  ImGui::AlignTextToFramePadding();
+  const std::string_view name = itemDef(id).name;
+  ImGui::Text("%.*s x%d", static_cast<int>(name.size()), name.data(), count);
+}
+
+// Each swap: what you get, then what they want for it and how much you have.
+void drawSwaps(uint32_t variant, const ShopView &shop, TalkAction &action) {
+  const std::vector<Recipe> swaps = swapOffers(variant);
+  for (int i = 0; i < static_cast<int>(swaps.size()); ++i) {
+    const Recipe &s = swaps[i];
+    ImGui::PushID(i);
+    ImGui::Separator();
+    itemLine(shop, s.makes.id, s.makes.count);
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - 110.0f);
+    ImGui::BeginDisabled(!craftOnce(s, *shop.inventory));
+    if (ImGui::Button("Swap", ImVec2(110.0f, 0))) action.swap = static_cast<uint8_t>(i);
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("for");
+    for (const Ingredient &in : s.needs) {
+      itemLine(shop, in.any_of.front(), in.count);
+      ImGui::SameLine(ImGui::GetContentRegionMax().x * 0.68f);
+      ImGui::TextDisabled("have %d", countOf(*shop.inventory, in));
+    }
+    ImGui::PopID();
+  }
+}
+
 } // namespace
 
 TalkAction drawTalk(uint32_t variant, const Talk &talk, const ShopView &shop) {
@@ -76,14 +109,28 @@ TalkAction drawTalk(uint32_t variant, const Talk &talk, const ShopView &shop) {
   ImGui::TextUnformatted(villagerLine(variant, talk).c_str());
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
-  action.more = ImGui::Button("Tell me more", ImVec2(180, 0));
+  // The buttons share the box's width: traders have one more.
+  const int buttons = 2 + (shop.trades ? 1 + (isTrader(variant) ? 1 : 0) : 0);
+  const ImVec2 size((ImGui::GetContentRegionAvail().x -
+                     ImGui::GetStyle().ItemSpacing.x * (buttons - 1)) / buttons,
+                    0);
+  action.more = ImGui::Button("Tell me more", size);
   if (shop.trades) {
     ImGui::SameLine();
-    action.shop = ImGui::Button(shop.open ? "Close shop" : "Trade", ImVec2(150, 0));
+    const bool open = shop.page == TalkPage::Shop;
+    if (ImGui::Button(open ? "Close shop" : "Trade", size))
+      action.turn_to = open ? TalkPage::Chat : TalkPage::Shop;
+    if (isTrader(variant)) {
+      ImGui::SameLine();
+      const bool swapping = shop.page == TalkPage::Swaps;
+      if (ImGui::Button(swapping ? "Close swaps" : "Swap", size))
+        action.turn_to = swapping ? TalkPage::Chat : TalkPage::Swaps;
+    }
   }
   ImGui::SameLine();
-  action.close = ImGui::Button("Goodbye", ImVec2(130, 0));
-  if (shop.open) drawShop(variant, shop, action);
+  action.close = ImGui::Button("Goodbye", size);
+  if (shop.page == TalkPage::Shop) drawShop(variant, shop, action);
+  if (shop.page == TalkPage::Swaps) drawSwaps(variant, shop, action);
   ImGui::PopFont();
   ImGui::End();
   return action;

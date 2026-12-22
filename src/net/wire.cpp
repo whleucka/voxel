@@ -246,6 +246,7 @@ template <class IO> void fields(IO &io, VitalsChanged &m) {
 }
 template <class IO> void fields(IO &io, CoinState &m) { io(m.coins, m.gained); }
 template <class IO> void fields(IO &io, Trade &m) { io(m.villager, m.offer, m.buying); }
+template <class IO> void fields(IO &io, Barter &m) { io(m.villager, m.swap); }
 template <class IO> void fields(IO &io, ProgressState &m) {
   uint8_t source = static_cast<uint8_t>(m.source);
   io(m.xp, m.gained, source, m.feats);

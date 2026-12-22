@@ -225,6 +225,7 @@ private:
   void apply(Client &client, const SpawnDebugEntity &cmd);
   void apply(Client &client, const InteractEntity &cmd);
   void apply(Client &client, const Trade &cmd);
+  void apply(Client &client, const Barter &cmd);
   void apply(Client &client, const EatItem &cmd);
   void apply(Client &client, const Craft &cmd);
   void apply(Client &client, const OpenContainer &cmd);

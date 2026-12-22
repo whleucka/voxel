@@ -2,6 +2,7 @@
 
 #include "inventory/inventory.hpp"
 #include "item/item_stack.hpp"
+#include "item/recipes.hpp"
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -24,3 +25,8 @@ std::vector<Offer> shopOffers(uint32_t variant);
 // or not enough to sell. Coins are the caller's to check.
 std::optional<Inventory> buyLot(const Offer &offer, const Inventory &inventory);
 std::optional<Inventory> sellLot(const Offer &offer, const Inventory &inventory);
+
+// Some villagers also swap: the right things for something hard to come by,
+// no coins involved. A swap is made like a recipe (craftOnce()).
+bool isTrader(uint32_t variant);
+std::vector<Recipe> swapOffers(uint32_t variant); // none unless isTrader()

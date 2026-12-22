@@ -1091,10 +1091,11 @@ void Engine::render() {
       }
       Inventory mine;
       for (int i = 0; i < kInventorySlots; ++i) mine.set(i, inventory_view[i]);
-      const ShopView shop{talking->shop, rulesFor(game_mode).money, coins, &mine, &hud};
+      const ShopView shop{static_cast<TalkPage>(talking->page), rulesFor(game_mode).money, coins, &mine, &hud};
       const TalkAction did = drawTalk(talking->variant, talk, shop);
       if (did.more) ++talking->turn;
-      if (did.shop) talking->shop = !talking->shop;
+      if (did.turn_to) talking->page = static_cast<uint8_t>(*did.turn_to);
+      if (did.swap) connection().send(Barter{talking->id, *did.swap});
       if (did.deal)
         connection().send(Trade{talking->id, did.deal->offer, did.deal->buying});
       if (did.close) setInventoryOpen(false);
@@ -2032,7 +2033,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     if (auto them = aimedEntity(isVillager)) { // whatever's in hand, say hello
       engine->connection().send(InteractEntity{*them});
       for (const EntityView &v : engine->entity_views)
-        if (v.id == *them) engine->talking = Engine::Talking{v.id, v.variant, 0, false, glfwGetTime()};
+        if (v.id == *them) engine->talking = Engine::Talking{v.id, v.variant, 0, 0, glfwGetTime()};
       engine->setInventoryOpen(true);
     } else if (held.id == ItemId::BOW) {
       if (!engine->bow_since) {

@@ -142,6 +142,12 @@ struct Trade {
   bool buying = true;
 };
 
+// Swap items with a trader in reach: `swap` is its place in swapOffers().
+struct Barter {
+  EntityId villager = 0;
+  uint8_t swap = 0;
+};
+
 using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              SelectSlot, Save, SetTimeOfDay, GiveItem,
                              MoveItems, DropItem, AttackEntity,
@@ -149,7 +155,7 @@ using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              OpenContainer, CloseContainer, StartBreak,
                              CastLine, ReelIn, UseDoor, UseBed, LeaveBed, UseItemOn,
                              Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat,
-                             StopBreak, DrawBow, FireBow, Trade>;
+                             StopBreak, DrawBow, FireBow, Trade, Barter>;
 
 // ─── Events (sim → client) ─────────────────────────────────────────────
 
