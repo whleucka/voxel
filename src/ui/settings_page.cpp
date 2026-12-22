@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <random>
+#include <span>
 #include <string>
 
 namespace {
@@ -19,24 +21,42 @@ std::string capitalized(const char *name) {
   return out;
 }
 
-// Steps through the hair styles with an arrow either side, round and round.
-void hairStyleRow(PlayerLook &look) {
-  constexpr int kCount = static_cast<int>(std::size(kHairStyleNames));
-  constexpr float kNameWidth = 110.0f;
-  int style = look.hair_style < kCount ? look.hair_style : 0;
-  ImGui::TextUnformatted("Hair style");
-  if (ImGui::ArrowButton("##style_back", ImGuiDir_Left)) style = (style + kCount - 1) % kCount;
+// Steps through a list of names with an arrow either side, round and round.
+void stepperRow(const char *label, std::span<const char *const> names, uint8_t &value,
+                const char *first) {
+  constexpr float kNameWidth = 120.0f;
+  const int count = static_cast<int>(names.size());
+  int at = value < count ? value : 0;
+  ImGui::PushID(label);
+  ImGui::TextUnformatted(label);
+  if (ImGui::ArrowButton("##back", ImGuiDir_Left)) at = (at + count - 1) % count;
   ImGui::SameLine(0, 8);
-  // "auto" is each figure's own hair, from before there were styles.
-  const std::string name = style == 0 ? "Classic" : capitalized(kHairStyleNames[style]);
+  std::string name = at == 0 ? first : capitalized(names[at]);
+  std::replace(name.begin(), name.end(), '-', ' ');
   const float left = ImGui::GetCursorPosX();
   ImGui::SetCursorPosX(left + (kNameWidth - ImGui::CalcTextSize(name.c_str()).x) / 2);
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(name.c_str());
   ImGui::SameLine(0, 0);
   ImGui::SetCursorPosX(left + kNameWidth + 8);
-  if (ImGui::ArrowButton("##style_next", ImGuiDir_Right)) style = (style + 1) % kCount;
-  look.hair_style = static_cast<uint8_t>(style);
+  if (ImGui::ArrowButton("##next", ImGuiDir_Right)) at = (at + 1) % count;
+  ImGui::PopID();
+  value = static_cast<uint8_t>(at);
+}
+
+// Every choice but the figure, picked at random.
+void surprise(PlayerLook &look) {
+  static std::mt19937 rng{std::random_device{}()};
+  auto pick = [](size_t count) {
+    return static_cast<uint8_t>(std::uniform_int_distribution<size_t>(0, count - 1)(rng));
+  };
+  // Skin stays as chosen.
+  for (LookPart part : {LookPart::Shirt, LookPart::Hair, LookPart::Eyes})
+    lookField(look, part) = pick(lookSwatches(part).size());
+  look.hair_style = pick(std::size(kHairStyleNames));
+  look.hat = pick(std::size(kHatNames));
+  look.glasses = pick(std::size(kGlassesNames));
+  look.earrings = pick(std::size(kEarringNames));
 }
 
 // One row of colours. The framebuffer encodes sRGB itself, so ImGui's colours
@@ -120,7 +140,7 @@ void SettingsPage::drawCredits() {
 
 void SettingsPage::drawCharacter(Settings &s) {
   constexpr float kFigureWidth = 170.0f, kFigureHeight = 270.0f;
-  beginMenuPanel("##character", 540, 0.55f);
+  beginMenuPanel("##character", 750, 0.55f);
   ImGui::TextUnformatted("Character");
   ImGui::Separator();
 
@@ -133,6 +153,7 @@ void SettingsPage::drawCharacter(Settings &s) {
                  ImVec2(0, 1), ImVec2(1, 0));
     ImGui::SameLine(0, 16);
   }
+  // Two columns beside the figure: what's worn, then the colours.
   ImGui::BeginGroup();
   for (uint8_t i = 0; i < std::size(kFigureNames); ++i) {
     if (i > 0) ImGui::SameLine(0, 16);
@@ -140,8 +161,18 @@ void SettingsPage::drawCharacter(Settings &s) {
       s.player_look.figure = i;
   }
   ImGui::Spacing();
+  // Hair's "auto" is each figure's own, from before there were styles.
+  stepperRow("Hair style", kHairStyleNames, s.player_look.hair_style, "Classic");
+  stepperRow("Hat", kHatNames, s.player_look.hat, "None");
+  stepperRow("Earrings", kEarringNames, s.player_look.earrings, "None");
+  bool glasses = s.player_look.glasses != 0;
+  if (ImGui::Checkbox("Glasses", &glasses)) s.player_look.glasses = glasses ? 1 : 0;
+  ImGui::Spacing();
+  if (blockButton("Surprise me", ImVec2(184, 0))) surprise(s.player_look);
+  ImGui::EndGroup();
+  ImGui::SameLine(0, 24);
+  ImGui::BeginGroup();
   swatchRow("Shirt", LookPart::Shirt, s.player_look, s.player_name);
-  hairStyleRow(s.player_look);
   swatchRow("Hair colour", LookPart::Hair, s.player_look, s.player_name);
   swatchRow("Skin", LookPart::Skin, s.player_look, s.player_name);
   swatchRow("Eyes", LookPart::Eyes, s.player_look, s.player_name);

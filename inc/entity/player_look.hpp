@@ -16,6 +16,9 @@ struct PlayerLook {
   uint8_t skin = kDefaultSkin;
   uint8_t eyes = 0;
   uint8_t hair_style = 0; // HairStyle; 0 (Auto) is the figure's own
+  uint8_t hat = 0;        // Hat
+  uint8_t glasses = 0;    // kGlassesNames
+  uint8_t earrings = 0;   // Earrings
   bool operator==(const PlayerLook &) const = default;
 };
 
@@ -35,9 +38,20 @@ enum class HairStyle : uint8_t {
 };
 constexpr const char *kHairStyleNames[] = {"auto",   "short", "long",  "ponytail", "pigtails", "bun",
                                            "braids", "curly", "spiky", "mohawk",   "bald"};
+// Worn over any hair. An armor helmet hides the hat. Saved by name and sent by
+// position, so new ones go on the end.
+enum class Hat : uint8_t { None, Bow, FlowerCrown, Cap, Beanie, CatEars, Cowboy };
+constexpr const char *kHatNames[] = {"none",   "bow",      "flower-crown", "cap",
+                                     "beanie", "cat-ears", "cowboy"};
+constexpr const char *kGlassesNames[] = {"off", "on"};
+enum class Earrings : uint8_t { None, Hoops, Pearls, Hearts, Gems };
+constexpr const char *kEarringNames[] = {"none", "hoops", "pearls", "hearts", "gems"};
 
 std::optional<uint8_t> parseFigure(std::string_view name);
 std::optional<uint8_t> parseHairStyle(std::string_view name);
+std::optional<uint8_t> parseHat(std::string_view name);
+std::optional<uint8_t> parseGlasses(std::string_view name);
+std::optional<uint8_t> parseEarrings(std::string_view name);
 std::optional<uint8_t> parseSwatch(LookPart part, std::string_view name);
 
 // Anything out of range (a bad save or a bad peer) back to its default.
@@ -52,5 +66,8 @@ struct ResolvedLook {
   bool girl = false;
   glm::vec3 shirt, hair, skin, eyes;
   HairStyle hair_style = HairStyle::Auto; // Auto: as the figure had it before styles
+  Hat hat = Hat::None;
+  bool glasses = false;
+  Earrings earrings = Earrings::None;
 };
 ResolvedLook resolveLook(PlayerLook look, std::string_view name);

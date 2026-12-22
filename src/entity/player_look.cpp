@@ -54,6 +54,12 @@ constexpr std::array<LookSwatch, 6> kEyes = {{
 uint8_t inRange(uint8_t value, size_t count, uint8_t fallback) {
   return value < count ? value : fallback;
 }
+
+std::optional<uint8_t> indexOf(std::span<const char *const> names, std::string_view name) {
+  for (uint8_t i = 0; i < names.size(); ++i)
+    if (name == names[i]) return i;
+  return std::nullopt;
+}
 } // namespace
 
 std::span<const LookSwatch> lookSwatches(LookPart part) {
@@ -76,17 +82,17 @@ uint8_t &lookField(PlayerLook &look, LookPart part) {
   return look.shirt;
 }
 
-std::optional<uint8_t> parseFigure(std::string_view name) {
-  for (uint8_t i = 0; i < std::size(kFigureNames); ++i)
-    if (name == kFigureNames[i]) return i;
-  return std::nullopt;
-}
+std::optional<uint8_t> parseFigure(std::string_view name) { return indexOf(kFigureNames, name); }
 
 std::optional<uint8_t> parseHairStyle(std::string_view name) {
-  for (uint8_t i = 0; i < std::size(kHairStyleNames); ++i)
-    if (name == kHairStyleNames[i]) return i;
-  return std::nullopt;
+  return indexOf(kHairStyleNames, name);
 }
+
+std::optional<uint8_t> parseHat(std::string_view name) { return indexOf(kHatNames, name); }
+
+std::optional<uint8_t> parseGlasses(std::string_view name) { return indexOf(kGlassesNames, name); }
+
+std::optional<uint8_t> parseEarrings(std::string_view name) { return indexOf(kEarringNames, name); }
 
 std::optional<uint8_t> parseSwatch(LookPart part, std::string_view name) {
   std::span<const LookSwatch> swatches = lookSwatches(part);
@@ -103,6 +109,9 @@ PlayerLook sanitized(PlayerLook look) {
   look.skin = inRange(look.skin, kSkin.size(), d.skin);
   look.eyes = inRange(look.eyes, kEyes.size(), d.eyes);
   look.hair_style = inRange(look.hair_style, std::size(kHairStyleNames), d.hair_style);
+  look.hat = inRange(look.hat, std::size(kHatNames), d.hat);
+  look.glasses = inRange(look.glasses, std::size(kGlassesNames), d.glasses);
+  look.earrings = inRange(look.earrings, std::size(kEarringNames), d.earrings);
   return look;
 }
 
@@ -118,5 +127,6 @@ ResolvedLook resolveLook(PlayerLook look, std::string_view name) {
   return {look.figure == kFigureGirl,
           look.shirt == 0 ? playerColor(name) : kShirts[look.shirt].color,
           kHair[look.hair].color, kSkin[look.skin].color, kEyes[look.eyes].color,
-          static_cast<HairStyle>(look.hair_style)};
+          static_cast<HairStyle>(look.hair_style), static_cast<Hat>(look.hat),
+          look.glasses != 0, static_cast<Earrings>(look.earrings)};
 }

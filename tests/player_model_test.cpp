@@ -685,3 +685,183 @@ TEST_CASE("a helmet or hat hides the top of the hair, and what hangs still shows
         CHECK(hairReach(armored, look).first == hairReach(bare, look).first);
     }
 }
+
+// ─── Hats, glasses and earrings ────────────────────────────────────────
+
+namespace {
+
+constexpr uint8_t kHats = std::size(kHatNames), kEars = std::size(kEarringNames);
+
+PlayerLook wearing(PlayerLook look, uint8_t hat, uint8_t glasses = 0, uint8_t earrings = 0) {
+  look.hat = hat;
+  look.glasses = glasses;
+  look.earrings = earrings;
+  return look;
+}
+
+// The boxes of `worn` that `bare` doesn't have.
+std::vector<ModelBox> added(const std::vector<ModelBox> &bare, std::vector<ModelBox> worn) {
+  for (const ModelBox &b : bare) {
+    auto it = std::find_if(worn.begin(), worn.end(), [&](const ModelBox &w) {
+      return sameBox(w, b) && w.part == b.part;
+    });
+    if (it != worn.end()) worn.erase(it);
+  }
+  return worn;
+}
+
+// One of each thing there is to wear.
+std::vector<PlayerLook> eachThing(PlayerLook look) {
+  std::vector<PlayerLook> out;
+  for (uint8_t hat = 1; hat < kHats; ++hat) out.push_back(wearing(look, hat));
+  out.push_back(wearing(look, 0, 1));
+  for (uint8_t ear = 1; ear < kEars; ++ear) out.push_back(wearing(look, 0, 0, ear));
+  return out;
+}
+
+} // namespace
+
+TEST_CASE("things to wear have names, parse back, and default to nothing") {
+  CHECK(PlayerLook{}.hat == 0);
+  CHECK(PlayerLook{}.glasses == 0);
+  CHECK(PlayerLook{}.earrings == 0);
+  CHECK(kHats == static_cast<int>(Hat::Cowboy) + 1);
+  CHECK(kEars == static_cast<int>(Earrings::Gems) + 1);
+  for (uint8_t i = 0; i < kHats; ++i) CHECK(parseHat(kHatNames[i]) == i);
+  for (uint8_t i = 0; i < 2; ++i) CHECK(parseGlasses(kGlassesNames[i]) == i);
+  for (uint8_t i = 0; i < kEars; ++i) CHECK(parseEarrings(kEarringNames[i]) == i);
+  CHECK_FALSE(parseHat("crown"));
+  CHECK_FALSE(parseGlasses("yes"));
+  CHECK_FALSE(parseEarrings("diamonds"));
+  CHECK(sanitized(wearing({}, kHats, 2, kEars)) == PlayerLook{});
+  const PlayerLook last = wearing({}, kHats - 1, 1, kEars - 1);
+  CHECK(sanitized(last) == last);
+  const ResolvedLook r = resolveLook(last, "Bea");
+  CHECK(r.hat == Hat::Cowboy);
+  CHECK(r.glasses);
+  CHECK(r.earrings == Earrings::Gems);
+}
+
+TEST_CASE("each thing worn is its own shape, on the head, over the same figure") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl}) {
+    PlayerLook base = kAllChosen; // the figure's own hair, which nothing here sticks out of
+    base.figure = figure;
+    const auto bare = playerModel(resolveLook(base, "Bea"));
+    std::vector<std::vector<ModelBox>> seen;
+    for (const PlayerLook &look : eachThing(base)) {
+      const auto worn = playerModel(resolveLook(look, "Bea"));
+      const auto extra = added(bare, worn);
+      REQUIRE_FALSE(extra.empty());
+      CHECK(worn.size() == bare.size() + extra.size()); // nothing of the figure changes
+      for (const ModelBox &b : extra) CHECK(b.part == ModelPart::Head);
+      for (const auto &other : seen) CHECK_FALSE(sameModel(extra, other));
+      seen.push_back(extra);
+    }
+  }
+}
+
+TEST_CASE("nothing worn flickers, with any hair, standing, sitting or armored") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 0; style < kStyles; ++style)
+      for (uint8_t hat = 0; hat < kHats; ++hat) {
+        const uint8_t ear = (hat + style) % kEars;
+        const ResolvedLook look =
+            resolveLook(wearing(styled(figure, style), hat, 1, ear), "Bea");
+        const std::vector<ModelBox> models[] = {
+            playerModel(look),
+            seatedPlayerModel(look),
+            playerModel(look, fullSet(ArmorMaterial::Ruby)),
+            seatedPlayerModel(look, fullSet(ArmorMaterial::Ruby)),
+        };
+        for (const auto &model : models)
+          for (size_t i = 0; i < model.size(); ++i)
+            for (size_t j = std::max<size_t>(i + 1, 9); j < model.size(); ++j) {
+              if (model[i].color == model[j].color) continue;
+              CAPTURE(figure);
+              CAPTURE(style);
+              CAPTURE(hat);
+              CAPTURE(ear);
+              CAPTURE(i);
+              CAPTURE(j);
+              CHECK_FALSE(flicker(model[i], model[j]));
+            }
+      }
+}
+
+TEST_CASE("what is worn sits with the head, and a hat doesn't tower") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 0; style < kStyles; ++style)
+      for (uint8_t hat = 0; hat < kHats; ++hat) {
+        const ResolvedLook look = resolveLook(
+            wearing(styled(figure, style), hat, 1, 1 + hat % (kEars - 1)), "Bea");
+        const auto standing = playerModel(look), sitting = seatedPlayerModel(look);
+        REQUIRE(standing.size() == sitting.size());
+        for (size_t i = 9; i < standing.size(); ++i) {
+          CHECK(standing[i].offset.y == doctest::Approx(sitting[i].offset.y + 0.75f));
+          CHECK(standing[i].size == sitting[i].size);
+          CHECK(standing[i].part == sitting[i].part);
+          CHECK(standing[i].offset.y + standing[i].size.y <= 2.15f);
+        }
+      }
+}
+
+TEST_CASE("a helmet, or a hat of the caller's, takes the place of the look's") {
+  ArmorLook helmet{};
+  helmet[static_cast<int>(ArmorPiece::Helmet)] = ItemId::IRON_HELMET;
+  for (uint8_t style = 0; style < kStyles; ++style) {
+    const ResolvedLook none = resolveLook(styled(kFigureGirl, style), "Bea");
+    for (uint8_t hat = 1; hat < kHats; ++hat) {
+      const ResolvedLook look = resolveLook(wearing(styled(kFigureGirl, style), hat), "Bea");
+      CHECK(sameModel(playerModel(look, helmet), playerModel(none, helmet)));
+      CHECK(sameModel(seatedPlayerModel(look, helmet), seatedPlayerModel(none, helmet)));
+      CHECK(sameModel(playerModel(look, {}, true), playerModel(none, {}, true)));
+    }
+  }
+}
+
+TEST_CASE("the cap, beanie and cowboy hat have the hair tucked under them") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 0; style < kStyles; ++style)
+      for (Hat hat : {Hat::Cap, Hat::Beanie, Hat::Cowboy}) {
+        CAPTURE(style);
+        const ResolvedLook look =
+            resolveLook(wearing(styled(figure, style), static_cast<uint8_t>(hat)), "Bea");
+        for (const ModelBox &b : playerModel(look)) {
+          if (b.color != look.hair || b.offset.y + b.size.y <= 1.40f + 0.361f) continue;
+          CHECK(std::abs(b.offset.x) <= 0.232f);
+          CHECK(std::abs(b.offset.x + b.size.x) <= 0.232f);
+          CHECK(std::abs(b.offset.z) <= 0.232f);
+          CHECK(std::abs(b.offset.z + b.size.z) <= 0.232f);
+          CHECK(b.offset.y + b.size.y <= 1.40f + 0.447f);
+        }
+      }
+}
+
+TEST_CASE("earrings stand out past the hair beside them, on both ears") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 0; style < kStyles; ++style)
+      for (uint8_t ear = 1; ear < kEars; ++ear) {
+        CAPTURE(figure);
+        CAPTURE(style);
+        CAPTURE(ear);
+        const PlayerLook base = styled(figure, style);
+        const ResolvedLook look = resolveLook(wearing(base, 0, 0, ear), "Bea");
+        const auto bare = playerModel(resolveLook(base, "Bea"));
+        const auto rings = added(bare, playerModel(look));
+        for (float side : {-1.0f, 1.0f}) {
+          auto outer = [&](const ModelBox &b) {
+            return side < 0.0f ? -b.offset.x : b.offset.x + b.size.x;
+          };
+          float ring = 0.0f, hair = 0.0f;
+          for (const ModelBox &b : rings) ring = std::max(ring, outer(b));
+          for (const ModelBox &b : bare) {
+            const bool beside = b.offset.y < 1.55f && b.offset.y + b.size.y > 1.42f &&
+                                b.offset.z < -0.01f && b.offset.z + b.size.z > -0.06f &&
+                                b.color != look.shirt;
+            if (beside) hair = std::max(hair, outer(b));
+          }
+          CHECK(ring >= hair + 0.04f);
+        }
+        for (const ModelBox &b : rings) CHECK(b.offset.y >= 1.40f); // clear of the shoulders
+      }
+}

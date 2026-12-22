@@ -92,6 +92,9 @@ std::string serializeSettings(const Settings &s, bool blank_seed) {
     << "player-name=" << s.player_name << "\n"
     << "# Your character, as chosen on the Character page in Settings.\n"
     << "character=" << kFigureNames[look.figure] << "\n"
+    << "hat=" << kHatNames[look.hat] << "\n"
+    << "glasses=" << kGlassesNames[look.glasses] << "\n"
+    << "earrings=" << kEarringNames[look.earrings] << "\n"
     << "shirt-colour=" << lookSwatches(LookPart::Shirt)[look.shirt].name << "\n"
     << "hair-style=" << kHairStyleNames[look.hair_style] << "\n"
     << "hair-colour=" << lookSwatches(LookPart::Hair)[look.hair].name << "\n"
@@ -212,6 +215,18 @@ void loadServerProperties(const std::string &path) {
     else if (k == "hair-style") {
       if (auto h = parseHairStyle(v)) g_settings.player_look.hair_style = *h;
       else std::cerr << "[config] 'hair-style': no style '" << v << "' — keeping default\n";
+    }
+    else if (k == "hat") {
+      if (auto h = parseHat(v)) g_settings.player_look.hat = *h;
+      else std::cerr << "[config] 'hat': no hat '" << v << "' — keeping default\n";
+    }
+    else if (k == "glasses") {
+      if (auto g = parseGlasses(v)) g_settings.player_look.glasses = *g;
+      else std::cerr << "[config] 'glasses': expected off/on, got '" << v << "' — keeping default\n";
+    }
+    else if (k == "earrings") {
+      if (auto e = parseEarrings(v)) g_settings.player_look.earrings = *e;
+      else std::cerr << "[config] 'earrings': no kind '" << v << "' — keeping default\n";
     }
     else if (k == "shirt-colour")      applySwatch(k, v, LookPart::Shirt);
     else if (k == "hair-colour")       applySwatch(k, v, LookPart::Hair);

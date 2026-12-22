@@ -58,6 +58,18 @@ void chunk(std::vector<uint8_t> &out, const char type[4], const std::vector<uint
   put32(out, crc32(out.data() + from, out.size() - from));
 }
 
+// A figure without its legs, and, for a view from behind, turned about its own
+// middle.
+std::vector<ModelBox> headAndShoulders(std::vector<ModelBox> model, bool behind) {
+  std::erase_if(model, [](const ModelBox &b) { return b.part == ModelPart::Legs; });
+  if (behind)
+    for (ModelBox &b : model) {
+      b.offset.x = -b.offset.x - b.size.x;
+      b.offset.z = -b.offset.z - b.size.z;
+    }
+  return model;
+}
+
 } // namespace
 
 std::optional<ItemId> itemByName(const std::string &name) {
@@ -134,14 +146,34 @@ std::vector<GalleryEntry> galleryEntries(const std::string &set) {
           look.hair = figure ? 3 : 0; // ginger and brown
           look.shirt = figure ? 7 : 2; // teal and blue
           look.hair_style = style;
-          std::vector<ModelBox> model = playerModel(resolveLook(look, ""), armor);
-          std::erase_if(model, [](const ModelBox &b) { return b.part == ModelPart::Legs; });
-          if (behind) // turned about the figure's own middle
-            for (ModelBox &b : model) {
-              b.offset.x = -b.offset.x - b.size.x;
-              b.offset.z = -b.offset.z - b.size.z;
-            }
+          std::vector<ModelBox> model =
+              headAndShoulders(playerModel(resolveLook(look, ""), armor), behind);
           out.push_back({std::string(figure ? "girl " : "boy ") + kHairStyleNames[style] +
+                             (behind ? " back" : " front"),
+                         std::move(model)});
+        }
+      }
+    }
+  } else if (set == "accessories") {
+    // A column for each thing to wear: the hats in kHatNames' order after
+    // "none", glasses, then the earrings. Rows: girl from the front, girl from
+    // the back, boy from the front, boy from the back. Head and shoulders.
+    std::vector<std::pair<std::string, PlayerLook>> things;
+    for (uint8_t hat = 1; hat < std::size(kHatNames); ++hat)
+      things.push_back({kHatNames[hat], {.hat = hat}});
+    things.push_back({"glasses", {.glasses = 1}});
+    for (uint8_t ear = 1; ear < std::size(kEarringNames); ++ear)
+      things.push_back({kEarringNames[ear], {.earrings = ear}});
+    for (uint8_t figure : {kFigureGirl, uint8_t(0)}) {
+      for (bool behind : {false, true}) {
+        for (auto [name, look] : things) {
+          look.figure = figure;
+          look.hair = figure ? 2 : 0; // blond and brown
+          look.shirt = figure ? 7 : 2; // teal and blue
+          look.hair_style =
+              static_cast<uint8_t>(figure ? HairStyle::Long : HairStyle::Short);
+          std::vector<ModelBox> model = headAndShoulders(playerModel(resolveLook(look, "")), behind);
+          out.push_back({std::string(figure ? "girl " : "boy ") + name +
                              (behind ? " back" : " front"),
                          std::move(model)});
         }
@@ -188,7 +220,7 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
       plan.view = *v;
     } else if (a == "--gallery") {
       if (galleryEntries(*v).empty()) return bad(
-          "--gallery is animals, enemies, people, hands, hair or hair-helmet");
+          "--gallery is animals, enemies, people, hands, hair, hair-helmet or accessories");
       plan.gallery = *v;
     } else if (a == "--title") {
       if (*v != "main" && *v != "worlds" && *v != "multiplayer" && *v != "settings" &&

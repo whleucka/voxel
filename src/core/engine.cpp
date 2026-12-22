@@ -408,6 +408,7 @@ void Engine::shotBeforeFrame() {
     const auto entries = galleryEntries(s.plan.gallery);
     const int wide = s.plan.gallery == "enemies"            ? 3
                      : s.plan.gallery.starts_with("hair") ? std::size(kHairStyleNames) - 1
+                     : s.plan.gallery == "accessories"     ? entries.size() / 4
                                                           : 5;
     const int columns = std::min<int>(wide, entries.size());
     entity_renderer.drawGallery(entries, columns, s.plan.width, s.plan.height, s.plan.spin,

@@ -240,6 +240,218 @@ void addHair(std::vector<ModelBox> &m, const ResolvedLook &look, float y,
   }
 }
 
+// The hat, on a head whose bottom is at height `y`. The cap, beanie and cowboy
+// hat go over hair trimmed to fit (hidesHair); the others sit on top of it, so
+// they stand further out or higher to clear a head of curls.
+void addHat(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
+  auto box = [&](float x, float ly, float z, glm::vec3 size, glm::vec3 c) {
+    m.push_back({{x, y + ly, z}, size, c});
+    m.back().part = ModelPart::Head;
+  };
+  // A pair, mirrored about the middle: `from` is the edge nearer it.
+  auto pair = [&](float from, float ly, float z, glm::vec3 size, glm::vec3 c) {
+    box(-from - size.x, ly, z, size, c);
+    box(from, ly, z, size, c);
+  };
+  // A square ring of four bars, `r` out from the middle and `thick` wide.
+  auto ring = [&](float r, float thick, float ly, float tall, glm::vec3 c) {
+    for (float z : {-r, r - thick}) box(-r, ly, z, {2 * r, tall, thick}, c);
+    pair(r - thick, ly, -r + thick, {thick, tall, 2 * (r - thick)}, c);
+  };
+  const bool curly = look.hair_style == HairStyle::Curly;
+  const glm::vec3 white{0.97f, 0.96f, 0.92f}, gold{1.0f, 0.80f, 0.16f};
+  const glm::vec3 pink{0.98f, 0.42f, 0.66f};
+
+  switch (look.hat) {
+  case Hat::None: break;
+  case Hat::Bow: { // big and red, on one side of the forehead
+    const glm::vec3 red{0.93f, 0.13f, 0.24f}, deep = red * 0.74f;
+    constexpr float kMid = 0.128f; // of the knot
+    const float up = curly ? 0.045f : 0.0f;
+    for (float side : {-1.0f, 1.0f}) {
+      auto wing = [&](float from, float ly, float wide, float tall, float z, glm::vec3 c) {
+        const float x = side < 0.0f ? kMid - from - wide : kMid + from;
+        box(x, ly + up, z, {wide, tall, 0.075f}, c);
+      };
+      wing(0.025f, 0.365f, 0.05f, 0.112f, -0.272f, red);
+      wing(0.075f, 0.335f, 0.065f, 0.17f, -0.276f, red);
+      wing(0.082f, 0.385f, 0.035f, 0.07f, -0.279f, deep); // the fold
+    }
+    box(kMid - 0.033f, 0.377f + up, -0.292f, {0.066f, 0.086f, 0.10f}, deep); // knot
+    break;
+  }
+  case Hat::FlowerCrown: {
+    const glm::vec3 leaf{0.24f, 0.62f, 0.22f};
+    const float r = curly ? 0.262f : 0.233f, ly = curly ? 0.405f : 0.352f;
+    ring(r, 0.04f, ly, 0.05f, leaf);
+    // A blossom, its petals a cross and its middle standing proud, facing out
+    // along x or z.
+    auto flower = [&](float x, float z, bool sideways, float out, glm::vec3 petal, glm::vec3 eye) {
+      auto at = [&](float along, float up, float depth, float wide, float tall, float thick,
+                    glm::vec3 c) {
+        const float d = out < 0.0f ? -depth - thick : depth;
+        if (sideways) box(x + d, ly + up, z + along, {thick, tall, wide}, c);
+        else box(x + along, ly + up, z + d, {wide, tall, thick}, c);
+      };
+      at(-0.054f, -0.004f, -0.020f, 0.108f, 0.0635f, 0.044f, petal);
+      at(-0.031f, -0.028f, -0.018f, 0.062f, 0.110f, 0.040f, petal);
+      at(-0.019f, 0.008f, 0.024f, 0.038f, 0.038f, 0.012f, eye);
+    };
+    const float f = r + 0.004f;
+    flower(0.0f, -f, false, -1.0f, pink, gold);
+    flower(-0.15f, -f + 0.008f, false, -1.0f, white, gold);
+    flower(0.15f, -f + 0.008f, false, -1.0f, {0.66f, 0.42f, 0.95f}, gold);
+    for (float side : {-1.0f, 1.0f}) {
+      flower(side * f, -0.07f, true, side, gold, {0.95f, 0.45f, 0.10f});
+      flower(side * f, 0.11f, true, side, pink, gold);
+    }
+    flower(-0.09f, f, false, 1.0f, white, gold);
+    flower(0.09f, f, false, 1.0f, {0.66f, 0.42f, 0.95f}, gold);
+    break;
+  }
+  case Hat::Cap: { // red, white-fronted, peak forward
+    const glm::vec3 red{0.90f, 0.16f, 0.16f}, deep = red * 0.72f;
+    box(-0.233f, 0.312f, -0.233f, {0.466f, 0.142f, 0.466f}, red);
+    box(-0.19f, 0.454f, -0.19f, {0.38f, 0.045f, 0.38f}, red);
+    box(-0.035f, 0.499f, -0.035f, {0.07f, 0.024f, 0.07f}, white); // button
+    box(-0.13f, 0.335f, -0.243f, {0.26f, 0.112f, 0.012f}, white);
+    box(-0.045f, 0.362f, -0.249f, {0.09f, 0.065f, 0.008f}, red); // badge
+    box(-0.19f, 0.305f, -0.40f, {0.38f, 0.033f, 0.17f}, deep);    // peak
+    box(-0.072f, 0.318f, 0.232f, {0.144f, 0.055f, 0.006f}, deep); // strap
+    break;
+  }
+  case Hat::Beanie: { // knitted, striped, with a fat bobble
+    const glm::vec3 wool{0.52f, 0.27f, 0.82f}, deep = wool * 0.70f;
+    box(-0.243f, 0.2945f, -0.243f, {0.486f, 0.082f, 0.486f}, deep); // turned-up edge
+    for (float x : {-0.195f, -0.092f, 0.011f, 0.114f}) // its ribbing
+      for (float z : {-0.249f, 0.241f}) box(x, 0.304f, z, {0.081f, 0.066f, 0.008f}, wool);
+    box(-0.232f, 0.378f, -0.232f, {0.464f, 0.072f, 0.464f}, wool);
+    box(-0.236f, 0.3995f, -0.236f, {0.472f, 0.031f, 0.472f}, gold); // stripe
+    box(-0.195f, 0.45f, -0.195f, {0.39f, 0.05f, 0.39f}, wool);
+    box(-0.13f, 0.50f, -0.13f, {0.26f, 0.032f, 0.26f}, wool);
+    box(-0.07f, 0.532f, -0.07f, {0.14f, 0.12f, 0.14f}, white); // bobble
+    box(-0.086f, 0.552f, -0.05f, {0.172f, 0.08f, 0.10f}, white);
+    box(-0.05f, 0.554f, -0.086f, {0.10f, 0.076f, 0.172f}, white);
+    break;
+  }
+  case Hat::CatEars: { // white and pink, on a band
+    const float up = curly ? 0.055f : 0.0f;
+    box(-0.236f, 0.428f + up, -0.175f, {0.472f, 0.03f, 0.05f}, pink); // the band
+    pair(0.208f, 0.217f, -0.175f, {0.028f, 0.211f + up, 0.05f}, pink);
+    pair(0.045f, 0.452f + up, -0.1915f, {0.22f, 0.08f, 0.08f}, white);
+    pair(0.075f, 0.532f + up, -0.1885f, {0.17f, 0.065f, 0.074f}, white);
+    pair(0.11f, 0.597f + up, -0.184f, {0.11f, 0.055f, 0.068f}, white);
+    pair(0.14f, 0.652f + up, -0.181f, {0.055f, 0.04f, 0.062f}, white);
+    pair(0.085f, 0.468f + up, -0.198f, {0.14f, 0.07f, 0.008f}, pink); // inside
+    pair(0.11f, 0.54f + up, -0.195f, {0.095f, 0.055f, 0.008f}, pink);
+    pair(0.135f, 0.597f + up, -0.192f, {0.05f, 0.035f, 0.008f}, pink);
+    break;
+  }
+  case Hat::Cowboy: { // a wide brim rolled up at the sides, a creased crown
+    const glm::vec3 felt{0.70f, 0.47f, 0.22f}, edge = felt * 0.74f;
+    const glm::vec3 band{0.55f, 0.10f, 0.10f};
+    box(-0.36f, 0.3335f, -0.36f, {0.72f, 0.0365f, 0.72f}, felt);  // brim
+    box(-0.25f, 0.322f, -0.425f, {0.50f, 0.034f, 0.065f}, felt); // dipping in front
+    box(-0.25f, 0.324f, 0.36f, {0.50f, 0.034f, 0.05f}, felt);    // and behind
+    pair(0.335f, 0.352f, -0.33f, {0.07f, 0.06f, 0.66f}, felt);   // rolled sides
+    pair(0.375f, 0.412f, -0.28f, {0.05f, 0.045f, 0.56f}, edge);
+    box(-0.234f, 0.37f, -0.234f, {0.468f, 0.17f, 0.468f}, felt); // crown
+    pair(0.05f, 0.54f, -0.215f, {0.165f, 0.06f, 0.43f}, felt);  // either side of the crease
+    box(-0.05f, 0.54f, -0.205f, {0.10f, 0.014f, 0.41f}, edge);
+    box(-0.242f, 0.374f, -0.242f, {0.484f, 0.052f, 0.484f}, band);
+    // A sheriff's star.
+    box(-0.02f, 0.372f, -0.258f, {0.04f, 0.115f, 0.014f}, gold);
+    box(-0.058f, 0.418f, -0.261f, {0.116f, 0.033f, 0.015f}, gold);
+    box(-0.042f, 0.386f, -0.255f, {0.084f, 0.028f, 0.011f}, gold);
+    break;
+  }
+  }
+}
+
+// Whether the hat covers the top of the head, so hair is cut to fit under it.
+bool hidesHair(Hat hat) { return hat == Hat::Cap || hat == Hat::Beanie || hat == Hat::Cowboy; }
+
+// Red frames round the eyes, with arms back to the ears.
+void addGlasses(std::vector<ModelBox> &m, float y) {
+  const glm::vec3 frame{0.86f, 0.12f, 0.16f};
+  auto box = [&](float x, float ly, float z, glm::vec3 size) {
+    m.push_back({{x, y + ly, z}, size, frame});
+    m.back().part = ModelPart::Head;
+  };
+  for (float x : {-0.155f, 0.017f}) { // the left edge of each rim
+    box(x, 0.248f, -0.244f, {0.138f, 0.022f, 0.012f});
+    box(x, 0.138f, -0.244f, {0.138f, 0.022f, 0.012f});
+    for (float side : {x, x + 0.118f}) box(side, 0.160f, -0.244f, {0.020f, 0.088f, 0.012f});
+  }
+  box(-0.017f, 0.222f, -0.242f, {0.034f, 0.018f, 0.01f}); // bridge
+  for (float side : {-1.0f, 1.0f}) {
+    box(side < 0.0f ? -0.217f : 0.155f, 0.226f, -0.241f, {0.062f, 0.018f, 0.014f});
+    box(side < 0.0f ? -0.217f : 0.201f, 0.227f, -0.227f, {0.016f, 0.017f, 0.215f});
+  }
+}
+
+// One at each ear lobe, hanging clear of whatever hair is over the ears, and
+// facing forward so they show beside the face. Chunkier than life, to read
+// across a garden.
+void addEarrings(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
+  if (look.earrings == Earrings::None) return;
+  const float out = look.hair_style == HairStyle::Curly ? 0.277f : 0.233f;
+  const glm::vec3 gold{1.0f, 0.79f, 0.14f};
+  for (float side : {-1.0f, 1.0f}) {
+    // `from` is out from the hair, toward neither side; `deep` is half its z.
+    // Sizes here are before scaling, up from just above the chin.
+    constexpr float kScale = 1.35f, kFoot = 0.004f;
+    auto box = [&](float from, float ly, float wide, float tall, float deep, glm::vec3 c) {
+      from *= kScale, wide *= kScale, tall *= kScale, deep *= kScale;
+      ly = kFoot + (ly - kFoot) * kScale;
+      const float x = side < 0.0f ? -out - from - wide : out + from;
+      m.push_back({{x, y + ly, -0.035f - deep}, {wide, tall, 2 * deep}, c});
+      m.back().part = ModelPart::Head;
+    };
+    // The post, from the lobe.
+    const float lobe = 0.2085f; // inside the ear and whatever is over it
+    m.push_back({{side < 0.0f ? -out - 0.028f : lobe, y + 0.158f, -0.048f},
+                 {out + 0.028f - lobe, 0.027f, 0.026f},
+                 gold});
+    m.back().part = ModelPart::Head;
+    switch (look.earrings) {
+    case Earrings::None: break;
+    case Earrings::Hoops:
+      box(0.008f, 0.106f, 0.07f, 0.024f, 0.013f, gold);
+      box(0.008f, 0.012f, 0.07f, 0.024f, 0.013f, gold);
+      box(-0.010f, 0.034f, 0.024f, 0.074f, 0.012f, gold);
+      box(0.072f, 0.034f, 0.024f, 0.074f, 0.012f, gold);
+      break;
+    case Earrings::Pearls: {
+      const glm::vec3 pearl{0.97f, 0.95f, 0.98f};
+      box(0.006f, 0.092f, 0.038f, 0.038f, 0.019f, pearl);
+      box(0.015f, 0.076f, 0.02f, 0.016f, 0.008f, gold);
+      box(-0.008f, 0.008f, 0.066f, 0.068f, 0.033f, pearl);
+      break;
+    }
+    case Earrings::Hearts: {
+      const glm::vec3 rose{1.0f, 0.24f, 0.55f};
+      box(0.012f, 0.104f, 0.02f, 0.026f, 0.008f, gold);
+      box(-0.014f, 0.082f, 0.034f, 0.026f, 0.016f, rose); // the two humps
+      box(0.028f, 0.082f, 0.034f, 0.026f, 0.016f, rose);
+      box(-0.022f, 0.046f, 0.092f, 0.036f, 0.018f, rose);
+      box(0.000f, 0.024f, 0.048f, 0.022f, 0.015f, rose);
+      box(0.013f, 0.005f, 0.022f, 0.019f, 0.013f, rose);
+      break;
+    }
+    case Earrings::Gems: { // long blue drops
+      const glm::vec3 blue{0.12f, 0.72f, 1.0f};
+      box(0.012f, 0.098f, 0.022f, 0.032f, 0.009f, gold);
+      box(0.008f, 0.074f, 0.030f, 0.024f, 0.015f, blue);
+      box(-0.008f, 0.030f, 0.062f, 0.044f, 0.022f, blue);
+      box(0.006f, 0.006f, 0.034f, 0.024f, 0.016f, blue);
+      box(0.000f, 0.046f, 0.022f, 0.022f, 0.025f, glm::vec3(0.82f, 0.96f, 1.0f)); // sparkle
+      break;
+    }
+    }
+  }
+}
+
 // The head, its bottom at height `y`: the same standing and sitting.
 void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y,
              std::optional<float> cover) {
@@ -261,13 +473,24 @@ void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y,
       m.push_back({{x, y + 0.24f, -0.218f}, {0.10f, 0.012f, 0.02f}, lash});
   for (size_t i = first; i < m.size(); ++i) m[i].part = ModelPart::Head;
   addHair(m, look, y, cover); // which says for itself what turns with the head
+  if (look.glasses) addGlasses(m, y);
+  addEarrings(m, look, y);
 }
 
-// What on top of the head hides hair, if anything does.
-std::optional<float> hairCover(const ArmorLook &armor, bool hatted) {
-  if (armorOf(armor[static_cast<int>(ArmorPiece::Helmet)])) return kUnderHelmet;
-  if (hatted) return kUnderHat;
-  return std::nullopt;
+bool helmeted(const ArmorLook &armor) {
+  return armorOf(armor[static_cast<int>(ArmorPiece::Helmet)]).has_value();
+}
+
+// The head and everything on it. A helmet, or the caller's own hat, takes the
+// place of the look's.
+void addHeadwear(std::vector<ModelBox> &m, ResolvedLook look, float y, const ArmorLook &armor,
+                 bool hatted) {
+  if (helmeted(armor) || hatted) look.hat = Hat::None;
+  std::optional<float> cover;
+  if (helmeted(armor)) cover = kUnderHelmet;
+  else if (hatted || hidesHair(look.hat)) cover = kUnderHat;
+  addHead(m, look, y, cover);
+  addHat(m, look, y);
 }
 
 // The girl's narrower body, arms and legs, or the boy's.
@@ -438,7 +661,7 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
   };
   for (int i = 0; i < 4; ++i) m[i].part = ModelPart::Legs; // legs and shoes
   m[6].part = m[8].part = ModelPart::RightArm; // the right arm and its hand
-  addHead(m, look, 1.40f, hairCover(armor, hatted));
+  addHeadwear(m, look, 1.40f, armor, hatted);
   addTorso(m, look, 0.75f);
   addArmor(m, look, armor, false);
   return m;
@@ -535,7 +758,7 @@ std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLoo
       cuff({-b.arm_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f), // hands
       cuff({b.body_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f),
   };
-  addHead(m, look, 0.65f, hairCover(armor, false));
+  addHeadwear(m, look, 0.65f, armor, false);
   addTorso(m, look, 0.0f);
   addArmor(m, look, armor, true);
   return m;

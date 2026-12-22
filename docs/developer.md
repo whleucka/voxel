@@ -35,7 +35,7 @@ gets to load.
 ./bin/app --shot title.png --title main --size 1280x720 --wait 8
 ```
 
-`--gallery animals|enemies|people|hands|hair|hair-helmet` draws a whole set
+`--gallery animals|enemies|people|hands|hair|hair-helmet|accessories` draws a whole set
 side by side on a plain backdrop (no world), for checking models: `--spin` turns them all, and
 `--swing` poses the hands. A wide `--size` suits `hands`.
 
@@ -55,6 +55,15 @@ three-quarters on, which shows the shapes best.
 
 A look's default style, `auto`, is the figure's own hair, as it was before
 there were styles; it has no column of its own.
+
+`accessories` shows everything that can be worn, one column each, in this
+order: bow, flower crown, cap, beanie, cat ears, cowboy hat, glasses, then the
+earrings (hoops, pearls, hearts, gems). The rows are as for `hair`, with long
+hair on the girl and short on the boy.
+
+```bash
+./bin/app --shot accessories.png --gallery accessories --spin 35 --size 3300x1300
+```
 
 ## The engine
 
