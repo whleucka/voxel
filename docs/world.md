@@ -125,3 +125,7 @@ for repainting.
 Here and there you'll come across a little house with someone living in it. **Right-click** a villager to say hello, and ask them to tell you more. Each has a name, a job (farmer, woodcutter, fisher, herbalist or tinker), a nature of their own and clothes to suit their land, and what they say depends on all of it, on the time of day and on your level.
 
 Houses are built of ordinary blocks, the first time someone explores nearby, on flat dry ground that nobody has changed, so they turn up in old worlds too and never go up over your builds. Nothing can hurt villagers.
+
+### Trading
+
+In survival, press **Trade** while talking to buy and sell with coins. What a villager deals in depends on their job: farmers in seeds and crops, woodcutters in wood and axes, fishers in rods and fish, herbalists in food and foraged things, tinkers in ore, gems and tools. Each land's villagers also sell something local. Selling pays well under what buying costs.

@@ -1084,8 +1084,19 @@ void Engine::render() {
     } else {
       const Talk talk{session ? static_cast<float>(session->clock().time_of_day) : 12 * 3600.0f,
                       rulesFor(game_mode).xp ? levelFor(xp_view.xp()) : -1, talking->turn};
-      const TalkAction did = drawTalk(talking->variant, talk);
+      // They stand only so long: remind them while we're here.
+      if (glfwGetTime() - talking->held_at > 4.0) {
+        connection().send(InteractEntity{talking->id});
+        talking->held_at = glfwGetTime();
+      }
+      Inventory mine;
+      for (int i = 0; i < kInventorySlots; ++i) mine.set(i, inventory_view[i]);
+      const ShopView shop{talking->shop, rulesFor(game_mode).money, coins, &mine, &hud};
+      const TalkAction did = drawTalk(talking->variant, talk, shop);
       if (did.more) ++talking->turn;
+      if (did.shop) talking->shop = !talking->shop;
+      if (did.deal)
+        connection().send(Trade{talking->id, did.deal->offer, did.deal->buying});
       if (did.close) setInventoryOpen(false);
     }
   } else if (journal_open) {
@@ -2021,7 +2032,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     if (auto them = aimedEntity(isVillager)) { // whatever's in hand, say hello
       engine->connection().send(InteractEntity{*them});
       for (const EntityView &v : engine->entity_views)
-        if (v.id == *them) engine->talking = Engine::Talking{v.id, v.variant, 0};
+        if (v.id == *them) engine->talking = Engine::Talking{v.id, v.variant, 0, false, glfwGetTime()};
       engine->setInventoryOpen(true);
     } else if (held.id == ItemId::BOW) {
       if (!engine->bow_since) {

@@ -4,7 +4,9 @@
 #include "entity/brain.hpp"
 #include "entity/entity_store.hpp"
 #include "npc/dialogue.hpp"
+#include "item/recipes.hpp"
 #include "npc/homestead.hpp"
+#include "npc/shop.hpp"
 #include "npc/villager.hpp"
 #include "core/constants.hpp"
 #include "sim/local_connection.hpp"
@@ -197,4 +199,49 @@ TEST_CASE("a villager potters by their door without spinning about") {
   }
   CHECK(about_turns < 3);
   CHECK(furthest < 8.0f);
+}
+
+TEST_CASE_FIXTURE(VillageGame, "trading moves goods and coins, and only when it can") {
+  visit();
+  const Entity *e = villager();
+  REQUIRE(e);
+  const EntityId them = e->id;
+  const std::vector<Offer> offers = shopOffers(e->variant);
+  const auto selling = std::ranges::find_if(offers, [](const Offer &o) { return o.buy > 0; });
+  REQUIRE(selling != offers.end());
+  const uint8_t n = static_cast<uint8_t>(selling - offers.begin());
+  PlayerState &me = *game.findPlayer(id);
+  me.position = e->body.position + glm::vec3(1.0f, 0.0f, 0.0f);
+  me.inventory = Inventory{};
+  auto trade = [&](EntityId who, uint8_t offer, bool buying) {
+    conn.send(Trade{who, offer, buying});
+    game.pump();
+  };
+
+  trade(them, n, true);
+  CHECK(countOf(me.inventory, {{selling->lot.id}, 1}) == 0); // no money
+  me.coins = selling->buy + 3;
+  trade(them, n, true);
+  CHECK(countOf(me.inventory, {{selling->lot.id}, 1}) == selling->lot.count);
+  CHECK(me.coins == 3);
+  trade(them, 250, true);
+  trade(999999, n, true);
+  CHECK(me.coins == 3);
+
+  const auto wanted = std::ranges::find_if(offers, [](const Offer &o) { return o.sell > 0; });
+  if (wanted != offers.end()) {
+    const uint8_t w = static_cast<uint8_t>(wanted - offers.begin());
+    me.inventory = Inventory{};
+    trade(them, w, false);
+    CHECK(me.coins == 3); // nothing to sell
+    me.inventory.add(wanted->lot);
+    trade(them, w, false);
+    CHECK(me.coins == 3 + wanted->sell);
+    CHECK(countOf(me.inventory, {{wanted->lot.id}, 1}) == 0);
+  }
+
+  me.coins = 1000;
+  me.position += glm::vec3(40.0f, 0.0f, 0.0f);
+  trade(them, n, true);
+  CHECK(me.coins == 1000); // too far
 }

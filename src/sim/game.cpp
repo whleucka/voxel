@@ -10,6 +10,7 @@
 #include "item/bow.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
+#include "npc/shop.hpp"
 #include "progress/coins.hpp"
 #include "progress/creature_level.hpp"
 #include "item/tools.hpp"
@@ -3445,6 +3446,31 @@ void Game::awardCoins(PlayerState &ps, uint32_t amount) {
   if (amount == 0) return; // the wallet is full
   ps.coins += amount;
   if (Client *c = clientOf(ps.id)) c->link->deliver(CoinState{ps.coins, amount});
+}
+
+void Game::apply(Client &client, const Trade &cmd) {
+  PlayerState *ps = playerFor(client);
+  if (!ps || ps->vitals.dead()) return;
+  if (!rules().money) return reject(client, "trade: no money in this mode");
+  Entity *e = entities_.find(cmd.villager);
+  if (!e || e->kind != EntityKind::Villager) return reject(client, "trade: nobody there");
+  if (!inReachOf(*ps, *e)) return reject(client, "trade: out of reach");
+  const std::vector<Offer> offers = shopOffers(e->variant);
+  if (cmd.offer >= offers.size()) return reject(client, "trade: no such thing");
+  const Offer &offer = offers[cmd.offer];
+  if (cmd.buying && ps->coins < offer.buy) return reject(client, "trade: not enough coins");
+  const std::optional<Inventory> after =
+      cmd.buying ? buyLot(offer, ps->inventory) : sellLot(offer, ps->inventory);
+  if (!after) return reject(client, cmd.buying ? "trade: can't buy that" : "trade: can't sell that");
+  talkTo(*ps, *e);
+  ps->inventory = *after;
+  sendInventory(client, *ps);
+  if (cmd.buying) {
+    ps->coins -= offer.buy;
+    client.link->deliver(CoinState{ps->coins, 0});
+  } else {
+    awardCoins(*ps, offer.sell);
+  }
 }
 
 void Game::burnPlayers() {

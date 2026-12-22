@@ -142,7 +142,13 @@ private:
   bool journal_open = false;   // over the game, with the inventory's free cursor
   bool feats_open = false;     // the feats screen (K), likewise
   // Talking to a villager: which, who they are and how far in.
-  struct Talking { EntityId id = 0; uint32_t variant = 0; int turn = 0; };
+  struct Talking {
+    EntityId id = 0;
+    uint32_t variant = 0;
+    int turn = 0;
+    bool shop = false;
+    double held_at = 0.0; // when they were last asked to stay
+  };
   std::optional<Talking> talking;
   uint8_t feats_view = 0;      // our picks
   bool looking_in = false;     // the inventory was opened on a chest or furnace

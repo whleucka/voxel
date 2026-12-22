@@ -134,6 +134,14 @@ struct TogglePin {};
 struct BoardBoat { EntityId id = 0; };
 struct LeaveBoat {};
 
+// Buy a lot from a villager in reach, or sell them one: `offer` is its place
+// in shopOffers() for them.
+struct Trade {
+  EntityId villager = 0;
+  uint8_t offer = 0;
+  bool buying = true;
+};
+
 using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              SelectSlot, Save, SetTimeOfDay, GiveItem,
                              MoveItems, DropItem, AttackEntity,
@@ -141,7 +149,7 @@ using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              OpenContainer, CloseContainer, StartBreak,
                              CastLine, ReelIn, UseDoor, UseBed, LeaveBed, UseItemOn,
                              Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat,
-                             StopBreak, DrawBow, FireBow>;
+                             StopBreak, DrawBow, FireBow, Trade>;
 
 // ─── Events (sim → client) ─────────────────────────────────────────────
 
