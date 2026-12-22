@@ -51,20 +51,23 @@ void surprise(PlayerLook &look) {
     return static_cast<uint8_t>(std::uniform_int_distribution<size_t>(0, count - 1)(rng));
   };
   // Skin stays as chosen.
-  for (LookPart part : {LookPart::Shirt, LookPart::Hair, LookPart::Eyes})
+  for (LookPart part : {LookPart::Shirt, LookPart::Hair, LookPart::Eyes, LookPart::Bottom,
+                        LookPart::Shoes})
     lookField(look, part) = pick(lookSwatches(part).size());
   look.hair_style = pick(std::size(kHairStyleNames));
   look.hat = pick(std::size(kHatNames));
   look.glasses = pick(std::size(kGlassesNames));
   look.earrings = pick(std::size(kEarringNames));
+  look.top = pick(std::size(kTopNames));
+  look.bottom = pick(std::size(kBottomNames));
 }
 
 // One row of colours. The framebuffer encodes sRGB itself, so ImGui's colours
 // go in linear, to match the figure.
 void swatchRow(const char *label, LookPart part, PlayerLook &look, const std::string &name) {
   constexpr float kSize = 24.0f;
-  // Hair has two rows of eight; the shirts are the longest single row.
-  const size_t kPerRow = part == LookPart::Hair ? 8 : 11;
+  // Long lists take two rows; the shirts are the longest single one.
+  const size_t kPerRow = part == LookPart::Hair ? 8 : part == LookPart::Bottom ? 6 : 11;
   ImGui::TextUnformatted(label);
   ImGui::PushID(label);
   uint8_t &value = lookField(look, part);
@@ -153,29 +156,54 @@ void SettingsPage::drawCharacter(Settings &s) {
                  ImVec2(0, 1), ImVec2(1, 0));
     ImGui::SameLine(0, 16);
   }
-  // Two columns beside the figure: what's worn, then the colours.
+  // Beside the figure, a half at a time: what's picked from a list on the
+  // left, colours on the right.
   ImGui::BeginGroup();
   for (uint8_t i = 0; i < std::size(kFigureNames); ++i) {
     if (i > 0) ImGui::SameLine(0, 16);
     if (ImGui::RadioButton(capitalized(kFigureNames[i]).c_str(), s.player_look.figure == i))
       s.player_look.figure = i;
   }
+  ImGui::SameLine(0, 40);
+  if (blockButton("Head", ImVec2(100, 0), !on_clothes)) on_clothes = false;
+  ImGui::SameLine();
+  if (blockButton("Clothes", ImVec2(100, 0), on_clothes)) on_clothes = true;
   ImGui::Spacing();
-  // Hair's "auto" is each figure's own, from before there were styles.
-  stepperRow("Hair style", kHairStyleNames, s.player_look.hair_style, "Classic");
-  stepperRow("Hat", kHatNames, s.player_look.hat, "None");
-  stepperRow("Earrings", kEarringNames, s.player_look.earrings, "None");
-  bool glasses = s.player_look.glasses != 0;
-  if (ImGui::Checkbox("Glasses", &glasses)) s.player_look.glasses = glasses ? 1 : 0;
+
+  ImGui::BeginGroup();
+  ImGui::Dummy(ImVec2(184, 0)); // both halves' left columns are this wide
+  if (!on_clothes) {
+    // Hair's "auto" is each figure's own, from before there were styles.
+    stepperRow("Hair style", kHairStyleNames, s.player_look.hair_style, "Classic");
+    stepperRow("Hat", kHatNames, s.player_look.hat, "None");
+    stepperRow("Earrings", kEarringNames, s.player_look.earrings, "None");
+    bool glasses = s.player_look.glasses != 0;
+    if (ImGui::Checkbox("Glasses", &glasses)) s.player_look.glasses = glasses ? 1 : 0;
+  } else {
+    stepperRow("Top", kTopNames, s.player_look.top, "Classic");
+    // A dress is the whole outfit, so what's under it can't be chosen.
+    ImGui::BeginDisabled(s.player_look.top == static_cast<uint8_t>(TopStyle::Dress));
+    stepperRow("Bottom", kBottomNames, s.player_look.bottom, "Classic");
+    ImGui::EndDisabled();
+  }
   ImGui::Spacing();
   if (blockButton("Surprise me", ImVec2(184, 0))) surprise(s.player_look);
   ImGui::EndGroup();
+
   ImGui::SameLine(0, 24);
   ImGui::BeginGroup();
-  swatchRow("Shirt", LookPart::Shirt, s.player_look, s.player_name);
-  swatchRow("Hair colour", LookPart::Hair, s.player_look, s.player_name);
-  swatchRow("Skin", LookPart::Skin, s.player_look, s.player_name);
-  swatchRow("Eyes", LookPart::Eyes, s.player_look, s.player_name);
+  if (!on_clothes) {
+    swatchRow("Hair colour", LookPart::Hair, s.player_look, s.player_name);
+    swatchRow("Skin", LookPart::Skin, s.player_look, s.player_name);
+    swatchRow("Eyes", LookPart::Eyes, s.player_look, s.player_name);
+  } else {
+    swatchRow("Shirt", LookPart::Shirt, s.player_look, s.player_name);
+    ImGui::BeginDisabled(s.player_look.top == static_cast<uint8_t>(TopStyle::Dress));
+    swatchRow("Trousers and skirt", LookPart::Bottom, s.player_look, s.player_name);
+    ImGui::EndDisabled();
+    swatchRow("Shoes", LookPart::Shoes, s.player_look, s.player_name);
+  }
+  ImGui::EndGroup();
   ImGui::EndGroup();
 
   ImGui::Spacing();

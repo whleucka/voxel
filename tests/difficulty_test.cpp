@@ -170,7 +170,7 @@ TEST_CASE("the character survives a restart") {
   ScopedSettings keep;
   TempDir dir;
   std::string path = (dir.path / "voxel.properties").string();
-  const PlayerLook chosen{kFigureGirl, 9, 3, 5, 4, 8, 6, 1, 2};
+  const PlayerLook chosen{kFigureGirl, 9, 3, 5, 4, 8, 6, 1, 2, 5, 1, 7, 3};
   g_settings.player_look = chosen;
   REQUIRE(saveServerProperties(path));
   g_settings.player_look = PlayerLook{};

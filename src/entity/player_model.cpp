@@ -502,6 +502,21 @@ Build buildOf(const ResolvedLook &look) {
   return {0.25f, 0.24f, 0.26f, 0.52f, 0.40f, 0.14f};
 }
 
+bool shortSleeved(TopStyle top) { return top == TopStyle::TShirt || top == TopStyle::Star || top == TopStyle::Dress; }
+// A dress is its own skirt, whatever bottom was chosen.
+bool skirted(const ResolvedLook &look) {
+  return look.top == TopStyle::Dress || look.bottom == BottomStyle::Skirt;
+}
+bool bareLegged(const ResolvedLook &look) {
+  return skirted(look) || look.bottom == BottomStyle::Shorts;
+}
+// White, or a colour that still shows on `on` when it's too pale for white.
+glm::vec3 trimOn(glm::vec3 on, glm::vec3 other) {
+  const bool pale = on.r > 0.85f && on.g > 0.85f && on.b > 0.8f;
+  return pale ? other : glm::vec3(0.97f, 0.96f, 0.92f);
+}
+glm::vec3 stripeOn(glm::vec3 shirt) { return trimOn(shirt, {0.16f, 0.22f, 0.50f}); }
+
 // The shirt's collar and open neck, and a belt: `hips` is the body's bottom.
 void addTorso(std::vector<ModelBox> &m, const ResolvedLook &look, float hips) {
   const Build b = buildOf(look);
@@ -511,9 +526,19 @@ void addTorso(std::vector<ModelBox> &m, const ResolvedLook &look, float hips) {
   auto box = [&](float x, float y, float z, glm::vec3 size, glm::vec3 c) {
     m.push_back({{x, hips + y, z}, size, c});
   };
-  box(-b.body_x - 0.004f, 0.001f, -0.132f, {b.body_w + 0.008f, 0.054f, 0.264f}, leather);
-  box(-0.035f, 0.006f, -0.14f, {0.07f, 0.043f, 0.008f}, brass);
+  // Skirts, dresses and overalls have waists of their own.
+  if (!skirted(look) && look.top != TopStyle::Overalls && look.top != TopStyle::Hoodie) {
+    box(-b.body_x - 0.004f, 0.001f, -0.132f, {b.body_w + 0.008f, 0.054f, 0.264f}, leather);
+    box(-0.035f, 0.006f, -0.14f, {0.07f, 0.043f, 0.008f}, brass);
+  }
+  if (look.top == TopStyle::Hoodie) return; // zipped up to the chin
   box(-0.055f, 0.59f, -0.134f, {0.11f, 0.062f, 0.004f}, look.skin);
+  if (shortSleeved(look.top)) { // a round neck, rimmed
+    const glm::vec3 rim = trimOn(look.shirt, look.shirt * 0.72f);
+    box(-0.085f, 0.565f, -0.136f, {0.17f, 0.027f, 0.007f}, rim);
+    for (float x : {-0.085f, 0.053f}) box(x, 0.591f, -0.137f, {0.032f, 0.063f, 0.008f}, rim);
+    return;
+  }
   for (float x : {-0.125f, 0.055f})
     box(x, 0.585f, -0.137f, {0.07f, 0.068f, 0.008f}, look.shirt * 0.72f);
 }
@@ -642,10 +667,193 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
   }
 }
 
+// What the chosen top, bottom and shoes add over the figure's own boxes, which
+// bare their skin where these leave it. Each stays inside the armor that covers
+// it; what would stick out of a piece is left off while that is worn.
+void addClothes(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLook &armor,
+                bool seated) {
+  const Build b = buildOf(look);
+  const float hips = seated ? 0.0f : 0.75f; // the body's bottom
+  const bool plated = armorOf(armor[static_cast<int>(ArmorPiece::Chestplate)]).has_value();
+  const bool greaved = armorOf(armor[static_cast<int>(ArmorPiece::Leggings)]).has_value();
+  const glm::vec3 shirt = look.shirt, cloth = look.bottom_colour;
+  const glm::vec3 white{0.97f, 0.96f, 0.92f}, gold{1.0f, 0.80f, 0.16f};
+
+  // On the body, by corner and size, `y` up from the hips.
+  auto body = [&](float x, float y, float z, glm::vec3 size, glm::vec3 c) {
+    m.push_back({{x, hips + y, z}, size, c});
+  };
+  // All the way round the body, `out` proud of its sides and `z` deep.
+  auto round = [&](float y, float tall, float out, float z, glm::vec3 c) {
+    body(-b.body_x - out, y, -z, {b.body_w + 2 * out, tall, 2 * z}, c);
+  };
+  // Round both arms, from `y` up from the hips.
+  auto sleeves = [&](float y, float tall, float out, float z, glm::vec3 c) {
+    for (float side : {-1.0f, 1.0f}) {
+      const float in = out * 0.5f; // less, or it would meet the body's own trim
+      const float x = side < 0.0f ? -b.arm_x - out : b.body_x - in;
+      m.push_back(cuff({x, hips + y, -z}, {b.arm_w + out + in, tall, 2 * z}, c,
+                       seated ? 0 : static_cast<int>(side), seated ? -1.0f : 1.40f));
+      if (side > 0.0f) m.back().part = ModelPart::RightArm;
+    }
+  };
+  // Round both legs: from height `y0` to `y1` standing, and seated from `z0`
+  // to `z1` along the thighs.
+  auto legs = [&](float y0, float y1, float z0, float z1, float grow, glm::vec3 c) {
+    for (int i : {0, 1}) {
+      const float x = i == 0 ? -b.leg_x : -b.leg_x + b.leg_w + 0.02f;
+      const float left = x - (i == 0 ? grow : grow - 0.001f);
+      const float wide = b.leg_w + 2 * grow - 0.001f;
+      if (seated)
+        m.push_back({{left, -grow, z0}, {wide, 0.24f + 2 * grow, z1 - z0}, c});
+      else
+        m.push_back(cuff({left, y0, -0.12f - grow}, {wide, y1 - y0, 0.24f + 2 * grow}, c,
+                         i == 0 ? +1 : -1, 0.75f));
+      m.back().part = ModelPart::Legs;
+    }
+  };
+  // A flared skirt in steps. It hangs still from the hips (crouching leaves it
+  // be), and the legs under it are the same colour, so a stride doesn't show.
+  auto skirt = [&](glm::vec3 c, bool dress) {
+    const float half = std::max(b.body_x, b.leg_x);
+    auto tier = [&](float y0, float y1, float out, float z, glm::vec3 colour) {
+      m.push_back({{-half - out, y0, -z}, {2 * (half + out), y1 - y0, 2 * z}, colour});
+      m.back().part = ModelPart::Legs;
+    };
+    if (seated) { // spread over the lap
+      m.push_back({{-half - 0.03f, -0.012f, -0.17f}, {2 * half + 0.06f, 0.272f, 0.308f}, c});
+      m.back().part = ModelPart::Legs;
+      m.push_back({{-half - 0.05f, -0.016f, -0.25f}, {2 * half + 0.10f, 0.282f, 0.082f},
+                   dress ? trimOn(c, {0.95f, 0.45f, 0.70f}) : c * 0.78f});
+      m.back().part = ModelPart::Legs;
+      return;
+    }
+    tier(0.655f, 0.758f, 0.012f, 0.142f, c);
+    tier(0.545f, 0.657f, 0.038f, 0.170f, c);
+    tier(0.435f, 0.547f, 0.064f, 0.198f, c);
+    if (dress) { // longer, with a pale hem
+      tier(0.350f, 0.437f, 0.082f, 0.218f, c);
+      tier(0.305f, 0.352f, 0.092f, 0.230f, trimOn(c, {0.95f, 0.45f, 0.70f}));
+      return;
+    }
+    tier(0.405f, 0.437f, 0.068f, 0.202f, c * 0.74f); // hem
+    for (float x : {-0.15f, -0.025f, 0.10f})          // pleats, front and back
+      for (float side : {-1.0f, 1.0f}) {
+        auto pleat = [&](float y0, float y1, float z) {
+          m.push_back({{x, y0, side < 0.0f ? -z - 0.005f : z}, {0.05f, y1 - y0, 0.005f},
+                       c * 0.80f});
+          m.back().part = ModelPart::Legs;
+        };
+        pleat(0.548f, 0.640f, 0.170f);
+        pleat(0.437f, 0.546f, 0.198f);
+      }
+  };
+
+  // The legs.
+  if (skirted(look)) {
+    const glm::vec3 c = look.top == TopStyle::Dress ? shirt : cloth;
+    if (!greaved) {
+      // Down to the hem, so a leg striding out in front is still in skirt.
+      legs(look.top == TopStyle::Dress ? 0.33f : 0.43f, 0.752f, -0.17f, 0.124f, 0.004f, c);
+      skirt(c, look.top == TopStyle::Dress);
+    }
+  } else if (look.bottom == BottomStyle::Shorts) {
+    legs(0.455f, 0.752f, -0.17f, 0.124f, 0.005f, cloth); // over the leg's own top
+    legs(0.438f, 0.472f, -0.19f, -0.155f, 0.0058f, cloth * 0.74f); // turn-ups
+  }
+  if (bareLegged(look)) { // ankle socks
+    const glm::vec3 sock = trimOn(look.shoe_colour, {0.95f, 0.45f, 0.70f});
+    legs(0.098f, 0.175f, -0.379f, -0.31f, 0.003f, sock);
+  }
+  if (look.bottom == BottomStyle::Skirt && look.top != TopStyle::Dress &&
+      look.top != TopStyle::Overalls && look.top != TopStyle::Hoodie) {
+    round(0.001f, 0.062f, 0.0035f, 0.1365f, cloth * 0.74f); // waistband
+  }
+
+  // The top. Heights from here are up from the hips.
+  if (shortSleeved(look.top)) {
+    sleeves(0.425f, 0.229f, 0.008f, 0.128f, shirt);
+    sleeves(0.417f, 0.040f, 0.011f, 0.131f, trimOn(shirt, shirt * 0.72f));
+  }
+  switch (look.top) {
+  case TopStyle::Classic:
+  case TopStyle::TShirt: break;
+  case TopStyle::Stripes: {
+    const glm::vec3 stripe = stripeOn(shirt);
+    for (float y : {0.105f, 0.235f, 0.365f, 0.495f}) {
+      round(y, 0.063f, 0.003f, 0.1315f, stripe);
+      if (y > 0.15f) sleeves(y, 0.063f, 0.005f, 0.125f, stripe);
+    }
+    sleeves(0.152f, 0.040f, 0.006f, 0.126f, stripe); // cuffs
+    break;
+  }
+  case TopStyle::Star: { // a big one, front and back
+    const bool yellow = shirt.r > 0.9f && shirt.g > 0.5f && shirt.b < 0.3f;
+    const glm::vec3 star = yellow ? white : gold;
+    for (float side : {-1.0f, 1.0f}) {
+      auto patch = [&](float x, float y, float wide, float tall) {
+        body(x, y, side < 0.0f ? -0.140f : 0.128f, {wide, tall, 0.012f}, star);
+      };
+      patch(-0.026f, 0.447f, 0.052f, 0.075f); // top point
+      patch(-0.055f, 0.390f, 0.110f, 0.058f);
+      patch(-0.165f, 0.330f, 0.330f, 0.062f); // the two side points
+      patch(-0.100f, 0.270f, 0.200f, 0.062f);
+      patch(-0.082f, 0.210f, 0.164f, 0.062f);
+      for (float x : {-0.118f, 0.038f}) patch(x, 0.155f, 0.080f, 0.057f); // legs
+    }
+    break;
+  }
+  case TopStyle::Hoodie: {
+    const glm::vec3 deep = shirt * 0.70f, cord = trimOn(shirt, {0.30f, 0.30f, 0.34f});
+    round(-0.002f, 0.078f, 0.0035f, 0.1365f, deep);        // waist
+    sleeves(0.151f, 0.060f, 0.009f, 0.129f, deep);         // cuffs
+    body(-0.15f, 0.095f, -0.143f, {0.30f, 0.19f, 0.015f}, deep); // pouch
+    body(-0.115f, 0.265f, -0.1445f, {0.23f, 0.018f, 0.006f}, shirt * 0.52f);
+    body(-0.13f, 0.585f, -0.141f, {0.26f, 0.064f, 0.012f}, deep); // neck
+    for (float x : {-0.062f, 0.040f}) { // drawstrings
+      body(x, 0.425f, -0.144f, {0.022f, 0.175f, 0.012f}, cord);
+      body(x - 0.006f, 0.385f, -0.147f, {0.034f, 0.044f, 0.016f}, cord);
+    }
+    if (!plated) { // the hood, hanging down the back
+      body(-0.17f, 0.50f, 0.126f, {0.34f, 0.146f, 0.072f}, shirt * 0.82f);
+      body(-0.125f, 0.42f, 0.127f, {0.25f, 0.082f, 0.058f}, deep);
+      body(-0.07f, 0.375f, 0.128f, {0.14f, 0.047f, 0.040f}, deep);
+    }
+    break;
+  }
+  case TopStyle::Overalls: { // in the trousers' colour, over the shirt
+    const glm::vec3 seam = cloth * 0.72f;
+    round(0.001f, 0.155f, 0.0035f, 0.1365f, cloth);
+    const float bib = b.body_x - 0.075f;
+    body(-bib, 0.15f, -0.139f, {2 * bib, 0.285f, 0.012f}, cloth);
+    body(-bib - 0.001f, 0.405f, -0.141f, {2 * bib + 0.002f, 0.031f, 0.012f}, seam);
+    body(-0.07f, 0.225f, -0.143f, {0.14f, 0.11f, 0.01f}, seam); // pocket
+    for (float side : {-1.0f, 1.0f}) {
+      const float x = side < 0.0f ? -bib : bib - 0.055f;
+      body(x, 0.43f, -0.138f, {0.055f, 0.222f, 0.011f}, cloth);   // strap,
+      body(x, 0.643f, -0.135f, {0.055f, 0.011f, 0.27f}, cloth);   // over,
+      body(x, 0.15f, 0.127f, {0.055f, 0.497f, 0.011f}, cloth);    // and down the back
+      body(x + 0.008f, 0.39f, -0.144f, {0.039f, 0.041f, 0.009f}, gold); // button
+    }
+    break;
+  }
+  case TopStyle::Dress: { // a sash, tied in a bow at the back
+    const glm::vec3 sash = trimOn(shirt, {0.95f, 0.45f, 0.70f});
+    round(0.001f, 0.070f, 0.0055f, 0.1375f, sash);
+    if (!plated) {
+      for (float x : {-0.11f, 0.025f}) body(x, 0.012f, 0.139f, {0.085f, 0.085f, 0.024f}, sash);
+      body(-0.028f, 0.030f, 0.142f, {0.056f, 0.052f, 0.030f}, sash * 0.82f);
+    }
+    break;
+  }
+  }
+}
 } // namespace
 
 std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor, bool hatted) {
-  const glm::vec3 pants{0.20f, 0.24f, 0.40f}, shoes{0.15f, 0.12f, 0.10f};
+  const glm::vec3 pants = bareLegged(look) ? look.skin : look.bottom_colour;
+  const glm::vec3 arms = shortSleeved(look.top) ? look.skin : look.shirt;
+  const glm::vec3 shoes = look.shoe_colour;
   const Build b = buildOf(look);
   const float right_leg = -b.leg_x + b.leg_w + 0.02f;
   std::vector<ModelBox> m = {
@@ -654,8 +862,8 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
       cuff({-b.leg_x, 0.00f, -0.14f}, {b.leg_w, 0.10f, 0.28f}, shoes, +1, 0.75f), // shoes
       cuff({right_leg, 0.00f, -0.14f}, {b.leg_w, 0.10f, 0.28f}, shoes, -1, 0.75f),
       {{-b.body_x, 0.75f, -0.13f}, {b.body_w, 0.65f, 0.26f}, look.shirt}, // body
-      {{-b.arm_x, 0.90f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, look.shirt, -1}, // arms
-      {{b.body_x, 0.90f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, look.shirt, +1},
+      {{-b.arm_x, 0.90f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, arms, -1}, // arms
+      {{b.body_x, 0.90f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, arms, +1},
       cuff({-b.arm_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, -1, 1.40f), // hands
       cuff({b.body_x, 0.78f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, +1, 1.40f),
   };
@@ -663,6 +871,7 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
   m[6].part = m[8].part = ModelPart::RightArm; // the right arm and its hand
   addHeadwear(m, look, 1.40f, armor, hatted);
   addTorso(m, look, 0.75f);
+  addClothes(m, look, armor, false);
   addArmor(m, look, armor, false);
   return m;
 }
@@ -683,8 +892,17 @@ std::vector<ModelBox> firstPersonArm(const ResolvedLook &look, const ArmorLook &
   // One square arm, as blocky as the figure's: the hand, then the sleeve.
   box({-0.068f, -0.068f, -0.09f}, {0.068f, 0.068f, 0.15f}, glove);
   if (gloved) box({-0.072f, -0.072f, 0.11f}, {0.072f, 0.072f, 0.149f}, glove * 0.62f);
+  if (!plated && shortSleeved(look.top)) { // bare to above the elbow
+    box({-0.066f, -0.066f, 0.15f}, {0.066f, 0.066f, 0.40f}, look.skin);
+    box({-0.077f, -0.077f, 0.40f}, {0.077f, 0.077f, 0.44f}, trimOn(sleeve, sleeve * 0.72f));
+    box({-0.074f, -0.074f, 0.44f}, {0.074f, 0.074f, 0.75f}, sleeve);
+    return m;
+  }
   box({-0.076f, -0.076f, 0.15f}, {0.076f, 0.076f, 0.19f}, sleeve * (plated ? 0.62f : 0.72f));
   box({-0.074f, -0.074f, 0.19f}, {0.074f, 0.074f, 0.75f}, sleeve);
+  if (!plated && look.top == TopStyle::Stripes)
+    for (float z : {0.25f, 0.38f, 0.51f})
+      box({-0.0755f, -0.0755f, z}, {0.0755f, 0.0755f, z + 0.065f}, stripeOn(sleeve));
   return m;
 }
 
@@ -743,7 +961,9 @@ glm::mat4 crouchLean() {
 }
 
 std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor) {
-  const glm::vec3 pants{0.20f, 0.24f, 0.40f}, shoes{0.15f, 0.12f, 0.10f};
+  const glm::vec3 pants = bareLegged(look) ? look.skin : look.bottom_colour;
+  const glm::vec3 arms = shortSleeved(look.top) ? look.skin : look.shirt;
+  const glm::vec3 shoes = look.shoe_colour;
   const Build b = buildOf(look);
   const float right_leg = -b.leg_x + b.leg_w + 0.02f;
   // Everything above the hips sits 0.75 lower than standing.
@@ -753,13 +973,14 @@ std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLoo
       cuff({-b.leg_x, 0.00f, -0.48f}, {b.leg_w, 0.28f, 0.10f}, shoes, 0, -1.0f), // shoes
       cuff({right_leg, 0.00f, -0.48f}, {b.leg_w, 0.28f, 0.10f}, shoes, 0, -1.0f),
       {{-b.body_x, 0.00f, -0.13f}, {b.body_w, 0.65f, 0.26f}, look.shirt}, // body
-      {{-b.arm_x, 0.15f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, look.shirt},   // arms
-      {{b.body_x, 0.15f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, look.shirt},
+      {{-b.arm_x, 0.15f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, arms},   // arms
+      {{b.body_x, 0.15f, -0.12f}, {b.arm_w, 0.50f, 0.24f}, arms},
       cuff({-b.arm_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f), // hands
       cuff({b.body_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f),
   };
   addHeadwear(m, look, 0.65f, armor, false);
   addTorso(m, look, 0.0f);
+  addClothes(m, look, armor, true);
   addArmor(m, look, armor, true);
   return m;
 }

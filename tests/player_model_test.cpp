@@ -865,3 +865,174 @@ TEST_CASE("earrings stand out past the hair beside them, on both ears") {
         for (const ModelBox &b : rings) CHECK(b.offset.y >= 1.40f); // clear of the shoulders
       }
 }
+
+// ─── Outfits ────────────────────────────────────────────────────────────
+
+namespace {
+
+// Every top with every bottom, on both figures.
+std::vector<PlayerLook> everyOutfit() {
+  std::vector<PlayerLook> out;
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t top = 0; top < std::size(kTopNames); ++top)
+      for (uint8_t bottom = 0; bottom < std::size(kBottomNames); ++bottom)
+        out.push_back({.figure = figure, .shirt = 3, .top = top, .bottom = bottom,
+                       .bottom_colour = 1, .shoe_colour = 4});
+  return out;
+}
+std::vector<ModelBox> built(const PlayerLook &look, const ArmorLook &armor, bool seated) {
+  const ResolvedLook r = resolveLook(look, "Bea");
+  return seated ? seatedPlayerModel(r, armor) : playerModel(r, armor);
+}
+bool inside(const ModelBox &b, glm::vec3 p) {
+  for (int k = 0; k < 3; ++k)
+    if (p[k] < b.offset[k] - 1e-4f || p[k] > b.offset[k] + b.size[k] + 1e-4f) return false;
+  return true;
+}
+
+} // namespace
+
+TEST_CASE("the default outfit is the figure as it was, in the old trouser and shoe colours") {
+  const ResolvedLook look = resolveLook({}, "Bea");
+  CHECK(look.top == TopStyle::Classic);
+  CHECK(look.bottom == BottomStyle::Classic);
+  CHECK(look.bottom_colour == glm::vec3(0.20f, 0.24f, 0.40f));
+  CHECK(look.shoe_colour == glm::vec3(0.15f, 0.12f, 0.10f));
+  for (bool seated : {false, true}) {
+    const auto model = built({}, {}, seated);
+    CHECK(model[0].color == look.bottom_colour);
+    CHECK(model[2].color == look.shoe_colour);
+    CHECK(model[5].color == look.shirt);
+    CHECK(countColor(model, look.bottom_colour) == 2); // the legs, nothing added
+    CHECK(countColor(model, look.shoe_colour) == 2);
+  }
+}
+
+TEST_CASE("outfit names and swatches parse back, and bad values are the defaults") {
+  for (size_t i = 0; i < std::size(kTopNames); ++i)
+    CHECK(parseTop(kTopNames[i]) == static_cast<uint8_t>(i));
+  for (size_t i = 0; i < std::size(kBottomNames); ++i)
+    CHECK(parseBottom(kBottomNames[i]) == static_cast<uint8_t>(i));
+  CHECK_FALSE(parseTop("toga"));
+  CHECK_FALSE(parseBottom("kilt"));
+  for (LookPart part : {LookPart::Bottom, LookPart::Shoes}) {
+    const auto swatches = lookSwatches(part);
+    for (size_t i = 0; i < swatches.size(); ++i) {
+      CHECK(parseSwatch(part, swatches[i].name) == static_cast<uint8_t>(i));
+      PlayerLook look;
+      lookField(look, part) = static_cast<uint8_t>(i);
+      CHECK(sanitized(look) == look);
+    }
+    PlayerLook bad;
+    lookField(bad, part) = static_cast<uint8_t>(swatches.size());
+    CHECK(sanitized(bad) == PlayerLook{});
+  }
+  CHECK(sanitized({.top = 200, .bottom = 200}) == PlayerLook{});
+}
+
+TEST_CASE("every outfit stands, swings and is posed like the plain figure") {
+  for (const PlayerLook &chosen : everyOutfit()) {
+    CAPTURE(int(chosen.top));
+    CAPTURE(int(chosen.bottom));
+    const auto model = built(chosen, {}, false);
+    float bottom = 1.0f;
+    for (const ModelBox &b : model) {
+      bottom = std::min(bottom, b.offset.y);
+      if (b.swing) { // whatever swings turns about a shoulder or a hip
+        const float pivot = b.pivot_y >= 0.0f ? b.pivot_y : b.offset.y + b.size.y;
+        CHECK((pivot == doctest::Approx(1.40f) || pivot == doctest::Approx(0.75f)));
+      }
+      if (b.part == ModelPart::RightArm) {
+        CHECK(b.swing == +1);
+        CHECK(b.offset.x + b.size.x * 0.5f > 0.0f);
+      }
+    }
+    CHECK(bottom == 0.0f);
+    for (const ModelBox &b : built(chosen, {}, true)) CHECK(b.swing == 0);
+  }
+}
+
+TEST_CASE("short sleeves bare the arms, and shorts and skirts the legs") {
+  for (const PlayerLook &chosen : everyOutfit()) {
+    const ResolvedLook look = resolveLook(chosen, "Bea");
+    const auto model = playerModel(look);
+    const bool short_sleeves = look.top == TopStyle::TShirt || look.top == TopStyle::Star ||
+                               look.top == TopStyle::Dress;
+    const bool bare = look.top == TopStyle::Dress || look.bottom != BottomStyle::Classic;
+    CHECK(model[5].color == (short_sleeves ? look.skin : look.shirt));
+    CHECK(model[0].color == (bare ? look.skin : look.bottom_colour));
+    float arm_top = 0.0f;
+    for (const ModelBox &b : firstPersonArm(look))
+      if (b.color == look.skin) arm_top = std::max(arm_top, b.offset.z + b.size.z);
+    CHECK(arm_top == doctest::Approx(short_sleeves ? 0.40f : 0.15f));
+  }
+}
+
+TEST_CASE("a dress is the same whatever bottom is chosen") {
+  PlayerLook dress{.top = static_cast<uint8_t>(TopStyle::Dress)};
+  const auto first = built(dress, {}, false);
+  dress.bottom = static_cast<uint8_t>(BottomStyle::Shorts);
+  const auto second = built(dress, {}, false);
+  REQUIRE(first.size() == second.size());
+  for (size_t i = 0; i < first.size(); ++i) CHECK(sameBox(first[i], second[i]));
+}
+
+TEST_CASE("no outfit flickers, bare or armored") {
+  for (const PlayerLook &chosen : everyOutfit())
+    for (bool seated : {false, true})
+      for (int worn = -1; worn <= kArmorPieces; ++worn) { // nothing, each piece, all
+        ArmorLook armor{};
+        for (int p = 0; p < kArmorPieces; ++p)
+          if (worn == p || worn == kArmorPieces)
+            armor[p] = armorItem(ArmorMaterial::Ruby, static_cast<ArmorPiece>(p));
+        const auto model = built(chosen, armor, seated);
+        // Only what the outfit brings: two boxes the plain figure also has are
+        // its own business.
+        const auto plain = built({.figure = chosen.figure}, armor, seated);
+        auto own = [&](const ModelBox &b) {
+          return std::none_of(plain.begin(), plain.end(), [&](const ModelBox &p) {
+            return p.offset == b.offset && p.size == b.size;
+          });
+        };
+        int bad = 0; // at rest, when swinging limbs line up with everything
+        for (size_t i = 0; i < model.size(); ++i)
+          for (size_t j = i + 1; j < model.size(); ++j)
+            // One colour in one plane looks the same either way.
+            bad += (own(model[i]) || own(model[j])) && model[i].color != model[j].color &&
+                   flicker(model[i], model[j]);
+        CAPTURE(int(chosen.figure));
+        CAPTURE(int(chosen.top));
+        CAPTURE(int(chosen.bottom));
+        CAPTURE(seated);
+        CAPTURE(worn);
+        CHECK(bad == 0);
+      }
+}
+
+TEST_CASE("a full set of armor covers every outfit") {
+  const ArmorLook armor = fullSet(ArmorMaterial::Ruby);
+  for (const PlayerLook &chosen : everyOutfit())
+    for (bool seated : {false, true}) {
+      // The plain figure in the same armor: what the armor was made to fit.
+      const auto plain = built({.figure = chosen.figure}, armor, seated);
+      int out = 0;
+      for (const ModelBox &b : built(chosen, armor, seated)) {
+        if (b.part == ModelPart::Head) continue;
+        if (std::any_of(plain.begin(), plain.end(), [&](const ModelBox &p) {
+              return p.offset == b.offset && p.size == b.size;
+            }))
+          continue;
+        // Its corners, edges and middles are each within that.
+        for (int n = 0; n < 27; ++n) {
+          const glm::vec3 p = b.offset + b.size * glm::vec3(n % 3, n / 3 % 3, n / 9) * 0.5f;
+          out += std::none_of(plain.begin(), plain.end(),
+                              [&](const ModelBox &c) { return inside(c, p); });
+        }
+      }
+      CAPTURE(int(chosen.figure));
+      CAPTURE(int(chosen.top));
+      CAPTURE(int(chosen.bottom));
+      CAPTURE(seated);
+      CHECK(out == 0);
+    }
+}

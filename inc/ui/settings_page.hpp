@@ -41,5 +41,6 @@ private:
 
   bool confirm_reset = false;
   bool on_character = false;
+  bool on_clothes = false; // which half of the Character page shows
   bool on_credits = false;
 };

@@ -95,6 +95,10 @@ std::string serializeSettings(const Settings &s, bool blank_seed) {
     << "hat=" << kHatNames[look.hat] << "\n"
     << "glasses=" << kGlassesNames[look.glasses] << "\n"
     << "earrings=" << kEarringNames[look.earrings] << "\n"
+    << "top=" << kTopNames[look.top] << "\n"
+    << "bottom=" << kBottomNames[look.bottom] << "\n"
+    << "bottom-colour=" << lookSwatches(LookPart::Bottom)[look.bottom_colour].name << "\n"
+    << "shoe-colour=" << lookSwatches(LookPart::Shoes)[look.shoe_colour].name << "\n"
     << "shirt-colour=" << lookSwatches(LookPart::Shirt)[look.shirt].name << "\n"
     << "hair-style=" << kHairStyleNames[look.hair_style] << "\n"
     << "hair-colour=" << lookSwatches(LookPart::Hair)[look.hair].name << "\n"
@@ -228,6 +232,16 @@ void loadServerProperties(const std::string &path) {
       if (auto e = parseEarrings(v)) g_settings.player_look.earrings = *e;
       else std::cerr << "[config] 'earrings': no kind '" << v << "' — keeping default\n";
     }
+    else if (k == "top") {
+      if (auto t = parseTop(v)) g_settings.player_look.top = *t;
+      else std::cerr << "[config] 'top': no top '" << v << "' — keeping default\n";
+    }
+    else if (k == "bottom") {
+      if (auto b = parseBottom(v)) g_settings.player_look.bottom = *b;
+      else std::cerr << "[config] 'bottom': no bottom '" << v << "' — keeping default\n";
+    }
+    else if (k == "bottom-colour")     applySwatch(k, v, LookPart::Bottom);
+    else if (k == "shoe-colour")       applySwatch(k, v, LookPart::Shoes);
     else if (k == "shirt-colour")      applySwatch(k, v, LookPart::Shirt);
     else if (k == "hair-colour")       applySwatch(k, v, LookPart::Hair);
     else if (k == "skin-colour")       applySwatch(k, v, LookPart::Skin);

@@ -58,16 +58,19 @@ void chunk(std::vector<uint8_t> &out, const char type[4], const std::vector<uint
   put32(out, crc32(out.data() + from, out.size() - from));
 }
 
-// A figure without its legs, and, for a view from behind, turned about its own
-// middle.
+// Turned about its own middle, for a view from behind.
+std::vector<ModelBox> turnedAbout(std::vector<ModelBox> model) {
+  for (ModelBox &b : model) {
+    b.offset.x = -b.offset.x - b.size.x;
+    b.offset.z = -b.offset.z - b.size.z;
+  }
+  return model;
+}
+
+// A figure without its legs, and turned about for a view from behind.
 std::vector<ModelBox> headAndShoulders(std::vector<ModelBox> model, bool behind) {
   std::erase_if(model, [](const ModelBox &b) { return b.part == ModelPart::Legs; });
-  if (behind)
-    for (ModelBox &b : model) {
-      b.offset.x = -b.offset.x - b.size.x;
-      b.offset.z = -b.offset.z - b.size.z;
-    }
-  return model;
+  return behind ? turnedAbout(std::move(model)) : model;
 }
 
 } // namespace
@@ -179,6 +182,46 @@ std::vector<GalleryEntry> galleryEntries(const std::string &set) {
         }
       }
     }
+  } else if (set == "outfits" || set == "outfits-armor") {
+    // A column for each outfit: the tops in kTopNames' order, then shorts and a
+    // skirt, then overalls over each of those. Rows as for "hair", whole figures.
+    struct Outfit {
+      const char *name;
+      TopStyle top;
+      BottomStyle bottom;
+    };
+    std::vector<Outfit> outfits;
+    for (uint8_t top = 0; top < std::size(kTopNames); ++top)
+      outfits.push_back({kTopNames[top], static_cast<TopStyle>(top), BottomStyle::Classic});
+    outfits.push_back({"shorts", TopStyle::TShirt, BottomStyle::Shorts});
+    outfits.push_back({"skirt", TopStyle::TShirt, BottomStyle::Skirt});
+    outfits.push_back({"overalls shorts", TopStyle::Overalls, BottomStyle::Shorts});
+    outfits.push_back({"overalls skirt", TopStyle::Overalls, BottomStyle::Skirt});
+    ArmorLook armor{};
+    if (set == "outfits-armor")
+      for (int p = 0; p < kArmorPieces; ++p)
+        armor[p] = armorItem(ArmorMaterial::Iron, static_cast<ArmorPiece>(p));
+    for (uint8_t figure : {kFigureGirl, uint8_t(0)}) {
+      for (bool behind : {false, true}) {
+        for (const Outfit &o : outfits) {
+          PlayerLook look;
+          look.figure = figure;
+          look.hair = figure ? 2 : 0; // blond and brown
+          look.shirt = figure ? 8 : 3; // pink and green
+          look.top = static_cast<uint8_t>(o.top);
+          look.bottom = static_cast<uint8_t>(o.bottom);
+          look.bottom_colour = 1; // denim
+          look.shoe_colour = 4;   // red
+          look.hair_style =
+              static_cast<uint8_t>(figure ? HairStyle::Ponytail : HairStyle::Short);
+          std::vector<ModelBox> model = playerModel(resolveLook(look, ""), armor);
+          if (behind) model = turnedAbout(std::move(model));
+          out.push_back({std::string(figure ? "girl " : "boy ") + o.name +
+                             (behind ? " back" : " front"),
+                         std::move(model)});
+        }
+      }
+    }
   } else if (set == "hands") {
     for (const char *name : {"", "iron sword", "stone pickaxe", "iron axe", "wooden shovel",
                              "iron hoe", "bow", "fishing rod", "watering can", "arrow", "bread",
@@ -220,7 +263,8 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
       plan.view = *v;
     } else if (a == "--gallery") {
       if (galleryEntries(*v).empty()) return bad(
-          "--gallery is animals, enemies, people, hands, hair, hair-helmet or accessories");
+          "--gallery is animals, enemies, people, hands, hair, hair-helmet, accessories, "
+          "outfits or outfits-armor");
       plan.gallery = *v;
     } else if (a == "--title") {
       if (*v != "main" && *v != "worlds" && *v != "multiplayer" && *v != "settings" &&

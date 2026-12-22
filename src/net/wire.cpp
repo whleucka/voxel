@@ -145,7 +145,8 @@ template <class IO> void fields(IO &io, EntityView &m) {
      m.variant);
 }
 template <class IO> void fields(IO &io, PlayerLook &m) {
-  io(m.figure, m.shirt, m.hair, m.skin, m.eyes, m.hair_style, m.hat, m.glasses, m.earrings);
+  io(m.figure, m.shirt, m.hair, m.skin, m.eyes, m.hair_style, m.hat, m.glasses, m.earrings, m.top, m.bottom,
+     m.bottom_colour, m.shoe_colour);
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
   io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,

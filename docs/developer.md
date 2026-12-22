@@ -35,7 +35,7 @@ gets to load.
 ./bin/app --shot title.png --title main --size 1280x720 --wait 8
 ```
 
-`--gallery animals|enemies|people|hands|hair|hair-helmet|accessories` draws a whole set
+`--gallery animals|enemies|people|hands|hair|hair-helmet|accessories|outfits` draws a whole set
 side by side on a plain backdrop (no world), for checking models: `--spin` turns them all, and
 `--swing` poses the hands. A wide `--size` suits `hands`.
 
@@ -63,6 +63,15 @@ hair on the girl and short on the boy.
 
 ```bash
 ./bin/app --shot accessories.png --gallery accessories --spin 35 --size 3300x1300
+```
+
+`outfits` shows whole figures in every outfit, one column each, in this order:
+classic, t-shirt, stripes, star, hoodie, overalls, dress, shorts, skirt, then
+overalls over shorts and over a skirt. The rows are as for `hair`.
+`outfits-armor` is the same sheet in a full set of iron.
+
+```bash
+./bin/app --shot outfits.png --gallery outfits --spin 35 --size 3300x2000
 ```
 
 ## The engine

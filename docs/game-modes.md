@@ -7,7 +7,9 @@
 **Settings > Character** lets you choose a boy or girl figure, a hair style
 (short, long, ponytail, pigtails, bun, braids, curly, spiky, mohawk, bald, or
 the figure's own Classic), a hat
-(bow, flower crown, cap, beanie, cat ears, cowboy hat), earrings, glasses and the colours of the shirt, hair, skin and eyes, next to a turning figure so you can see the
+(bow, flower crown, cap, beanie, cat ears, cowboy hat), earrings, glasses, a
+top (t-shirt, stripes, star shirt, hoodie, overalls, dress), shorts or a skirt,
+and the colours of the hair, skin, eyes, shirt, trousers and shoes, next to a turning figure so you can see the
 result. **Auto** shirts take their colour from your name. Your choices are
 saved with your settings, so they follow you into every world, and other
 players see them straight away, even if you change them during a game. Press
