@@ -4,8 +4,9 @@
 
 ## Playing together (home network)
 
-The game opens on a title menu, with your last world slowly circling behind
-it. Type your name, then:
+The game opens on a title screen, with your last world slowly circling behind
+it and your character standing on its own patch of turf, name tag and all
+(change the look in **Settings**, **Character**). Type your name, then:
 
 *   **Single player:** pick a world from your list (or create, rename,
     change the mode of, or delete one), then **Play**, or **Host on network** to let others on your

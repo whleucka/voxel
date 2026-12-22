@@ -26,6 +26,15 @@ through a swing (0 to 1); `--crouch`; `--spin` turns the figure (degrees) and
 (default 4); `--size 900x700`; `--seed`; `--draw 0..1` shows a bow drawn that far; `--spawn skeleton` drops a creature three
 blocks ahead (enemies that vanish by day make it an evening shot).
 
+`--title main|worlds|multiplayer|settings` takes a picture of the title screen
+instead. It shows the default settings, the scenic seed and two made-up worlds
+(in `saves/shot-title`), never yours; `--wait` is the time the scene behind it
+gets to load.
+
+```bash
+./bin/app --shot title.png --title main --size 1280x720 --wait 8
+```
+
 `--gallery animals|enemies|people|hands` draws a whole set side by side on a
 plain backdrop (no world), for checking models: `--spin` turns them all, and
 `--swing` poses the hands. A wide `--size` suits `hands`.

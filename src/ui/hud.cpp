@@ -1,3 +1,4 @@
+#include "ui/menu_style.hpp"
 #include "ui/hud.hpp"
 #include "block/block_data.hpp"
 #include "entity/player_model.hpp"
@@ -531,37 +532,224 @@ std::string caughtMessage(ItemId item) {
 
 // ─── Title logo ────────────────────────────────────────────────────────
 
-void Hud::drawLogo(float display_w, float display_h) {
-  ImDrawList *dl = ImGui::GetForegroundDrawList();
-  LogoLayout l = logoLayout(kGameTitle, display_w, display_h);
-  std::vector<LogoCell> cells = logoCells(kGameTitle);
-  float s = l.cell;
-  auto cellRect = [&](const LogoCell &c, float dx, float dy) {
-    ImVec2 a(l.x + c.col * s + dx, l.y + c.row * s + dy);
-    return std::pair{a, ImVec2(a.x + s, a.y + s)};
+// ─── Title screen ──────────────────────────────────────────────────────
+
+namespace {
+
+// Text on a hard shadow, for the title screen's signs.
+void signText(ImDrawList *dl, float size, ImVec2 centre, const char *text) {
+  const ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+  const ImVec2 at(std::round(centre.x - ext.x * 0.5f), std::round(centre.y - ext.y * 0.5f));
+  const float off = std::max(1.0f, std::round(size / 12.0f));
+  dl->AddText(ImGui::GetFont(), size, ImVec2(at.x + off, at.y + off), menuColor(24, 16, 10), text);
+  dl->AddText(ImGui::GetFont(), size, at, menuColor(255, 236, 192), text);
+}
+
+// Leaves and blossom blowing across: the same flight for the same time.
+void driftingLeaves(ImDrawList *dl, float w, float h, double now) {
+  const float unit = std::max(2.0f, std::round(h / 240.0f));
+  for (unsigned i = 0; i < 28; ++i) {
+    unsigned r = (i + 1u) * 2654435761u;
+    r ^= r >> 15;
+    r *= 0x2c1b3c6du;
+    r ^= r >> 13;
+    const double fall = 14.0 + (r % 23);
+    const double sway = std::sin(now * (0.7 + (r >> 5 & 7) * 0.1) + i);
+    const float x = static_cast<float>(
+        std::fmod((r >> 8 & 1023) / 1023.0 * w + now * (10.0 + (r >> 18 & 15)) + sway * 18.0, w + 40.0)) - 20.0f;
+    const float y = static_cast<float>(
+        std::fmod((r >> 20 & 1023) / 1023.0 * h + now * fall * h / 720.0, h + 40.0)) - 20.0f;
+    const ImU32 col = i % 5 == 0   ? menuColor(248, 170, 200, 0.95f) // petal
+                      : i % 5 == 1 ? menuColor(232, 178, 70, 0.95f)
+                                   : menuColor(116, 178, 64, 0.95f);
+    const float s = unit * (i % 3 == 0 ? 1.5f : 1.0f);
+    // Two squares, stepping as it tumbles.
+    const float step = sway > 0 ? s : -s;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + s * 2, y + s), col);
+    dl->AddRectFilled(ImVec2(x + step, y + s), ImVec2(x + step + s * 2, y + s * 2), col);
+  }
+}
+
+} // namespace
+
+void Hud::drawTile(ImDrawList *dl, BlockType block, const Rect &r, unsigned int tint) const {
+  auto tex = block_data.find(block);
+  if (!block_tex || tex == block_data.end()) return;
+  const UvRect uv = tileUv(tex->second.side, kBlockAtlasTiles);
+  dl->AddImage(static_cast<ImTextureID>(block_tex), ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()),
+               iv(uv.uv0), iv(uv.uv1), tint);
+}
+
+void Hud::drawLogoWord(ImDrawList *dl, const LogoLayout &l, const std::vector<LogoCell> &cells,
+                       double now) const {
+  const float s = l.cell;
+  const float line = std::max(2.0f, std::round(s * 0.3f));  // the outline
+  const float depth = std::max(2.0f, std::round(s * 0.45f)); // and thickness
+  bool lit[kLogoGlyphH][80] = {};
+  for (const LogoCell &c : cells)
+    if (c.col < 80) lit[c.row][c.col] = true;
+  auto filled = [&](int col, int row) {
+    return col >= 0 && col < 80 && row >= 0 && row < kLogoGlyphH && lit[row][col];
   };
+  auto at = [&](const LogoCell &c) { return Rect{l.x + c.col * s, l.y + c.row * s, s, s}; };
+  auto wooden = [](BlockType b) { return b == BlockType::OAK_LEAF || b == BlockType::OAK_PLANKS; };
 
-  // A soft drop shadow first, so the blocks stand off the scene.
-  float off = std::max(2.0f, std::round(s * 0.28f));
+  // A soft shadow on the scene, then the outline round the whole word.
   for (const LogoCell &c : cells) {
-    auto [a, b] = cellRect(c, off, off);
-    dl->AddRectFilled(a, b, rgba(0, 0, 0, 0.55f));
+    const Rect r = at(c);
+    dl->AddRectFilled(ImVec2(r.x + depth, r.y + depth * 2), ImVec2(r.right() + depth * 1.6f, r.bottom() + depth * 2.6f),
+                      menuColor(0, 0, 0, 0.3f));
   }
+  for (const LogoCell &c : cells) {
+    const Rect r = at(c);
+    dl->AddRectFilled(ImVec2(r.x - line, r.y - line), ImVec2(r.right() + line, r.bottom() + depth + line),
+                      menuColor(22, 18, 14));
+  }
+  // The sides of the blocks, showing below.
+  for (const LogoCell &c : cells) {
+    const Rect r = at(c);
+    dl->AddRectFilled(ImVec2(r.x, r.y + depth), ImVec2(r.right(), r.bottom() + depth),
+                      wooden(c.block) ? menuColor(112, 70, 36) : menuColor(72, 68, 66));
+  }
+  const float bevel = std::max(1.0f, std::round(s * 0.14f));
+  for (const LogoCell &c : cells) {
+    const Rect r = at(c);
+    if (block_tex) drawTile(dl, c.block, r);
+    else dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), menuColor(140, 140, 140));
+    // Lift the faces off the scene: pale stone, sunny leaves.
+    const float wash = c.block == BlockType::STONE      ? 0.16f
+                       : c.block == BlockType::OAK_LEAF ? 0.0f
+                                                        : 0.07f;
+    if (wash > 0.0f)
+      dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), menuColor(255, 250, 232, wash));
+    if (c.block == BlockType::OAK_LEAF)
+      dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.bottom()), menuColor(184, 232, 80, 0.3f));
+    if (!filled(c.col, c.row - 1))
+      dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.right(), r.y + bevel), menuColor(255, 255, 230, 0.55f));
+    if (!filled(c.col - 1, c.row))
+      dl->AddRectFilled(ImVec2(r.x, r.y), ImVec2(r.x + bevel, r.bottom()), menuColor(255, 255, 230, 0.3f));
+    if (!filled(c.col + 1, c.row))
+      dl->AddRectFilled(ImVec2(r.right() - bevel, r.y), ImVec2(r.right(), r.bottom()), menuColor(0, 0, 0, 0.4f));
+    if (!filled(c.col, c.row + 1))
+      dl->AddRectFilled(ImVec2(r.x, r.bottom() - bevel), ImVec2(r.right(), r.bottom()), menuColor(0, 0, 0, 0.4f));
+  }
+  // Now and then a gem catches the light.
+  for (const LogoCell &c : cells) {
+    if (c.block == BlockType::GRASS || c.block == BlockType::STONE || wooden(c.block)) continue;
+    const double t = std::fmod(now * 0.8 + c.col * 0.37 + c.row * 0.21, 5.0);
+    if (t > 0.5) continue;
+    const float k = static_cast<float>(std::sin(t / 0.5 * 3.14159265));
+    const Rect r = at(c);
+    const float cx = r.x + s * 0.35f, cy = r.y + s * 0.35f, arm = s * 0.8f * k, thin = bevel * 0.5f;
+    dl->AddRectFilled(ImVec2(cx - arm, cy - thin), ImVec2(cx + arm, cy + thin), menuColor(255, 255, 255, k));
+    dl->AddRectFilled(ImVec2(cx - thin, cy - arm), ImVec2(cx + thin, cy + arm), menuColor(255, 255, 255, k));
+  }
+}
 
-  for (const LogoCell &c : cells) {
-    auto [a, b] = cellRect(c, 0, 0);
-    auto tex = block_data.find(c.block);
-    if (block_tex && tex != block_data.end()) {
-      UvRect uv = tileUv(tex->second.side, kBlockAtlasTiles);
-      dl->AddImage(static_cast<ImTextureID>(block_tex), a, b, iv(uv.uv0), iv(uv.uv1));
-    } else { // no atlas: plain colours
-      ImU32 col = c.block == BlockType::GRASS   ? rgba(95, 160, 60, 1.0f)
-                  : c.block == BlockType::STONE ? rgba(125, 125, 130, 1.0f)
-                                                : rgba(90, 200, 220, 1.0f);
-      dl->AddRectFilled(a, b, col);
-    }
-    dl->AddRect(a, b, rgba(0, 0, 0, 0.35f)); // block edges
+void Hud::drawTitleHeader(float display_w, float display_h, float room, double now) {
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  dl->AddRectFilled(ImVec2(0, 0), ImVec2(display_w, display_h), menuColor(6, 14, 10, 0.55f));
+  driftingLeaves(dl, display_w, display_h, now);
+  LogoLayout l = headerLogoLayout(display_w, room);
+  if (l.cell <= 0.0f) return;
+  l.columns = logoColumns(kTitleTop);
+  drawLogoWord(dl, l, logoCells(kTitleTop), now);
+  l.x += l.cell * static_cast<float>(l.columns + kLogoGap);
+  l.columns = logoColumns(kTitleBottom);
+  drawLogoWord(dl, l, woodenCells(kTitleBottom), now);
+}
+
+void Hud::drawTitleScreen(float display_w, float display_h, unsigned int hero,
+                          const std::string &name, double now) {
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const TitleLayout t = titleLayout(display_w, display_h);
+
+  // Shade the left side for the logo and menu, and the ground a little.
+  const float fade = std::min(display_w, t.menu.right() + display_w * 0.2f);
+  const float solid = t.menu.x;
+  const ImU32 dark = menuColor(4, 14, 10, 0.86f), mid = menuColor(4, 14, 10, 0.74f),
+              none = menuColor(4, 14, 10, 0.0f);
+  dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(solid, display_h), dark, mid, mid, dark);
+  dl->AddRectFilledMultiColor(ImVec2(solid, 0), ImVec2(fade, display_h), mid, none, none, mid);
+  dl->AddRectFilledMultiColor(ImVec2(0, display_h * 0.68f), ImVec2(display_w, display_h), none, none,
+                              dark, dark);
+  driftingLeaves(dl, display_w, display_h, now);
+
+  drawLogoWord(dl, t.top, logoCells(kTitleTop), now);
+
+  // The tagline on a plank sign, hung from GROVE (which is drawn over its ropes).
+  const Rect sign = t.tagline;
+  for (float x : {sign.x + sign.w * 0.24f, sign.x + sign.w * 0.76f}) {
+    const float rope = std::max(2.0f, std::round(t.top.cell * 0.25f));
+    dl->AddRectFilled(ImVec2(x - rope, t.bottom.bounds().bottom() - rope), ImVec2(x + rope, sign.y),
+                      menuColor(150, 112, 68));
   }
+  drawLogoWord(dl, t.bottom, woodenCells(kTitleBottom), now);
+  dl->AddRectFilled(ImVec2(sign.x - 3, sign.y - 3), ImVec2(sign.right() + 3, sign.bottom() + 3),
+                    menuColor(22, 18, 14));
+  dl->PushClipRect(ImVec2(sign.x, sign.y), ImVec2(sign.right(), sign.bottom()), true);
+  for (float x = sign.x; x < sign.right(); x += sign.h)
+    drawTile(dl, BlockType::OAK_PLANKS, {x, sign.y, sign.h, sign.h}, menuColor(150, 130, 116));
+  dl->PopClipRect();
+  signText(dl, std::round(18.0f * t.scale), ImVec2(sign.x + sign.w * 0.5f, sign.y + sign.h * 0.5f),
+           "dig deep  -  sail far");
+
+  if (t.hero.w <= 0.0f) return;
+  // Your own figure, on a little island of turf that floats and bobs.
+  constexpr int kAcross = 6;
+  const float u = std::floor(t.hero.w * 1.08f / kAcross);
+  const float bob = std::round(static_cast<float>(std::sin(now * 1.1)) * u * 0.09f);
+  const float left = std::round(t.hero.x + t.hero.w * 0.5f - u * kAcross * 0.5f);
+  const float top = t.ground + bob - 2.0f;
+  struct Turf {
+    float col;
+    int row;
+    BlockType block;
+  };
+  constexpr BlockType kG = BlockType::GRASS, kD = BlockType::DIRT, kS = BlockType::STONE;
+  constexpr Turf kTurf[] = {{0, 0, kG},    {1, 0, kG},    {2, 0, kG},    {3, 0, kG},
+                            {4, 0, kG},    {5, 0, kG},    {0.5f, 1, kD}, {1.5f, 1, kD},
+                            {2.5f, 1, kS}, {3.5f, 1, kD}, {4.5f, 1, kD}, {1.5f, 2, kS},
+                            {2.5f, 2, kD}, {3.5f, 2, kS}};
+  auto cell = [&](const Turf &c) { return Rect{left + c.col * u, top + c.row * u, u, u}; };
+  const float line = std::max(2.0f, std::round(u * 0.07f));
+  for (const Turf &c : kTurf) {
+    const Rect r = cell(c);
+    dl->AddRectFilled(ImVec2(r.x - line, r.y - line), ImVec2(r.right() + line, r.bottom() + line),
+                      menuColor(22, 18, 14));
+  }
+  for (const Turf &c : kTurf) { // darker the deeper it goes
+    const int lit = 255 - c.row * 45;
+    drawTile(dl, c.block, cell(c), menuColor(lit, lit, lit));
+  }
+  // What grows on it.
+  auto plant = [&](BlockType block, float col, float size) {
+    drawTile(dl, block, {left + col * u, top - u * size + 1.0f, u * size, u * size});
+  };
+  plant(BlockType::TALL_GRASS, 0.0f, 0.95f);
+  plant(BlockType::POPPY, 0.75f, 0.8f);
+  plant(BlockType::DAISY, 4.45f, 0.75f);
+  plant(BlockType::RED_MUSHROOM, 5.1f, 0.85f);
+
+  // A shadow at the feet, then the figure.
+  dl->AddEllipseFilled(ImVec2(t.hero.x + t.hero.w * 0.5f, top + 2.0f),
+                       ImVec2(t.hero.w * 0.24f, u * 0.14f), menuColor(0, 0, 0, 0.4f));
+  if (hero) // flipped: GL's rows start at the bottom
+    dl->AddImage(static_cast<ImTextureID>(hero), ImVec2(t.hero.x, t.hero.y + bob),
+                 ImVec2(t.hero.right(), t.hero.bottom() + bob), ImVec2(0, 1), ImVec2(1, 0));
+
+  // Their name, on a tag set into the turf.
+  if (name.empty()) return;
+  const float size = std::round(18.0f * t.scale);
+  const float wide = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str()).x + size * 1.4f;
+  const ImVec2 centre(t.hero.x + t.hero.w * 0.5f, std::round(top + u * 1.5f));
+  dl->AddRectFilled(ImVec2(centre.x - wide * 0.5f - 2, centre.y - size * 0.75f - 2),
+                    ImVec2(centre.x + wide * 0.5f + 2, centre.y + size * 0.75f + 2),
+                    menuColor(128, 90, 52), 3.0f);
+  dl->AddRectFilled(ImVec2(centre.x - wide * 0.5f, centre.y - size * 0.75f),
+                    ImVec2(centre.x + wide * 0.5f, centre.y + size * 0.75f),
+                    menuColor(34, 42, 38), 2.0f);
+  signText(dl, size, centre, name.c_str());
 }
 
 // ─── Vitals ────────────────────────────────────────────────────────────

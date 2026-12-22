@@ -38,6 +38,15 @@ TEST_CASE("a screenshot run's options are read") {
   CHECK(plan->seed == 7);
 }
 
+TEST_CASE("a title screen picture names its page") {
+  std::string error;
+  auto plan = parse({"--shot", "t.png", "--title", "worlds"}, error);
+  REQUIRE(plan);
+  CHECK(plan->title == "worlds");
+  CHECK_FALSE(parse({"--shot", "t.png", "--title", "credits"}, error));
+  CHECK_FALSE(parse({"--shot", "t.png", "--title"}, error));
+}
+
 TEST_CASE("a screenshot run has sensible defaults") {
   std::string error;
   auto plan = parse({"--shot", "x.png"}, error);

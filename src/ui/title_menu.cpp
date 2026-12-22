@@ -5,6 +5,8 @@
 #include "imgui/imgui.h"
 #include "ui/logo.hpp"
 #include "ui/menu_style.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <charconv>
 #include <cstdio>
@@ -79,6 +81,15 @@ void TitleMenu::close() {
   browsing = false;
 }
 
+void TitleMenu::showPage(std::string_view name, std::filesystem::path saves_root) {
+  root = std::move(saves_root);
+  page = name == "worlds"        ? Page::Worlds
+         : name == "multiplayer" ? Page::Multiplayer
+         : name == "settings"    ? Page::Settings
+                                 : Page::Main;
+  selected = -1;
+}
+
 void TitleMenu::refreshWorlds(const std::string &select) {
   worlds = listWorlds(root);
   selected = worlds.empty() ? -1 : 0;
@@ -94,8 +105,6 @@ TitleMenu::Choice TitleMenu::draw(double now, std::string &name, std::string &la
   }
   if (browsing) browser.poll(now);
 
-  drawTitle();
-  drawVersion();
   Choice choice;
   switch (page) {
     case Page::Main: drawMain(choice, name); break;
@@ -110,28 +119,12 @@ TitleMenu::Choice TitleMenu::draw(double now, std::string &name, std::string &la
   return choice;
 }
 
-void TitleMenu::drawTitle() {
-  const ImGuiIO &io = ImGui::GetIO();
-  ImDrawList *draw = ImGui::GetForegroundDrawList();
-  // The block logo itself is drawn by the Hud (it has the block atlas); the
-  // subtitle goes under it.
-  Rect logo = logoLayout(kGameTitle, io.DisplaySize.x, io.DisplaySize.y).bounds();
-
-  const char *subtitle = "dig deep  -  sail far";
-  float sub_size = std::max(16.0f, logo.h * 0.24f);
-  ImVec2 sub_ext = ImGui::GetFont()->CalcTextSizeA(sub_size, FLT_MAX, 0.0f, subtitle);
-  ImVec2 sub_at(io.DisplaySize.x * 0.5f - sub_ext.x * 0.5f, logo.bottom() + sub_size * 0.6f);
-  draw->AddText(ImGui::GetFont(), sub_size, ImVec2(sub_at.x + 2, sub_at.y + 2),
-                IM_COL32(0, 0, 0, 140), subtitle);
-  draw->AddText(ImGui::GetFont(), sub_size, sub_at, IM_COL32(240, 190, 120, 255), subtitle);
-}
-
-void TitleMenu::drawVersion() {
+void TitleMenu::drawVersion() const {
   const ImGuiIO &io = ImGui::GetIO();
   const char *text = "Grumblegrove " VOXEL_VERSION;
   float size = 15.0f;
   ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-  ImGui::GetForegroundDrawList()->AddText(
+  ImGui::GetBackgroundDrawList()->AddText(
       ImGui::GetFont(), size, ImVec2(io.DisplaySize.x - ext.x - 12, io.DisplaySize.y - ext.y - 8),
       IM_COL32(255, 255, 255, 120), text);
 }
@@ -149,36 +142,61 @@ void TitleMenu::goBack() {
   form = Form::None;
 }
 
+// No panel: the blocks stand on the shaded side of the scene, under the logo.
 void TitleMenu::drawMain(Choice &choice, std::string &name) {
-  beginMenuPanel("##main", 400);
-  ImGui::InputText("Your name", name_buf, sizeof name_buf);
+  const ImGuiIO &io = ImGui::GetIO();
+  const TitleLayout t = titleLayout(io.DisplaySize.x, io.DisplaySize.y);
+  const ImVec2 pad(8, 8);
+  ImGui::SetNextWindowPos(ImVec2(t.menu.x - pad.x, t.menu.y), ImGuiCond_Always);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(t.menu.w + 2 * pad.x, 0),
+                                      ImVec2(t.menu.w + 2 * pad.x, std::max(64.0f, t.menu.h)));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, std::round(10 * t.scale)));
+  ImGui::Begin("##main", nullptr,
+               (ImGuiWindowFlags_NoDecoration & ~ImGuiWindowFlags_NoScrollbar) |
+                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize);
+  ImGui::PushFont(nullptr, std::round(kMenuFontSize * t.scale));
+
+  ImGui::TextUnformatted("Your name");
+  ImGui::SetNextItemWidth(-1);
+  ImGui::InputText("##name", name_buf, sizeof name_buf);
   name = name_buf;
   bool name_ok = Game::validName(name);
   if (!name_ok) ImGui::TextColored(kWarn, "1-16 letters, digits, _ or -");
 
+  const float big = std::round(46 * t.scale), small = std::round(38 * t.scale);
   ImGui::Spacing();
   ImGui::BeginDisabled(!name_ok);
-  if (menuButton("Single player")) {
+  if (menuButton("Single player", big, true)) {
     page = Page::Worlds;
     form = Form::None;
     message_.clear();
   }
   if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
-  if (menuButton("Multiplayer")) {
+  if (menuButton("Multiplayer", big)) {
     page = Page::Multiplayer;
     message_.clear();
   }
   ImGui::EndDisabled();
-  if (menuButton("Settings")) {
+  // The two lesser ones share a row.
+  const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
+  if (blockButton("Settings", ImVec2(half, small))) {
     page = Page::Settings;
     message_.clear();
   }
-  ImGui::Spacing();
-  if (menuButton("Quit")) choice.kind = Choice::Quit;
+  ImGui::SameLine();
+  if (blockButton("Quit", ImVec2(-1, small))) choice.kind = Choice::Quit;
 
   if (!status_.empty()) ImGui::TextUnformatted(status_.c_str());
-  if (!message_.empty()) ImGui::TextColored(kError, "%s", message_.c_str());
-  endMenuPanel();
+  if (!message_.empty()) {
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(kError, "%s", message_.c_str());
+    ImGui::PopTextWrapPos();
+  }
+  ImGui::PopFont();
+  ImGui::End();
+  ImGui::PopStyleVar(2);
 }
 
 void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
@@ -234,13 +252,13 @@ void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
 
   ImGui::Spacing();
   ImGui::BeginDisabled(!has);
-  if (ImGui::Button("Play", ImVec2(half, 38))) choice = {Choice::Play, sel, {}};
+  if (blockButton("Play", ImVec2(half, 38), true)) choice = {Choice::Play, sel, {}};
   if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
   ImGui::SameLine();
-  if (ImGui::Button("Host on network", ImVec2(-1, 38))) choice = {Choice::Host, sel, {}};
+  if (blockButton("Host on network", ImVec2(-1, 38))) choice = {Choice::Host, sel, {}};
   ImGui::EndDisabled();
 
-  if (ImGui::Button("Create new world", ImVec2(quarter, 0))) {
+  if (blockButton("Create new world", ImVec2(quarter, 0))) {
     form = Form::Create;
     world_buf[0] = seed_buf[0] = '\0';
     create_mode = GameMode::Survival;
@@ -248,7 +266,7 @@ void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
   }
   ImGui::SameLine();
   ImGui::BeginDisabled(!has);
-  if (ImGui::Button("Rename", ImVec2(quarter, 0))) {
+  if (blockButton("Rename", ImVec2(quarter, 0))) {
     form = Form::Rename;
     std::snprintf(world_buf, sizeof world_buf, "%s", sel.c_str());
     message_.clear();
@@ -257,14 +275,14 @@ void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
   GameMode sel_mode = has ? worlds[selected].mode : GameMode::Survival;
   GameMode other = sel_mode == GameMode::Creative ? GameMode::Survival : GameMode::Creative;
   std::string change = std::string("Make ") + modeLabel(other);
-  if (ImGui::Button(change.c_str(), ImVec2(quarter, 0))) {
+  if (blockButton(change.c_str(), ImVec2(quarter, 0))) {
     form = Form::None;
     if (auto err = setWorldMode(root, sel, other)) message_ = *err;
     else message_.clear();
     refreshWorlds(sel);
   }
   ImGui::SameLine();
-  if (ImGui::Button("Delete", ImVec2(-1, 0))) {
+  if (blockButton("Delete", ImVec2(-1, 0))) {
     form = Form::Delete;
     message_.clear();
   }
@@ -286,7 +304,7 @@ void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
     bool ok = validWorldName(world_buf);
     if (!ok && world_buf[0]) ImGui::TextColored(kWarn, "1-32 letters, digits, spaces, _ or -");
     ImGui::BeginDisabled(!ok);
-    if (ImGui::Button("Create")) {
+    if (blockButton("Create")) {
       if (auto err = createWorld(root, world_buf, seed_buf, create_mode)) {
         message_ = *err;
       } else {
@@ -296,13 +314,13 @@ void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) form = Form::None;
+    if (blockButton("Cancel")) form = Form::None;
   } else if (form == Form::Rename && has) {
     ImGui::InputText("New name", world_buf, sizeof world_buf);
     bool ok = validWorldName(world_buf);
     if (!ok) ImGui::TextColored(kWarn, "1-32 letters, digits, spaces, _ or -");
     ImGui::BeginDisabled(!ok);
-    if (ImGui::Button("Rename world")) {
+    if (blockButton("Rename world")) {
       if (auto err = renameWorld(root, sel, world_buf)) {
         message_ = *err;
       } else {
@@ -313,21 +331,21 @@ void TitleMenu::drawWorlds(Choice &choice, std::string &last_world) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) form = Form::None;
+    if (blockButton("Cancel")) form = Form::None;
   } else if (form == Form::Delete && has) {
     ImGui::TextColored(kError, "Delete '%s'? This can't be undone.", sel.c_str());
-    if (ImGui::Button("Yes, delete it")) {
+    if (blockButton("Yes, delete it")) {
       if (auto err = deleteWorld(root, sel)) message_ = *err;
       refreshWorlds(last_world);
       form = Form::None;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) form = Form::None;
+    if (blockButton("Cancel")) form = Form::None;
   }
 
   ImGui::Spacing();
   ImGui::Separator();
-  if (ImGui::Button("Back", ImVec2(-1, 0))) {
+  if (blockButton("Back", ImVec2(-1, 0))) {
     form = Form::None;
     goBack();
   }
@@ -351,7 +369,7 @@ void TitleMenu::drawMultiplayer(Choice &choice, uint16_t default_port) {
     bool full = b.players >= b.max_players;
     ImGui::PushID((g.address + ":" + std::to_string(b.port)).c_str());
     ImGui::BeginDisabled(!same || full);
-    if (ImGui::Button("Join")) choice = {Choice::Join, {}, {g.address, b.port}};
+    if (blockButton("Join")) choice = {Choice::Join, {}, {g.address, b.port}};
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::Text("%s%s", gameLine(b).c_str(),
@@ -367,12 +385,12 @@ void TitleMenu::drawMultiplayer(Choice &choice, uint16_t default_port) {
   ImGui::SameLine();
   auto typed = parseAddress(address_buf, default_port);
   ImGui::BeginDisabled(!typed);
-  if ((ImGui::Button("Join address") || enter) && typed) choice = {Choice::Join, {}, *typed};
+  if ((blockButton("Join address") || enter) && typed) choice = {Choice::Join, {}, *typed};
   ImGui::EndDisabled();
 
   ImGui::Spacing();
   ImGui::Separator();
-  if (ImGui::Button("Back", ImVec2(-1, 0))) goBack();
+  if (blockButton("Back", ImVec2(-1, 0))) goBack();
   if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
   if (!status_.empty()) ImGui::TextUnformatted(status_.c_str());
   if (!message_.empty()) ImGui::TextColored(kError, "%s", message_.c_str());

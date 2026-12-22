@@ -147,7 +147,8 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     }
     const bool known = a == "--shot" || a == "--view" || a == "--hold" || a == "--swing" ||
                        a == "--spin" || a == "--pitch" || a == "--wait" || a == "--size" ||
-                       a == "--seed" || a == "--spawn" || a == "--draw" || a == "--gallery";
+                       a == "--seed" || a == "--spawn" || a == "--draw" || a == "--gallery" ||
+                       a == "--title";
     if (!known) return bad("unknown argument " + a);
     const std::string *v = value();
     if (!v) return bad(a + " needs a value");
@@ -159,6 +160,10 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     } else if (a == "--gallery") {
       if (galleryEntries(*v).empty()) return bad("--gallery is animals, enemies, people or hands");
       plan.gallery = *v;
+    } else if (a == "--title") {
+      if (*v != "main" && *v != "worlds" && *v != "multiplayer" && *v != "settings")
+        return bad("--title is main, worlds, multiplayer or settings");
+      plan.title = *v;
     } else if (a == "--hold") {
       plan.hold = itemByName(*v);
       if (!plan.hold) return bad("no item called " + *v);

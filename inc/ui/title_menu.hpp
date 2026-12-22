@@ -53,6 +53,14 @@ public:
   // Draws the menu inside the current ImGui frame. `name` (the player's) and
   // `last_world` (the world to select; follows a rename) are edited in place.
   Choice draw(double now, std::string &name, std::string &last_world, uint16_t default_port);
+  // For screenshot runs: go straight to a page ("main", "worlds",
+  // "multiplayer" or "settings"), listing worlds from another folder.
+  void showPage(std::string_view name, std::filesystem::path saves_root);
+  // Which art goes behind the menu: the main page's, or a sub page's with the
+  // title above its panel.
+  bool onMainPage() const { return page == Page::Main; }
+  // The version in the corner. Call after drawing the art behind the menu.
+  void drawVersion() const;
   // A one-line status ("Joining…").
   void setStatus(std::string status) { status_ = std::move(status); }
 
@@ -60,11 +68,9 @@ private:
   enum class Page { Main, Worlds, Multiplayer, Settings };
   enum class Form { None, Create, Rename, Delete };
 
-  void drawTitle();
   void drawMain(Choice &choice, std::string &name);
   void drawWorlds(Choice &choice, std::string &last_world);
   void drawMultiplayer(Choice &choice, uint16_t default_port);
-  void drawVersion();
   void goBack();
   void refreshWorlds(const std::string &select);
 

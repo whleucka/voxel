@@ -27,6 +27,8 @@ struct ShotPlan {
   uint32_t seed = 12345;         // the throwaway world's
   // Instead of a world, every model of a set side by side (see galleryEntries).
   std::string gallery;
+  // Instead of a world, the title screen: main, worlds, multiplayer or settings.
+  std::string title;
 };
 
 // The `--shot` run asked for by `args` (without the program name), or nothing

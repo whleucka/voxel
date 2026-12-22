@@ -25,14 +25,33 @@ std::vector<LogoCell> logoCells(std::string_view text);
 // Width in cells.
 int logoColumns(std::string_view text);
 
-// Where the logo goes: centred, its top at 12% of the height, about 11% of
-// the height tall but never wider than 84% of the width.
+// GRUMBLE is mossy stone, GROVE oak planks with leaves on top.
+inline constexpr std::string_view kTitleTop = "GRUMBLE";
+inline constexpr std::string_view kTitleBottom = "GROVE";
+inline constexpr std::string_view kGameTitle = "GRUMBLEGROVE";
+std::vector<LogoCell> woodenCells(std::string_view text);
+
+// One word of the logo on screen: cells of `cell` pixels from (x, y).
 struct LogoLayout {
   float cell = 0;
   float x = 0, y = 0; // top-left of cell (0, 0)
-  Rect bounds() const { return {x, y, cell * columns, cell * kLogoGlyphH}; }
   int columns = 0;
+  Rect bounds() const { return {x, y, cell * columns, cell * kLogoGlyphH}; }
 };
-LogoLayout logoLayout(std::string_view text, float display_w, float display_h);
 
-inline constexpr std::string_view kGameTitle = "GRUMBLEGROVE";
+// The main page of the title screen: the two words stacked at the left, the
+// tagline under them, the menu under that, and the player's figure standing
+// to the right of it all.
+struct TitleLayout {
+  LogoLayout top, bottom;
+  Rect tagline;
+  Rect menu;          // its width, and the room it has downwards
+  float scale = 1.0f; // for the menu's text and buttons
+  Rect hero;          // the figure's picture; empty when there's no room
+  float ground = 0;   // where its feet are
+};
+TitleLayout titleLayout(float display_w, float display_h);
+
+// The title on one line, centred in the `room` pixels above a sub page's
+// panel. A cell of 0 when that's too little to read.
+LogoLayout headerLogoLayout(float display_w, float room);

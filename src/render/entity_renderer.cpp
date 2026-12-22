@@ -411,12 +411,14 @@ void EntityRenderer::resizePreview(int width, int height) {
 }
 
 GLuint EntityRenderer::drawPreview(const PlayerLook &look, std::string_view name, int width,
-                                   int height, double now) {
+                                   int height, double now, std::optional<float> yaw) {
   if (!shader) return 0;
   resizePreview(width, height);
   GLint viewport[4];
   glGetIntegerv(GL_VIEWPORT, viewport);
   const GLboolean blend = glIsEnabled(GL_BLEND);
+  GLint target = 0; // a screenshot run draws into its own buffer
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &target);
   glBindFramebuffer(GL_FRAMEBUFFER, preview_fbo);
   glViewport(0, 0, width, height);
   glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
@@ -436,13 +438,14 @@ GLuint EntityRenderer::drawPreview(const PlayerLook &look, std::string_view name
   shader->setFloat("uHurt", 0.0f);
   shader->setFloat("uBurn", 0.0f);
   glBindVertexArray(vao);
-  drawBoxes(playerModel(resolveLook(look, name)), glm::vec3(0.0f), static_cast<float>(now) * 40.0f,
+  drawBoxes(playerModel(resolveLook(look, name)), glm::vec3(0.0f),
+            yaw.value_or(static_cast<float>(now) * 40.0f),
             false, now, false, 0, 0.0f, false);
   glBindVertexArray(0);
 
   glEnable(GL_CULL_FACE);
   if (blend) glEnable(GL_BLEND);
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(target));
   glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
   return preview_tex;
 }

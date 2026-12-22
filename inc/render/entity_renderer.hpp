@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "render/blast_effects.hpp"
 #include "render/renderer.hpp"
 #include "render/shader.hpp"
@@ -60,9 +62,10 @@ public:
                    float yaw, float swing);
 
   // A character slowly turning in the noon light, on a clear background, for
-  // the Character page. Returns the texture it's in. Needs no world.
+  // the Character page. Returns the texture it's in. Needs no world. `yaw`
+  // (degrees, 0 facing the viewer) holds it at an angle instead of turning.
   GLuint drawPreview(const PlayerLook &look, std::string_view name, int width, int height,
-                     double now);
+                     double now, std::optional<float> yaw = std::nullopt);
 
 private:
   std::unique_ptr<Shader> shader;

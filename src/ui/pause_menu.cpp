@@ -41,7 +41,7 @@ PauseMenu::Action PauseMenu::draw(bool single_player, bool guest, double now) {
   ImGui::SetCursorPosX((ImGui::GetWindowWidth() - ImGui::CalcTextSize(title).x) * 0.5f);
   ImGui::TextUnformatted(title);
   ImGui::Separator();
-  if (menuButton("Resume")) action = press(Button::Resume);
+  if (menuButton("Resume", 38.0f, true)) action = press(Button::Resume);
   if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
   if (menuButton("Settings")) action = press(Button::Settings);
   ImGui::BeginDisabled(!canSave(guest));

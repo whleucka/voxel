@@ -13,7 +13,7 @@ constexpr float kCellH = 104.0f;
 constexpr float kIcon = 64.0f;
 
 const ImVec4 kInk(1.00f, 0.86f, 0.60f, 1.0f);    // titles
-const ImVec4 kChosen(0.93f, 0.63f, 0.26f, 0.85f); // the open page's button
+const ImVec4 kChosen(0.70f, 0.18f, 0.03f, 1.0f);    // the open page's button (linear amber)
 
 } // namespace
 

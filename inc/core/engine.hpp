@@ -228,6 +228,8 @@ private:
   void askToEat();
   int exit_code = 0;
   void shotCreateTarget();
+  void drawTitleArt();
+  void shotPrepareTitle();
   void shotBeforeFrame();
   void shotAfterFrame();
   void shotFail(const std::string &why);

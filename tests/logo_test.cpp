@@ -43,16 +43,48 @@ TEST_CASE("grass tops the letters; stone and gems fill them, the same every time
   for (size_t i = 0; i < cells.size(); ++i) CHECK(again[i].block == cells[i].block);
 }
 
-TEST_CASE("the logo fits the screen, centred near the top") {
-  for (auto [w, h] : {std::pair{1920.f, 1080.f}, {1280.f, 720.f}, {1024.f, 600.f},
-                      {3840.f, 2160.f}, {800.f, 1000.f}}) {
-    CAPTURE(w);
-    LogoLayout l = logoLayout(kGameTitle, w, h);
-    Rect b = l.bounds();
-    CHECK(b.x >= 0);
-    CHECK(b.right() <= w);
-    CHECK(std::abs((b.x + b.right()) * 0.5f - w * 0.5f) <= 1.0f);
-    CHECK(b.bottom() < h * 0.35f);
-    CHECK(l.cell >= 3.0f);
+TEST_CASE("GROVE is built of wood: planks under leaves, the same shape") {
+  auto plain = logoCells(kTitleBottom), wood = woodenCells(kTitleBottom);
+  REQUIRE(plain.size() == wood.size());
+  for (size_t i = 0; i < plain.size(); ++i) {
+    CHECK(wood[i].col == plain[i].col);
+    CHECK(wood[i].row == plain[i].row);
+    CHECK(wood[i].block != BlockType::GRASS);
+    CHECK(wood[i].block != BlockType::STONE);
   }
+}
+
+TEST_CASE("the title page fits the screen, logo, menu and figure apart") {
+  for (auto [w, h] : {std::pair{1920.f, 1080.f}, {1280.f, 720.f}, {1024.f, 600.f},
+                      {800.f, 600.f}, {3840.f, 2160.f}, {800.f, 1000.f}, {640.f, 480.f}}) {
+    CAPTURE(w);
+    CAPTURE(h);
+    TitleLayout t = titleLayout(w, h);
+    for (Rect b : {t.top.bounds(), t.bottom.bounds(), t.tagline, t.menu}) {
+      CHECK(b.x >= 0);
+      CHECK(b.right() <= w);
+      CHECK(b.bottom() <= h);
+    }
+    CHECK(t.bottom.y > t.top.bounds().bottom());
+    CHECK(t.tagline.y > t.bottom.bounds().bottom());
+    CHECK(t.menu.y >= t.tagline.bottom());
+    if (h >= 600) CHECK(t.menu.h >= 260 * t.scale); // room for every button
+    if (t.hero.w > 0) {
+      CHECK(t.hero.x >= t.menu.right());
+      CHECK(t.hero.x >= t.top.bounds().right());
+      CHECK(t.hero.right() <= w);
+      CHECK(t.ground < h);
+    }
+  }
+  CHECK(titleLayout(1280, 720).hero.w > 0);
+  CHECK(titleLayout(800, 600).hero.w > 0);
+}
+
+TEST_CASE("a sub page's title only shows where there's room above the panel") {
+  CHECK(headerLogoLayout(1280, 20).cell == 0);
+  LogoLayout l = headerLogoLayout(1280, 150);
+  CHECK(l.cell >= 4);
+  CHECK(l.bounds().y >= 0);
+  CHECK(l.bounds().bottom() <= 150);
+  CHECK(l.bounds().right() <= 1280);
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/logo.hpp"
 #include "inventory/inventory.hpp"
 #include "sim/protocol.hpp"
 #include "ui/crafting_panel.hpp"
@@ -58,8 +59,13 @@ public:
   // The inventory screen, the stack being carried, and the hover tooltip.
   void drawInventoryScreen(const HudLayout &layout, const Inventory::Slots &inv,
                            const InventoryScreen &screen, glm::vec2 mouse);
-  // The game's title as a wall of blocks (title screen).
-  void drawLogo(float display_w, float display_h);
+  // The title screen's art, behind the menu: on the main page the shaded left
+  // side, the logo, the tagline, the player's figure (`hero`, a texture, or 0)
+  // on its turf with their name under it, and drifting leaves. On a sub page a
+  // dimmed scene and the title on one line in the `room` above the panel.
+  void drawTitleScreen(float display_w, float display_h, unsigned int hero,
+                       const std::string &name, double now);
+  void drawTitleHeader(float display_w, float display_h, float room, double now);
 
   // The creative palette beside it: one of every item, with a tooltip.
   void drawPalette(const HudLayout &layout, const std::vector<ItemId> &items,
@@ -107,6 +113,12 @@ public:
                     float tint) const;
 
 private:
+  // One block's side face, flat (nothing without the atlas).
+  void drawTile(ImDrawList *dl, BlockType block, const Rect &r, unsigned int tint = 0xFFFFFFFFu) const;
+  // A word of the title as a wall of blocks.
+  void drawLogoWord(ImDrawList *dl, const LogoLayout &l, const std::vector<LogoCell> &cells,
+                    double now) const;
+
   static constexpr double kNameShowSeconds = 1.5;
   static constexpr double kNameFadeSeconds = 0.5;
 

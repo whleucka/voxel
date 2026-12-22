@@ -22,6 +22,7 @@
 #include "progress/creature_level.hpp"
 #include "util/memory.hpp"
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 #include <GLFW/glfw3.h>
@@ -36,6 +37,8 @@
 Engine::~Engine() { cleanup(); }
 
 void Engine::setShot(ShotPlan plan) {
+  // A title screen picture shows the defaults, not whoever runs it.
+  if (!plan.title.empty()) g_settings = Settings{};
   g_settings.fullscreen = false;
   g_settings.vsync = false;
   g_settings.window_width = plan.width;
@@ -149,6 +152,7 @@ bool Engine::init() {
 
 void Engine::run() {
   menu.open();
+  if (shot && !shot->plan.title.empty()) shotPrepareTitle();
   while (!glfwWindowShouldClose(window)) {
     float currentFrame = glfwGetTime();
     delta_time = currentFrame - last_frame;
@@ -167,10 +171,10 @@ void Engine::run() {
       update();
       if (playing()) render(); // the update may have ended the game
       if (playing()) updateFootsteps(); // after render, which moves the others
-    } else if (shot && shot->plan.gallery.empty()) {
+    } else if (shot && shot->plan.gallery.empty() && shot->plan.title.empty()) {
       glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    } else if (!shot) {
+    } else if (!shot || !shot->plan.title.empty()) {
       menuFrame();
     }
     if (shot) shotAfterFrame();
@@ -296,7 +300,9 @@ void Engine::menuFrame() {
 
   // The last played world, circling behind the menu (not while joining:
   // the scene and a guest's world can't share the global seed).
-  if (!session && !scene.isOpen()) scene.open(WorldSave::worldDir(g_settings.world_name));
+  // A screenshot run shows the scenic seed, never a person's world.
+  if (!session && !scene.isOpen())
+    scene.open(WorldSave::worldDir(shot ? "shot-title" : g_settings.world_name));
 
   glClearColor(0.10f, 0.12f, 0.16f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -312,11 +318,11 @@ void Engine::menuFrame() {
         IM_COL32(26, 31, 41, static_cast<int>(cover * 255)));
   std::string name = g_settings.player_name;
   std::string last_world = g_settings.world_name;
-  const ImGuiIO &io = ImGui::GetIO();
-  hud.drawLogo(io.DisplaySize.x, io.DisplaySize.y);
   TitleMenu::Choice choice = menu.draw(glfwGetTime(), name, last_world,
                                        static_cast<uint16_t>(g_settings.server_port));
   g_settings.player_name = name;
+  drawTitleArt();
+  menu.drawVersion();
   if (last_world != g_settings.world_name) { // a rename, or a world chosen to play
     g_settings.world_name = last_world;
     saveServerProperties();
@@ -324,9 +330,27 @@ void Engine::menuFrame() {
   ImGui::Render();
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-  if (session) return; // already joining: ignore the buttons
+  if (session || shot) return; // already joining, or only taking a picture
   if (choice.kind == TitleMenu::Choice::Quit) glfwSetWindowShouldClose(window, true);
   else if (choice.kind != TitleMenu::Choice::None) startFromMenu(choice);
+}
+
+// Behind the menu's windows, after it has run so it matches the page shown.
+void Engine::drawTitleArt() {
+  const ImGuiIO &io = ImGui::GetIO();
+  const float w = io.DisplaySize.x, h = io.DisplaySize.y;
+  const double now = glfwGetTime();
+  if (!menu.onMainPage()) {
+    hud.drawTitleHeader(w, h, lastMenuPanel().y, now);
+    return;
+  }
+  const TitleLayout t = titleLayout(w, h);
+  unsigned int hero = 0;
+  if (t.hero.w > 0) // twice the pixels it's shown at; turning a little to and fro
+    hero = entity_renderer.drawPreview(
+        g_settings.player_look, g_settings.player_name, static_cast<int>(t.hero.w * 2),
+        static_cast<int>(t.hero.h * 2), now, static_cast<float>(std::sin(now * 0.5) * 22.0));
+  hud.drawTitleScreen(w, h, hero, g_settings.player_name, now);
 }
 
 void Engine::shotCreateTarget() {
@@ -354,6 +378,17 @@ void Engine::shotFail(const std::string &why) {
   glfwSetWindowShouldClose(window, true);
 }
 
+// Made-up worlds for the list in a title screen picture, in a folder of their
+// own that is wiped each time.
+void Engine::shotPrepareTitle() {
+  const std::filesystem::path root = WorldSave::worldDir("shot-title");
+  std::error_code ignored;
+  std::filesystem::remove_all(root, ignored);
+  createWorld(root, "Castle Hill", "4117", GameMode::Creative);
+  createWorld(root, "Grumble Valley", "20261026", GameMode::Survival);
+  menu.showPage(shot->plan.title, root);
+}
+
 // Each frame of a screenshot run: draw into the off-screen buffer, and move the
 // scene along one step (give the item, pick the view, wait, swing, snap).
 void Engine::shotBeforeFrame() {
@@ -364,6 +399,11 @@ void Engine::shotBeforeFrame() {
   win_width = s.plan.width;
   win_height = s.plan.height;
   const double now = glfwGetTime();
+  if (!s.plan.title.empty()) { // the menu draws itself; wait for the scene
+    if (s.stage == ShotRun::Stage::Start) s.stage = ShotRun::Stage::Settle, s.since = now;
+    if (now - s.since >= s.plan.wait) s.snap = true;
+    return;
+  }
   if (!s.plan.gallery.empty()) { // no world: just the sheet, then done
     const auto entries = galleryEntries(s.plan.gallery);
     const int columns = std::min<int>(s.plan.gallery == "enemies" ? 3 : 5, entries.size());
