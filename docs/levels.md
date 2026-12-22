@@ -26,8 +26,8 @@ today's 20 HP is 100. Percentages are against today's game.
 - HP and SP grow by 5 every level.
 - The percentages are front-loaded (`start + (end - start) * sqrt(level / 20)`),
   so the slow early game passes quickly.
-- Armor doesn't grow with level: it blocks by its defense (see the README's
-  Armor and Dice sections).
+- Armor doesn't grow with level: it blocks by its defense (see
+  [Armor](crafting.md#armor) and [Dice](combat.md#dice)).
 
 ### Deliberately left alone
 
