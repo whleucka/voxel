@@ -118,6 +118,35 @@ std::vector<GalleryEntry> galleryEntries(const std::string &set) {
                                          (i * 2654435761u) >> 8);
       out.push_back({villagerTitle(v), villagerModel(v)});
     }
+  } else if (set == "hair" || set == "hair-helmet") {
+    // A column for each style, in kHairStyleNames' order after "auto". Rows:
+    // girl from the front, girl from the back, boy from the front, boy from
+    // the back. Head and shoulders, down to the hips.
+    ArmorLook armor{};
+    if (set == "hair-helmet")
+      armor[static_cast<int>(ArmorPiece::Helmet)] =
+          armorItem(ArmorMaterial::Iron, ArmorPiece::Helmet);
+    for (uint8_t figure : {kFigureGirl, uint8_t(0)}) {
+      for (bool behind : {false, true}) {
+        for (uint8_t style = 1; style < std::size(kHairStyleNames); ++style) {
+          PlayerLook look;
+          look.figure = figure;
+          look.hair = figure ? 3 : 0; // ginger and brown
+          look.shirt = figure ? 7 : 2; // teal and blue
+          look.hair_style = style;
+          std::vector<ModelBox> model = playerModel(resolveLook(look, ""), armor);
+          std::erase_if(model, [](const ModelBox &b) { return b.part == ModelPart::Legs; });
+          if (behind) // turned about the figure's own middle
+            for (ModelBox &b : model) {
+              b.offset.x = -b.offset.x - b.size.x;
+              b.offset.z = -b.offset.z - b.size.z;
+            }
+          out.push_back({std::string(figure ? "girl " : "boy ") + kHairStyleNames[style] +
+                             (behind ? " back" : " front"),
+                         std::move(model)});
+        }
+      }
+    }
   } else if (set == "hands") {
     for (const char *name : {"", "iron sword", "stone pickaxe", "iron axe", "wooden shovel",
                              "iron hoe", "bow", "fishing rod", "watering can", "arrow", "bread",
@@ -158,11 +187,13 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
       if (*v != "first" && *v != "behind" && *v != "front") return bad("--view is first, behind or front");
       plan.view = *v;
     } else if (a == "--gallery") {
-      if (galleryEntries(*v).empty()) return bad("--gallery is animals, enemies, people or hands");
+      if (galleryEntries(*v).empty()) return bad(
+          "--gallery is animals, enemies, people, hands, hair or hair-helmet");
       plan.gallery = *v;
     } else if (a == "--title") {
-      if (*v != "main" && *v != "worlds" && *v != "multiplayer" && *v != "settings")
-        return bad("--title is main, worlds, multiplayer or settings");
+      if (*v != "main" && *v != "worlds" && *v != "multiplayer" && *v != "settings" &&
+          *v != "character")
+        return bad("--title is main, worlds, multiplayer, settings or character");
       plan.title = *v;
     } else if (a == "--hold") {
       plan.hold = itemByName(*v);

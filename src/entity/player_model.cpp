@@ -8,14 +8,246 @@ namespace {
 constexpr float kCrouchLean = 0.45f; // radians, forward about the hips
 constexpr float kCrouchDrop = 0.06f; // the leaning body sinks a little
 
+// How far up the head, from its bottom, hair may reach under something worn
+// on top. A helmet's shell starts lower than a hat does.
+constexpr float kUnderHelmet = 0.295f, kUnderHat = 0.36f;
+
+// The hair, on a head whose bottom is at height `y`. Heights here are from
+// there. With a `cover`, whatever would poke out of a hat or helmet is cut off
+// at that height; what hangs below it still shows.
+void addHair(std::vector<ModelBox> &m, const ResolvedLook &look, float y,
+             std::optional<float> cover) {
+  const glm::vec3 hair = look.hair, shade = hair * 0.76f, tie = look.shirt;
+  const glm::vec3 light = glm::mix(hair, glm::vec3(1.0f), 0.12f);
+  auto add = [&](ModelPart part, float x, float ly, float z, glm::vec3 size, glm::vec3 c) {
+    // Inside this a hat or helmet hides it anyway.
+    const bool pokes_out = std::abs(x) > 0.226f || std::abs(x + size.x) > 0.226f ||
+                           std::abs(z) > 0.226f || std::abs(z + size.z) > 0.226f ||
+                           ly + size.y > 0.447f;
+    if (cover && pokes_out && ly + size.y > *cover) {
+      // Each colour is cut a hair apart, or the cut tops would flicker.
+      const float cut = *cover - (c == hair ? 0.0f : c == shade ? 0.002f : 0.004f);
+      if (ly > cut - 0.008f) return;
+      size.y = cut - ly;
+    }
+    m.push_back({{x, y + ly, z}, size, c});
+    m.back().part = part;
+  };
+  auto box = [&](float x, float ly, float z, glm::vec3 size, glm::vec3 c) {
+    add(ModelPart::Head, x, ly, z, size, c);
+  };
+  // Below the chin, hair stays with the body, so that looking up and down
+  // doesn't swing it through the chest or back.
+  auto hang = [&](float x, float ly, float z, glm::vec3 size, glm::vec3 c) {
+    add(ModelPart::Body, x, ly, z, size, c);
+  };
+
+  // The pieces most styles share.
+  auto cap = [&] { box(-0.21f, 0.30f, -0.21f, {0.42f, 0.12f, 0.42f}, hair); };
+  auto back = [&] { box(-0.21f, 0.10f, 0.10f, {0.42f, 0.25f, 0.11f}, hair); };
+  auto ears = [&] {
+    for (float x : {-0.225f, 0.20f}) box(x, 0.13f, -0.04f, {0.025f, 0.09f, 0.08f}, look.skin);
+  };
+  // A fringe swept to one side, and a tuft on top.
+  auto fringe = [&] { box(-0.215f, 0.285f, -0.222f, {0.19f, 0.03f, 0.02f}, hair); };
+  auto tuft = [&] { box(-0.08f, 0.42f, -0.12f, {0.20f, 0.025f, 0.24f}, hair); };
+  const glm::vec3 shine = glm::mix(hair, glm::vec3(1.0f), 0.24f);
+
+  switch (look.hair_style) {
+  case HairStyle::Auto: // the hair each figure had before there were styles
+    cap(), fringe(), tuft();
+    if (look.girl) {
+      box(-0.21f, -0.20f, 0.10f, {0.42f, 0.62f, 0.12f}, hair); // up to the top of the cap
+      for (float x : {-0.225f, 0.195f}) // over the ears
+        box(x, 0.02f, -0.06f, {0.03f, 0.30f, 0.18f}, hair);
+      for (float x : {-0.21f, 0.17f}) // framing the cheeks
+        box(x, 0.05f, -0.215f, {0.04f, 0.25f, 0.02f}, hair);
+    } else {
+      back(), ears();
+    }
+    break;
+  case HairStyle::Short: // cropped, with a quiff in front and a tidy nape
+    cap(), ears(), fringe();
+    box(-0.215f, 0.25f, -0.224f, {0.07f, 0.04f, 0.022f}, hair);
+    box(-0.14f, 0.40f, -0.236f, {0.23f, 0.075f, 0.12f}, hair); // the quiff
+    box(-0.10f, 0.47f, -0.232f, {0.17f, 0.03f, 0.08f}, shine);
+    box(0.04f, 0.42f, 0.07f, {0.055f, 0.06f, 0.055f}, hair); // a cowlick
+    for (float x : {-0.214f, 0.196f}) // sideburns
+      box(x, 0.17f, -0.13f, {0.018f, 0.14f, 0.06f}, hair);
+    box(-0.21f, 0.18f, 0.10f, {0.42f, 0.17f, 0.11f}, hair);
+    box(-0.13f, 0.09f, 0.14f, {0.26f, 0.10f, 0.068f}, shade); // down the neck
+    for (float x : {-0.214f, 0.144f}) box(x, 0.145f, 0.15f, {0.07f, 0.05f, 0.066f}, hair);
+    box(-0.15f, 0.325f, 0.205f, {0.21f, 0.035f, 0.009f}, shine);
+    box(0.09f, 0.292f, 0.205f, {0.07f, 0.035f, 0.009f}, shine);
+    break;
+  case HairStyle::Long: // parted, down past the shoulders and flicking out in locks
+    cap(), tuft();
+    for (float x : {-0.215f, 0.055f}) box(x, 0.285f, -0.222f, {0.16f, 0.035f, 0.02f}, hair);
+    box(-0.012f, 0.445f, -0.11f, {0.024f, 0.004f, 0.22f}, shade); // the parting
+    for (float x : {-0.23f, 0.195f}) // over the ears
+      box(x, 0.005f, -0.06f, {0.035f, 0.325f, 0.18f}, hair);
+    for (float x : {-0.215f, 0.17f}) // framing the cheeks
+      box(x, 0.02f, -0.218f, {0.045f, 0.29f, 0.03f}, hair);
+    box(-0.215f, 0.02f, 0.10f, {0.43f, 0.33f, 0.125f}, hair);
+    hang(-0.25f, -0.09f, 0.134f, {0.50f, 0.13f, 0.11f}, hair);
+    hang(-0.27f, -0.175f, 0.14f, {0.16f, 0.105f, 0.112f}, hair);
+    hang(-0.08f, -0.205f, 0.137f, {0.16f, 0.125f, 0.102f}, shade);
+    hang(0.11f, -0.175f, 0.14f, {0.16f, 0.105f, 0.112f}, hair);
+    // A shine across the back, and strands running down it.
+    box(-0.17f, 0.30f, 0.218f, {0.34f, 0.035f, 0.012f}, shine);
+    for (float x : {-0.11f, 0.085f}) {
+      box(x, 0.07f, 0.22f, {0.028f, 0.21f, 0.01f}, shade);
+      hang(x, -0.075f, 0.24f, {0.028f, 0.13f, 0.009f}, shade);
+    }
+    break;
+  case HairStyle::Ponytail: // high, and swishing to one side so it shows from the front
+    cap(), back(), ears(), fringe();
+    box(-0.062f, 0.332f, 0.213f, {0.124f, 0.10f, 0.032f}, tie);
+    box(-0.075f, 0.30f, 0.235f, {0.15f, 0.21f, 0.12f}, hair);
+    box(-0.05f, 0.47f, 0.25f, {0.10f, 0.06f, 0.09f}, shine);
+    box(-0.15f, 0.12f, 0.222f, {0.19f, 0.22f, 0.143f}, hair);
+    hang(-0.27f, -0.03f, 0.226f, {0.21f, 0.17f, 0.125f}, shade);
+    hang(-0.35f, -0.12f, 0.20f, {0.18f, 0.14f, 0.113f}, hair);
+    hang(-0.38f, -0.17f, 0.19f, {0.11f, 0.09f, 0.09f}, shade);
+    break;
+  case HairStyle::Pigtails:
+    cap(), back(), ears(), fringe(), tuft();
+    for (float side : {-1.0f, 1.0f}) {
+      auto out = [&](float from, float ly, float z, glm::vec3 size, glm::vec3 c) {
+        box(side < 0.0f ? -from - size.x : from, ly, z, size, c);
+      };
+      out(0.20f, 0.19f, 0.055f, {0.055f, 0.11f, 0.12f}, tie);
+      out(0.245f, 0.07f, 0.04f, {0.12f, 0.22f, 0.15f}, hair);
+      out(0.27f, -0.05f, 0.058f, {0.09f, 0.13f, 0.114f}, shade);
+    }
+    break;
+  case HairStyle::Bun:
+    cap(), back(), ears(), fringe();
+    box(-0.125f, 0.415f, -0.005f, {0.25f, 0.045f, 0.23f}, tie);
+    box(-0.11f, 0.46f, 0.01f, {0.22f, 0.11f, 0.20f}, hair);
+    box(-0.07f, 0.57f, 0.045f, {0.14f, 0.035f, 0.13f}, light);
+    break;
+  case HairStyle::Braids: // two plaits, over the shoulders and down the front
+    cap(), back(), fringe();
+    // Parted down the middle, over the top and down the back.
+    box(-0.012f, 0.42f, -0.20f, {0.024f, 0.004f, 0.40f}, shade);
+    box(-0.012f, 0.10f, 0.21f, {0.024f, 0.30f, 0.004f}, shade);
+    // Woven close to the head at the back, chevron under chevron.
+    for (float ly : {0.141f, 0.214f, 0.293f, 0.366f})
+      for (float x : {-0.105f, 0.012f}) {
+        box(x, ly, 0.206f, {0.05f, 0.033f, 0.01f}, light);
+        box(x + (x < 0.0f ? 0.05f : -0.007f), ly - 0.033f, 0.206f, {0.05f, 0.033f, 0.01f}, light);
+      }
+    for (float side : {-1.0f, 1.0f}) {
+      // Mirrored: `from` is the edge nearer the middle.
+      auto out = [&](bool hanging, float from, float ly, float z, glm::vec3 size, glm::vec3 c) {
+        const float x = side < 0.0f ? -from - size.x : from;
+        hanging ? hang(x, ly, z, size, c) : box(x, ly, z, size, c);
+      };
+      out(false, 0.195f, 0.02f, -0.06f, {0.03f, 0.30f, 0.18f}, hair); // over the ears
+      out(false, 0.165f, 0.22f, -0.224f, {0.058f, 0.09f, 0.05f}, hair);
+      // The plait: fat and thin links in two shades.
+      auto fat = [&](bool hanging, float ly) {
+        out(hanging, 0.138f, ly, -0.236f, {0.092f, 0.07f, 0.076f}, hair);
+      };
+      auto thin = [&](bool hanging, float ly) {
+        out(hanging, 0.154f, ly, -0.224f, {0.060f, 0.07f, 0.054f}, shade);
+      };
+      fat(false, 0.15f), thin(false, 0.08f), fat(false, 0.01f);
+      thin(true, -0.06f), fat(true, -0.13f);
+      out(true, 0.146f, -0.165f, -0.23f, {0.076f, 0.035f, 0.064f}, tie);
+      out(true, 0.156f, -0.22f, -0.222f, {0.056f, 0.055f, 0.05f}, hair);
+    }
+    break;
+  case HairStyle::Curly: { // a big round head of curls
+    box(-0.234f, 0.29f, -0.214f, {0.468f, 0.15f, 0.448f}, hair);
+    box(-0.228f, 0.055f, 0.092f, {0.456f, 0.255f, 0.148f}, hair);
+    for (float x : {-0.249f, 0.193f}) box(x, 0.08f, -0.028f, {0.056f, 0.23f, 0.172f}, hair);
+    struct Curl {
+      float x, y, z, size;
+    };
+    constexpr Curl kLight[] = {
+        {-0.19f, 0.41f, -0.19f, 0.11f}, {0.05f, 0.43f, -0.13f, 0.12f},
+        {-0.10f, 0.425f, 0.02f, 0.13f}, {0.11f, 0.40f, 0.09f, 0.12f},
+        {-0.235f, 0.385f, 0.10f, 0.11f}, {-0.155f, 0.296f, -0.248f, 0.088f},
+        {0.075f, 0.30f, -0.246f, 0.082f},
+        {-0.275f, 0.17f, -0.045f, 0.09f}, {0.187f, 0.09f, -0.04f, 0.094f},
+        {-0.266f, 0.01f, 0.045f, 0.096f}, {0.178f, 0.23f, 0.075f, 0.098f},
+        {-0.14f, 0.16f, 0.18f, 0.10f},  {0.05f, 0.05f, 0.176f, 0.11f},
+    };
+    constexpr Curl kDark[] = {
+        {-0.26f, 0.282f, -0.14f, 0.10f}, {0.166f, 0.31f, -0.16f, 0.102f},
+        {-0.04f, 0.315f, -0.242f, 0.074f}, {-0.256f, 0.072f, -0.07f, 0.082f},
+        {0.172f, 0.19f, -0.065f, 0.092f}, {0.16f, 0.02f, 0.07f, 0.096f},
+        {-0.257f, 0.23f, 0.09f, 0.094f}, {-0.05f, 0.11f, 0.17f, 0.104f},
+        {0.09f, 0.24f, 0.165f, 0.108f},
+    };
+    for (const Curl &c : kLight) box(c.x, c.y, c.z, glm::vec3(c.size), light);
+    for (const Curl &c : kDark) box(c.x, c.y, c.z, glm::vec3(c.size), shade);
+    break;
+  }
+  case HairStyle::Spiky: {
+    box(-0.21f, 0.30f, -0.21f, {0.42f, 0.11f, 0.42f}, hair);
+    back(), ears(), fringe();
+    // Each spike a stair of blocks narrowing to a bright point as it leans
+    // away from the middle. Few and tall, with air between, so they read from
+    // across a field.
+    struct Spike {
+      float x, z, tall, lean_x, lean_z;
+    };
+    constexpr Spike kSpikes[] = {
+        {-0.145f, -0.11f, 0.22f, -0.11f, -0.07f}, {0.0f, -0.12f, 0.29f, 0.01f, -0.09f},
+        {0.145f, -0.105f, 0.21f, 0.11f, -0.065f}, {-0.14f, 0.10f, 0.21f, -0.11f, 0.07f},
+        {0.005f, 0.09f, 0.30f, 0.0f, 0.06f},      {0.14f, 0.105f, 0.20f, 0.11f, 0.075f},
+    };
+    for (const Spike &s : kSpikes) {
+      auto block = [&](float up, float tall, float lean, float wide, glm::vec3 c) {
+        box(s.x + s.lean_x * lean - wide * 0.5f, 0.40f + up * s.tall,
+            s.z + s.lean_z * lean - wide * 0.5f, {wide, tall * s.tall, wide}, c);
+      };
+      block(0.0f, 0.34f, 0.0f, 0.124f, hair);
+      block(0.34f, 0.25f, 0.33f, 0.092f, hair);
+      block(0.59f, 0.22f, 0.66f, 0.062f, light);
+      block(0.81f, 0.19f, 1.0f, 0.034f, shine);
+    }
+    // And a few sticking out at the back, unless a helmet's neck guard is there.
+    for (float x : {-0.14f, -0.025f, 0.09f}) {
+      if (cover == kUnderHelmet) break;
+      box(x, 0.19f, 0.205f, {0.05f, 0.075f, 0.05f}, hair);
+      box(x + 0.01f, 0.18f, 0.25f, {0.03f, 0.045f, 0.035f}, shine);
+    }
+    break;
+  }
+  case HairStyle::Mohawk: {
+    const glm::vec3 stubble = glm::mix(look.skin, hair, 0.35f);
+    box(-0.204f, 0.30f, -0.204f, {0.408f, 0.104f, 0.408f}, stubble); // shaved sides
+    box(-0.204f, 0.13f, 0.12f, {0.408f, 0.17f, 0.084f}, stubble);
+    ears();
+    // The crest, fin by fin from the forehead to the nape.
+    box(-0.052f, 0.33f, -0.232f, {0.104f, 0.17f, 0.085f}, hair);
+    box(-0.050f, 0.404f, -0.147f, {0.10f, 0.176f, 0.092f}, light);
+    box(-0.052f, 0.404f, -0.055f, {0.104f, 0.216f, 0.095f}, hair);
+    box(-0.050f, 0.404f, 0.040f, {0.10f, 0.196f, 0.092f}, light);
+    box(-0.052f, 0.34f, 0.132f, {0.104f, 0.21f, 0.102f}, hair);
+    box(-0.050f, 0.12f, 0.187f, {0.10f, 0.22f, 0.048f}, light);
+    break;
+  }
+  case HairStyle::Bald: // a shine on top
+    ears();
+    box(-0.13f, 0.398f, -0.13f, {0.09f, 0.007f, 0.07f},
+        glm::mix(look.skin, glm::vec3(1.0f), 0.4f));
+    break;
+  }
+}
+
 // The head, its bottom at height `y`: the same standing and sitting.
-void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
+void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y,
+             std::optional<float> cover) {
   const size_t first = m.size();
   const glm::vec3 white{0.95f, 0.95f, 0.93f}, lash{0.06f, 0.05f, 0.06f};
   const glm::vec3 nose = look.skin * 0.88f;
   const glm::vec3 mouth = look.skin * glm::vec3(0.62f, 0.42f, 0.42f);
   m.push_back({{-0.20f, y, -0.20f}, {0.40f, 0.40f, 0.40f}, look.skin});       // head
-  m.push_back({{-0.21f, y + 0.30f, -0.21f}, {0.42f, 0.12f, 0.42f}, look.hair}); // hair
   for (float x : {-0.13f, 0.04f}) {
     m.push_back({{x, y + 0.17f, -0.21f}, {0.09f, 0.07f, 0.015f}, white});     // eyes
     m.push_back({{x + 0.02f, y + 0.171f, -0.215f}, {0.05f, 0.059f, 0.01f}, look.eyes});
@@ -24,23 +256,18 @@ void addHead(std::vector<ModelBox> &m, const ResolvedLook &look, float y) {
   }
   m.push_back({{-0.03f, y + 0.11f, -0.225f}, {0.06f, 0.07f, 0.03f}, nose});
   m.push_back({{-0.06f, y + 0.06f, -0.21f}, {0.12f, 0.02f, 0.015f}, mouth});
-  if (look.girl) {
-    m.push_back({{-0.21f, y - 0.20f, 0.10f}, {0.42f, 0.62f, 0.12f}, look.hair}); // long hair, up to the top of the cap
-    for (float x : {-0.225f, 0.195f}) // over the ears
-      m.push_back({{x, y + 0.02f, -0.06f}, {0.03f, 0.30f, 0.18f}, look.hair});
-    for (float x : {-0.21f, 0.17f}) // framing the cheeks
-      m.push_back({{x, y + 0.05f, -0.215f}, {0.04f, 0.25f, 0.02f}, look.hair});
+  if (look.girl)
     for (float x : {-0.135f, 0.035f}) // lashes
       m.push_back({{x, y + 0.24f, -0.218f}, {0.10f, 0.012f, 0.02f}, lash});
-  } else {
-    m.push_back({{-0.21f, y + 0.10f, 0.10f}, {0.42f, 0.25f, 0.11f}, look.hair});
-    for (float x : {-0.225f, 0.20f}) // ears
-      m.push_back({{x, y + 0.13f, -0.04f}, {0.025f, 0.09f, 0.08f}, look.skin});
-  }
-  // A fringe swept to one side, and a tuft on top.
-  m.push_back({{-0.215f, y + 0.285f, -0.222f}, {0.19f, 0.03f, 0.02f}, look.hair});
-  m.push_back({{-0.08f, y + 0.42f, -0.12f}, {0.20f, 0.025f, 0.24f}, look.hair});
   for (size_t i = first; i < m.size(); ++i) m[i].part = ModelPart::Head;
+  addHair(m, look, y, cover); // which says for itself what turns with the head
+}
+
+// What on top of the head hides hair, if anything does.
+std::optional<float> hairCover(const ArmorLook &armor, bool hatted) {
+  if (armorOf(armor[static_cast<int>(ArmorPiece::Helmet)])) return kUnderHelmet;
+  if (hatted) return kUnderHat;
+  return std::nullopt;
 }
 
 // The girl's narrower body, arms and legs, or the boy's.
@@ -194,7 +421,7 @@ void addArmor(std::vector<ModelBox> &m, const ResolvedLook &look, const ArmorLoo
 
 } // namespace
 
-std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor) {
+std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor, bool hatted) {
   const glm::vec3 pants{0.20f, 0.24f, 0.40f}, shoes{0.15f, 0.12f, 0.10f};
   const Build b = buildOf(look);
   const float right_leg = -b.leg_x + b.leg_w + 0.02f;
@@ -211,7 +438,7 @@ std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &arm
   };
   for (int i = 0; i < 4; ++i) m[i].part = ModelPart::Legs; // legs and shoes
   m[6].part = m[8].part = ModelPart::RightArm; // the right arm and its hand
-  addHead(m, look, 1.40f);
+  addHead(m, look, 1.40f, hairCover(armor, hatted));
   addTorso(m, look, 0.75f);
   addArmor(m, look, armor, false);
   return m;
@@ -308,7 +535,7 @@ std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLoo
       cuff({-b.arm_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f), // hands
       cuff({b.body_x, 0.03f, -0.12f}, {b.arm_w, 0.12f, 0.24f}, look.skin, 0, -1.0f),
   };
-  addHead(m, look, 0.65f);
+  addHead(m, look, 0.65f, hairCover(armor, false));
   addTorso(m, look, 0.0f);
   addArmor(m, look, armor, true);
   return m;

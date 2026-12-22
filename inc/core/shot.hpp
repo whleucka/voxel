@@ -42,7 +42,7 @@ struct GalleryEntry {
   std::vector<ModelBox> model;
   ItemId held = ItemId::NONE;
 };
-// The sets: animals, enemies, people and hands. Nothing for any other name.
+// The sets: animals, enemies, people, hands, hair and hair-helmet. Nothing for any other name.
 std::vector<GalleryEntry> galleryEntries(const std::string &set);
 
 // A creature kind by its name (any case), or nothing.

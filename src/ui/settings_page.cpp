@@ -19,10 +19,32 @@ std::string capitalized(const char *name) {
   return out;
 }
 
+// Steps through the hair styles with an arrow either side, round and round.
+void hairStyleRow(PlayerLook &look) {
+  constexpr int kCount = static_cast<int>(std::size(kHairStyleNames));
+  constexpr float kNameWidth = 110.0f;
+  int style = look.hair_style < kCount ? look.hair_style : 0;
+  ImGui::TextUnformatted("Hair style");
+  if (ImGui::ArrowButton("##style_back", ImGuiDir_Left)) style = (style + kCount - 1) % kCount;
+  ImGui::SameLine(0, 8);
+  // "auto" is each figure's own hair, from before there were styles.
+  const std::string name = style == 0 ? "Classic" : capitalized(kHairStyleNames[style]);
+  const float left = ImGui::GetCursorPosX();
+  ImGui::SetCursorPosX(left + (kNameWidth - ImGui::CalcTextSize(name.c_str()).x) / 2);
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(name.c_str());
+  ImGui::SameLine(0, 0);
+  ImGui::SetCursorPosX(left + kNameWidth + 8);
+  if (ImGui::ArrowButton("##style_next", ImGuiDir_Right)) style = (style + 1) % kCount;
+  look.hair_style = static_cast<uint8_t>(style);
+}
+
 // One row of colours. The framebuffer encodes sRGB itself, so ImGui's colours
 // go in linear, to match the figure.
 void swatchRow(const char *label, LookPart part, PlayerLook &look, const std::string &name) {
   constexpr float kSize = 24.0f;
+  // Hair has two rows of eight; the shirts are the longest single row.
+  const size_t kPerRow = part == LookPart::Hair ? 8 : 11;
   ImGui::TextUnformatted(label);
   ImGui::PushID(label);
   uint8_t &value = lookField(look, part);
@@ -30,7 +52,7 @@ void swatchRow(const char *label, LookPart part, PlayerLook &look, const std::st
   for (size_t i = 0; i < swatches.size(); ++i) {
     const bool is_auto = part == LookPart::Shirt && i == 0;
     const glm::vec3 c = is_auto ? playerColor(name) : swatches[i].color;
-    if (i > 0) ImGui::SameLine(0, 4);
+    if (i % kPerRow != 0) ImGui::SameLine(0, 4);
     ImGui::PushID(static_cast<int>(i));
     if (ImGui::ColorButton("##swatch",
                            ImVec4(std::pow(c.r, 2.2f), std::pow(c.g, 2.2f), std::pow(c.b, 2.2f), 1.0f),
@@ -119,7 +141,8 @@ void SettingsPage::drawCharacter(Settings &s) {
   }
   ImGui::Spacing();
   swatchRow("Shirt", LookPart::Shirt, s.player_look, s.player_name);
-  swatchRow("Hair", LookPart::Hair, s.player_look, s.player_name);
+  hairStyleRow(s.player_look);
+  swatchRow("Hair colour", LookPart::Hair, s.player_look, s.player_name);
   swatchRow("Skin", LookPart::Skin, s.player_look, s.player_name);
   swatchRow("Eyes", LookPart::Eyes, s.player_look, s.player_name);
   ImGui::EndGroup();

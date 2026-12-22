@@ -15,7 +15,7 @@ constexpr std::array<LookSwatch, 1 + kPlayerColors + 2> kShirts = {{
     {"white", {0.92f, 0.92f, 0.90f}},
     {"black", {0.12f, 0.12f, 0.14f}},
 }};
-constexpr std::array<LookSwatch, 8> kHair = {{
+constexpr std::array<LookSwatch, 16> kHair = {{
     {"brown", {0.30f, 0.20f, 0.12f}},
     {"black", {0.08f, 0.07f, 0.07f}},
     {"blond", {0.88f, 0.72f, 0.36f}},
@@ -24,6 +24,15 @@ constexpr std::array<LookSwatch, 8> kHair = {{
     {"white", {0.90f, 0.90f, 0.88f}},
     {"blue", {0.20f, 0.40f, 0.90f}},
     {"pink", {0.95f, 0.45f, 0.70f}},
+    // Saved and sent by position, so new ones go on the end.
+    {"dark-brown", {0.18f, 0.11f, 0.07f}},
+    {"auburn", {0.48f, 0.16f, 0.10f}},
+    {"strawberry", {0.90f, 0.56f, 0.36f}},
+    {"platinum", {0.96f, 0.90f, 0.66f}},
+    {"red", {0.80f, 0.12f, 0.12f}},
+    {"purple", {0.55f, 0.25f, 0.80f}},
+    {"teal", {0.10f, 0.68f, 0.68f}},
+    {"green", {0.25f, 0.70f, 0.28f}},
 }};
 constexpr std::array<LookSwatch, 6> kSkin = {{
     {"pale", {0.98f, 0.85f, 0.74f}},
@@ -73,6 +82,12 @@ std::optional<uint8_t> parseFigure(std::string_view name) {
   return std::nullopt;
 }
 
+std::optional<uint8_t> parseHairStyle(std::string_view name) {
+  for (uint8_t i = 0; i < std::size(kHairStyleNames); ++i)
+    if (name == kHairStyleNames[i]) return i;
+  return std::nullopt;
+}
+
 std::optional<uint8_t> parseSwatch(LookPart part, std::string_view name) {
   std::span<const LookSwatch> swatches = lookSwatches(part);
   for (size_t i = 0; i < swatches.size(); ++i)
@@ -87,6 +102,7 @@ PlayerLook sanitized(PlayerLook look) {
   look.hair = inRange(look.hair, kHair.size(), d.hair);
   look.skin = inRange(look.skin, kSkin.size(), d.skin);
   look.eyes = inRange(look.eyes, kEyes.size(), d.eyes);
+  look.hair_style = inRange(look.hair_style, std::size(kHairStyleNames), d.hair_style);
   return look;
 }
 
@@ -101,5 +117,6 @@ ResolvedLook resolveLook(PlayerLook look, std::string_view name) {
   look = sanitized(look);
   return {look.figure == kFigureGirl,
           look.shirt == 0 ? playerColor(name) : kShirts[look.shirt].color,
-          kHair[look.hair].color, kSkin[look.skin].color, kEyes[look.eyes].color};
+          kHair[look.hair].color, kSkin[look.skin].color, kEyes[look.eyes].color,
+          static_cast<HairStyle>(look.hair_style)};
 }

@@ -32,6 +32,12 @@ constexpr Clothes kClothes[] = {
     {{0.45f, 0.62f, 0.40f}, {0.80f, 0.75f, 0.45f}}, // bamboo forest
 };
 
+// Hair styles villagers wear; not the ones a hat would flatten to nothing.
+constexpr HairStyle kVillagerHair[] = {
+    HairStyle::Auto,     HairStyle::Auto, HairStyle::Short,  HairStyle::Long,  HairStyle::Ponytail,
+    HairStyle::Pigtails, HairStyle::Bun,  HairStyle::Braids, HairStyle::Curly, HairStyle::Bald,
+};
+
 } // namespace
 
 std::string_view villagerName(uint32_t variant) {
@@ -56,12 +62,16 @@ std::vector<ModelBox> villagerModel(uint32_t variant) {
   const Clothes &clothes = kClothes[static_cast<int>(villagerBiome(variant))];
   PlayerLook look;
   look.figure = villagerGirl(variant) ? kFigureGirl : 0;
-  look.hair = static_cast<uint8_t>((seed >> 5) % lookSwatches(LookPart::Hair).size());
+  // The first eight colours only, so adding more recolours nobody.
+  look.hair = static_cast<uint8_t>((seed >> 5) % 8);
   look.skin = static_cast<uint8_t>((seed >> 9) % lookSwatches(LookPart::Skin).size());
   look.eyes = static_cast<uint8_t>((seed >> 12) % lookSwatches(LookPart::Eyes).size());
+  // Scrambled, so the style doesn't go hand in hand with the other traits.
+  look.hair_style = static_cast<uint8_t>(
+      kVillagerHair[(seed * 2654435761u >> 24) % std::size(kVillagerHair)]);
   ResolvedLook resolved = resolveLook(look, villagerName(variant));
   resolved.shirt = clothes.shirt;
-  std::vector<ModelBox> model = playerModel(resolved);
+  std::vector<ModelBox> model = playerModel(resolved, {}, true); // under the hat
 
   auto box = [&](glm::vec3 lo, glm::vec3 hi, glm::vec3 c) { model.push_back({lo, hi - lo, c}); };
   // A hat in the land's colour, shaped for the job, so it can be told apart
@@ -125,8 +135,9 @@ std::vector<ModelBox> villagerModel(uint32_t variant) {
   worn({-0.21f, 0.56f, -0.165f}, {0.42f, 0.40f, 0.02f}, cloth); // skirt
   worn({-0.12f, 0.70f, -0.175f}, {0.24f, 0.13f, 0.01f}, trim);  // pocket
   if (isTrader(variant)) { // a full pack on their back (+Z), under long hair
-    const bool girl = villagerGirl(variant);
-    const float low = girl ? 0.76f : 0.84f, tall = girl ? 0.31f : 0.48f;
+    const bool low_slung = villagerGirl(variant) || resolved.hair_style == HairStyle::Long ||
+                           resolved.hair_style == HairStyle::Ponytail;
+    const float low = low_slung ? 0.76f : 0.84f, tall = low_slung ? 0.31f : 0.48f;
     worn({-0.20f, low, 0.13f}, {0.40f, tall, 0.20f}, {0.50f, 0.34f, 0.20f});
     worn({-0.22f, low + tall, 0.11f}, {0.44f, 0.12f, 0.24f}, {0.62f, 0.20f, 0.18f}); // bedroll
     worn({-0.14f, low + 0.05f, 0.33f}, {0.28f, 0.16f, 0.04f}, {0.36f, 0.24f, 0.14f}); // pocket

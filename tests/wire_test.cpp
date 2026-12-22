@@ -226,7 +226,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 57);
+  CHECK(wire::kProtocolVersion == 58);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);
@@ -429,7 +429,7 @@ TEST_CASE("bed messages round-trip") {
 }
 
 TEST_CASE("a player's look crosses the wire") {
-  const PlayerLook look{kFigureGirl, 2, 3, 4, 5};
+  const PlayerLook look{kFigureGirl, 2, 3, 4, 5, 9};
   Join join{"Bea", look};
   auto join_back = std::get<Join>(*wire::decodeCommand(enc(Command{join})));
   CHECK(join_back.name == "Bea");

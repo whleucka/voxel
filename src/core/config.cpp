@@ -93,6 +93,7 @@ std::string serializeSettings(const Settings &s, bool blank_seed) {
     << "# Your character, as chosen on the Character page in Settings.\n"
     << "character=" << kFigureNames[look.figure] << "\n"
     << "shirt-colour=" << lookSwatches(LookPart::Shirt)[look.shirt].name << "\n"
+    << "hair-style=" << kHairStyleNames[look.hair_style] << "\n"
     << "hair-colour=" << lookSwatches(LookPart::Hair)[look.hair].name << "\n"
     << "skin-colour=" << lookSwatches(LookPart::Skin)[look.skin].name << "\n"
     << "eye-colour=" << lookSwatches(LookPart::Eyes)[look.eyes].name << "\n"
@@ -207,6 +208,10 @@ void loadServerProperties(const std::string &path) {
       if (auto f = parseFigure(v)) g_settings.player_look.figure = *f;
       else std::cerr << "[config] 'character': expected boy/girl, got '" << v
                      << "' — keeping default\n";
+    }
+    else if (k == "hair-style") {
+      if (auto h = parseHairStyle(v)) g_settings.player_look.hair_style = *h;
+      else std::cerr << "[config] 'hair-style': no style '" << v << "' — keeping default\n";
     }
     else if (k == "shirt-colour")      applySwatch(k, v, LookPart::Shirt);
     else if (k == "hair-colour")       applySwatch(k, v, LookPart::Hair);

@@ -102,7 +102,7 @@ TEST_CASE("every Auto shirt colour is one of the shirt swatches") {
 }
 
 TEST_CASE("out-of-range values fall back to the defaults") {
-  const PlayerLook bad{200, 200, 200, 200, 200};
+  const PlayerLook bad{200, 200, 200, 200, 200, 200};
   CHECK(sanitized(bad) == PlayerLook{});
   CHECK(sanitized(kAllChosen) == kAllChosen);
   CHECK(sanitized(asGirl(kAllChosen)) == asGirl(kAllChosen));
@@ -497,4 +497,191 @@ TEST_CASE("a held block sits in front of the right fist, about a third of a bloc
     const float edge = glm::length(glm::vec3(m * glm::vec4(1, 0, 0, 1)) - glm::vec3(m * glm::vec4(0, 0, 0, 1)));
     CHECK(edge == doctest::Approx(0.30f));
   }
+}
+
+// ─── Hair styles ───────────────────────────────────────────────────────
+
+namespace {
+
+constexpr uint8_t kStyles = std::size(kHairStyleNames);
+
+PlayerLook styled(uint8_t figure, uint8_t style) {
+  PlayerLook look = kAllChosen;
+  look.figure = figure;
+  look.hair_style = style;
+  return look;
+}
+uint8_t value(HairStyle style) { return static_cast<uint8_t>(style); }
+
+bool sameModel(const std::vector<ModelBox> &a, const std::vector<ModelBox> &b) {
+  return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const ModelBox &x, const ModelBox &y) {
+    return sameBox(x, y) && x.part == y.part;
+  });
+}
+
+// The highest and lowest of the boxes in the hair's colour or its shades.
+std::pair<float, float> hairReach(const std::vector<ModelBox> &model, const ResolvedLook &look) {
+  float low = 9.0f, high = 0.0f;
+  for (const ModelBox &b : model)
+    if (b.color == look.hair) {
+      low = std::min(low, b.offset.y);
+      high = std::max(high, b.offset.y + b.size.y);
+    }
+  return {low, high};
+}
+
+} // namespace
+
+TEST_CASE("hair styles have names, parse back, and default to auto") {
+  CHECK(kStyles == value(HairStyle::Bald) + 1);
+  CHECK(PlayerLook{}.hair_style == value(HairStyle::Auto));
+  CHECK(kHairStyleNames[0] == std::string_view("auto"));
+  for (uint8_t i = 0; i < kStyles; ++i) CHECK(parseHairStyle(kHairStyleNames[i]) == i);
+  CHECK_FALSE(parseHairStyle("mullet"));
+  CHECK(sanitized(styled(0, kStyles)).hair_style == 0);
+  CHECK(sanitized(styled(0, kStyles - 1)).hair_style == kStyles - 1);
+}
+
+TEST_CASE("auto stays auto, and any style goes on either figure") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 0; style < kStyles; ++style)
+      CHECK(value(resolveLook(styled(figure, style), "Bea").hair_style) == style);
+}
+
+TEST_CASE("auto is the hair each figure had before there were styles") {
+  const float chin = 1.40f;
+  for (bool girl : {false, true}) {
+    const ResolvedLook look = resolveLook(styled(girl ? kFigureGirl : 0, 0), "Bea");
+    std::vector<std::pair<glm::vec3, glm::vec3>> was = {
+        {{-0.21f, 0.30f, -0.21f}, {0.42f, 0.12f, 0.42f}},
+        {{-0.215f, 0.285f, -0.222f}, {0.19f, 0.03f, 0.02f}},
+        {{-0.08f, 0.42f, -0.12f}, {0.20f, 0.025f, 0.24f}},
+    };
+    if (girl) {
+      was.push_back({{-0.21f, -0.20f, 0.10f}, {0.42f, 0.62f, 0.12f}});
+      for (float x : {-0.225f, 0.195f}) was.push_back({{x, 0.02f, -0.06f}, {0.03f, 0.30f, 0.18f}});
+      for (float x : {-0.21f, 0.17f}) was.push_back({{x, 0.05f, -0.215f}, {0.04f, 0.25f, 0.02f}});
+    } else {
+      was.push_back({{-0.21f, 0.10f, 0.10f}, {0.42f, 0.25f, 0.11f}});
+    }
+    const auto model = playerModel(look);
+    int hairs = 0;
+    for (const ModelBox &b : model)
+      hairs += b.color == look.hair && b.size.y != 0.02f; // not the eyebrows
+    CHECK(hairs == static_cast<int>(was.size()));
+    for (const auto &[at, size] : was)
+      CHECK(std::count_if(model.begin(), model.end(), [&](const ModelBox &b) {
+              return b.color == look.hair && b.part == ModelPart::Head && b.size == size &&
+                     b.offset == glm::vec3(at.x, chin + at.y, at.z);
+            }) == 1);
+  }
+}
+
+TEST_CASE("every style is a different shape") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t a = 1; a < kStyles; ++a)
+      for (uint8_t b = a + 1; b < kStyles; ++b) {
+        CAPTURE(a);
+        CAPTURE(b);
+        CHECK_FALSE(sameModel(playerModel(resolveLook(styled(figure, a), "Bea")),
+                              playerModel(resolveLook(styled(figure, b), "Bea"))));
+      }
+}
+
+TEST_CASE("no style flickers, standing or sitting, bare-headed or covered") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 0; style < kStyles; ++style) {
+      const ResolvedLook look = resolveLook(styled(figure, style), "Bea");
+      const std::vector<ModelBox> models[] = {
+          playerModel(look),
+          seatedPlayerModel(look),
+          playerModel(look, {}, true),
+          playerModel(look, fullSet(ArmorMaterial::Ruby)),
+          seatedPlayerModel(look, fullSet(ArmorMaterial::Ruby)),
+      };
+      for (const auto &model : models)
+        for (size_t i = 0; i < model.size(); ++i)
+          for (size_t j = i + 1; j < model.size(); ++j) {
+            // In one colour a shared face can't be seen to flicker.
+            if (model[i].color == model[j].color) continue;
+            // The first nine are the limbs and body, which no style touches.
+            // (Sitting, the legs' sides have always met the body's.)
+            if (j < 9) continue;
+            CAPTURE(figure);
+            CAPTURE(style);
+            CAPTURE(i);
+            CAPTURE(j);
+            CHECK_FALSE(flicker(model[i], model[j]));
+          }
+    }
+}
+
+TEST_CASE("every style sits and turns like the rest of the head") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 1; style < kStyles; ++style) {
+      CAPTURE(style);
+      const ResolvedLook look = resolveLook(styled(figure, style), "Bea");
+      const auto standing = playerModel(look), sitting = seatedPlayerModel(look);
+      REQUIRE(standing.size() == sitting.size());
+      for (size_t i = 9; i < standing.size(); ++i) {
+        CHECK(standing[i].offset.y == doctest::Approx(sitting[i].offset.y + 0.75f));
+        CHECK(standing[i].size == sitting[i].size);
+        CHECK(standing[i].part == sitting[i].part);
+      }
+      for (const ModelBox &b : standing) {
+        if (b.part == ModelPart::Head) CHECK(b.offset.y >= 1.40f - 0.25f);
+        if (b.color == look.hair && b.offset.y >= 1.40f)
+          CHECK(b.part == ModelPart::Head);
+        CHECK(b.offset.y + b.size.y <= 2.10f); // not towering
+      }
+    }
+}
+
+TEST_CASE("ears show unless the style covers them") {
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 1; style < kStyles; ++style) {
+      CAPTURE(style);
+      const ResolvedLook look = resolveLook(styled(figure, style), "Bea");
+      int ears = 0;
+      for (const ModelBox &b : playerModel(look))
+        ears += b.color == look.skin && b.size.x == 0.025f;
+      const HairStyle s = look.hair_style;
+      const bool covered = s == HairStyle::Long || s == HairStyle::Braids || s == HairStyle::Curly;
+      CHECK(ears == (covered ? 0 : 2));
+    }
+}
+
+TEST_CASE("lashes go with the girl figure, whatever the hair") {
+  const glm::vec3 lash{0.06f, 0.05f, 0.06f};
+  for (uint8_t style = 0; style < kStyles; ++style) {
+    CHECK(countColor(playerModel(resolveLook(styled(kFigureGirl, style), "Bea")), lash) == 2);
+    CHECK(countColor(playerModel(resolveLook(styled(0, style), "Bea")), lash) == 0);
+  }
+}
+
+TEST_CASE("a helmet or hat hides the top of the hair, and what hangs still shows") {
+  ArmorLook helmet{};
+  helmet[static_cast<int>(ArmorPiece::Helmet)] = ItemId::IRON_HELMET;
+  for (uint8_t figure : {uint8_t(0), kFigureGirl})
+    for (uint8_t style = 1; style < kStyles; ++style) {
+      CAPTURE(style);
+      const ResolvedLook look = resolveLook(styled(figure, style), "Bea");
+      const auto bare = playerModel(look);
+      const auto armored = playerModel(look, helmet);
+      // Nothing of the figure's own pokes out above or beside the shell.
+      for (const auto &model : {armored, seatedPlayerModel(look, helmet)}) {
+        const float chin = model.size() && model[0].offset.y == 0.10f ? 1.40f : 0.65f;
+        for (const ModelBox &b : model) {
+          if (b.color != look.hair || b.offset.y + b.size.y <= chin + 0.30f) continue;
+          CHECK(b.offset.y + b.size.y <= chin + 0.45f);
+          CHECK(std::abs(b.offset.x) <= 0.245f);
+          CHECK(std::abs(b.offset.x + b.size.x) <= 0.245f);
+          CHECK(b.offset.z + b.size.z <= 0.245f);
+        }
+      }
+      CHECK(hairReach(playerModel(look, {}, true), look).second <= 1.40f + 0.447f);
+      const HairStyle s = look.hair_style;
+      if (s == HairStyle::Long || s == HairStyle::Ponytail || s == HairStyle::Braids)
+        CHECK(hairReach(armored, look).first == hairReach(bare, look).first);
+    }
 }

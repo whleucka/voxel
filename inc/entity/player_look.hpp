@@ -15,6 +15,7 @@ struct PlayerLook {
   uint8_t hair = 0;
   uint8_t skin = kDefaultSkin;
   uint8_t eyes = 0;
+  uint8_t hair_style = 0; // HairStyle; 0 (Auto) is the figure's own
   bool operator==(const PlayerLook &) const = default;
 };
 
@@ -28,7 +29,15 @@ uint8_t &lookField(PlayerLook &look, LookPart part);
 
 constexpr uint8_t kFigureGirl = 1;
 constexpr const char *kFigureNames[] = {"boy", "girl"};
+// Any style goes on either figure. PlayerLook holds one as its value here.
+enum class HairStyle : uint8_t {
+  Auto, Short, Long, Ponytail, Pigtails, Bun, Braids, Curly, Spiky, Mohawk, Bald
+};
+constexpr const char *kHairStyleNames[] = {"auto",   "short", "long",  "ponytail", "pigtails", "bun",
+                                           "braids", "curly", "spiky", "mohawk",   "bald"};
+
 std::optional<uint8_t> parseFigure(std::string_view name);
+std::optional<uint8_t> parseHairStyle(std::string_view name);
 std::optional<uint8_t> parseSwatch(LookPart part, std::string_view name);
 
 // Anything out of range (a bad save or a bad peer) back to its default.
@@ -42,5 +51,6 @@ const glm::vec3 &playerColor(std::string_view name);
 struct ResolvedLook {
   bool girl = false;
   glm::vec3 shirt, hair, skin, eyes;
+  HairStyle hair_style = HairStyle::Auto; // Auto: as the figure had it before styles
 };
 ResolvedLook resolveLook(PlayerLook look, std::string_view name);

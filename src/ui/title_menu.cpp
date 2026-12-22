@@ -87,6 +87,10 @@ void TitleMenu::showPage(std::string_view name, std::filesystem::path saves_root
          : name == "multiplayer" ? Page::Multiplayer
          : name == "settings"    ? Page::Settings
                                  : Page::Main;
+  if (name == "character") {
+    page = Page::Settings;
+    settings.openCharacter();
+  }
   selected = -1;
 }
 

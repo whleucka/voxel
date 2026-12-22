@@ -10,8 +10,10 @@
 
 // How players look: a blocky figure in the colours they chose.
 // The figure (1.8 tall, 0.6 wide, facing -Z), legs and arms swinging.
-// Any armor worn goes over it, after all the figure's own boxes.
-std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor = {});
+// Any armor worn goes over it, after all the figure's own boxes. A helmet, or
+// a hat the caller adds (`hatted`), cuts off the hair it would cover.
+std::vector<ModelBox> playerModel(const ResolvedLook &look, const ArmorLook &armor = {},
+                                  bool hatted = false);
 // The same figure sitting: hips at the feet position (a seat's top), legs
 // out in front, arms down, nothing swinging.
 std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLook &armor = {});
