@@ -1,6 +1,8 @@
 #include "doctest/doctest.h"
 #include "block/bed.hpp"
 #include "block/door.hpp"
+#include "entity/brain.hpp"
+#include "entity/entity_store.hpp"
 #include "npc/dialogue.hpp"
 #include "npc/homestead.hpp"
 #include "npc/villager.hpp"
@@ -165,4 +167,34 @@ TEST_CASE_FIXTURE(VillageGame, "a villager isn't about for someone far below") {
   game.findPlayer(id)->position = homestead::doorstep(r->origin) - glm::vec3(0, 110.0f, 0);
   seconds(2);
   CHECK_FALSE(villager());
+}
+
+TEST_CASE("a villager potters by their door without spinning about") {
+  World world;
+  for (int cx = 0; cx < 3; ++cx)
+    for (int cz = 0; cz < 3; ++cz) world.loadChunkSync(cx, cz);
+  constexpr int kBase = 200; // clear sky above the generated terrain
+  fill(world, {4, kBase, 4}, {43, kBase, 43}, BlockType::STONE);
+  const glm::vec3 home{24.5f, kBase + 1.0f, 24.5f};
+  EntityStore store;
+  Rng rng{7};
+  const EntityId id = *store.spawn(EntityKind::Villager, home);
+  store.find(id)->home = home;
+  const std::vector<glm::vec3> players{home + glm::vec3(10.0f, 0.0f, 0.0f)};
+
+  int about_turns = 0, since = 1000;
+  float last = store.find(id)->yaw, furthest = 0.0f;
+  for (int i = 0; i < 2400; ++i) { // two minutes
+    store.tick(world, rng, players, {});
+    const Entity &e = *store.find(id);
+    ++since;
+    if (std::abs(std::remainder(e.yaw - last, 360.0f)) > 100.0f) {
+      about_turns += since < 10; // twice within half a second
+      since = 0;
+    }
+    last = e.yaw;
+    furthest = std::max(furthest, glm::distance(e.body.position, home));
+  }
+  CHECK(about_turns < 3);
+  CHECK(furthest < 8.0f);
 }

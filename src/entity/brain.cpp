@@ -468,26 +468,26 @@ Intent MountBrain::think(const Entity &self, const BrainContext &ctx) {
 HomeBrain::HomeBrain() : wander(WanderOptions{.cautious = true}) {}
 
 Intent HomeBrain::think(const Entity &self, const BrainContext &ctx) {
-  Intent in;
-  in.yaw = self.yaw;
-  auto toward = [&](glm::vec3 at) {
-    return glm::vec2(at.x - self.body.position.x, at.z - self.body.position.z);
-  };
   if (self.talk_ms > 0 && self.follow) {
-    const glm::vec2 to = toward(*self.follow);
-    if (glm::length(to) > 1e-3f) in.yaw = glm::degrees(std::atan2(to.x, -to.y));
+    Intent in;
+    const glm::vec2 to(self.follow->x - self.body.position.x,
+                       self.follow->z - self.body.position.z);
+    in.yaw = glm::length(to) > 1e-3f ? glm::degrees(std::atan2(to.x, -to.y)) : self.yaw;
     in.halt = true;
     return in;
   }
-  const glm::vec2 back = toward(self.home);
-  if (glm::length(back) > kRange) {
-    in.move_dir = glm::normalize(back);
-    in.yaw = glm::degrees(std::atan2(back.x, -back.y));
-    in.jump = self.body.on_ground && glm::length(glm::vec2(self.body.velocity.x,
-                                                           self.body.velocity.z)) < 0.1f;
-    return in;
+  // Once on the way home it goes all the way: turning back at the edge would
+  // only have the wandering take it straight out again.
+  const float dist = horizontalDistance(self.body.position, self.home);
+  if (!going && dist > kRange) {
+    going = true;
+  } else if (going && dist <= kHomeAt) {
+    going = false;
+    wander = WanderBrain(WanderOptions{.cautious = true}); // a fresh heading
   }
-  return wander.think(self, ctx);
+  if (!going) return wander.think(self, ctx);
+  const glm::vec3 target[] = {self.home};
+  return walk.think(self, BrainContext{ctx.world, ctx.rng, target});
 }
 
 // ─── Sharks ────────────────────────────────────────────────────────────

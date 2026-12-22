@@ -217,17 +217,20 @@ private:
   WanderBrain wander;
 };
 
-// Villagers: potter about by their own door, come back if they've strayed,
-// and stand and listen while someone talks to them.
+// Villagers: potter about by their own door, walk back (round the house, if
+// need be) once they've strayed, and stand and listen while someone talks.
 class HomeBrain : public Brain {
 public:
-  static constexpr float kRange = 4.0f; // from the doorstep before heading back
+  static constexpr float kRange = 4.0f;   // from the doorstep before heading back
+  static constexpr float kHomeAt = 1.5f; // and how close before pottering again
 
   HomeBrain();
   Intent think(const Entity &self, const BrainContext &ctx) override;
 
 private:
   WanderBrain wander;
+  ChaseBrain walk; // aimed at the doorstep alone
+  bool going = false;
 };
 
 // Pets. A stray wanders cautiously. A pet that's sitting, or whose owner
