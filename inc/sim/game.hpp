@@ -104,6 +104,10 @@ public:
   Game(); // registers natural spawning (animals and enemies)
 
   // Bind the game to a save directory and load it if a world exists there.
+  // Villagers and their houses appear as players explore.
+  void enableVillages() { villages_on_ = true; }
+  const std::map<std::pair<int, int>, WorldSave::VillageRecord> villageRecords() const;
+
   // An existing world keeps its own seed (written to g_settings) and clock;
   // otherwise the properties seed creates a fresh one. Call before any Join.
   // Returns true if an existing world was loaded.
@@ -359,6 +363,18 @@ private:
   // loaded): back on top of the same column, unharmed.
   void rescueFromVoid(Client &client, PlayerState &ps);
   static constexpr float kVoidY = -32.0f; // below the bedrock floor
+
+  // Villagers (game_villages.cpp). Off unless a session turns it on, so a
+  // test's world is only what it puts there.
+  struct Village {
+    WorldSave::VillageRecord record;
+    EntityId villager = 0; // while someone's near enough for them to be about
+  };
+  std::map<std::pair<int, int>, Village> villages_;
+  bool villages_on_ = false;
+  void tickVillages();
+  void settle(glm::ivec2 cell);
+  void talkTo(PlayerState &ps, Entity &villager);
 
   World world_;
   GameClock clock_;

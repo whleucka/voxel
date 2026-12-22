@@ -12,6 +12,7 @@ std::unique_ptr<Session> Session::local(Mode mode, const Options &opts, std::str
   else
     std::cout << "New world '" << opts.save_dir << "' (seed " << g_settings.world_seed << ")\n";
 
+  s->game_->enableVillages();
   s->game_->addClient(s->local_link, Game::Role::Host);
   if (mode == Mode::Host) {
     s->server_ = std::make_unique<NetServer>(*s->game_);

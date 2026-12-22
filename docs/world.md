@@ -119,3 +119,9 @@ packs it back into dirt.
 
 The crop and soil tiles are placeholders with GIMP sources in `assets/blocks/`,
 for repainting.
+
+## Villagers
+
+Here and there you'll come across a little house with someone living in it. **Right-click** a villager to say hello, and ask them to tell you more. Each has a name, a job (farmer, woodcutter, fisher, herbalist or tinker), a nature of their own and clothes to suit their land, and what they say depends on all of it, on the time of day and on your level.
+
+Houses are built of ordinary blocks, the first time someone explores nearby, on flat dry ground that nobody has changed, so they turn up in old worlds too and never go up over your builds. Nothing can hurt villagers.

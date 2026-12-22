@@ -463,6 +463,33 @@ Intent MountBrain::think(const Entity &self, const BrainContext &ctx) {
   return in;
 }
 
+// ─── Villagers ─────────────────────────────────────────────────────────
+
+HomeBrain::HomeBrain() : wander(WanderOptions{.cautious = true}) {}
+
+Intent HomeBrain::think(const Entity &self, const BrainContext &ctx) {
+  Intent in;
+  in.yaw = self.yaw;
+  auto toward = [&](glm::vec3 at) {
+    return glm::vec2(at.x - self.body.position.x, at.z - self.body.position.z);
+  };
+  if (self.talk_ms > 0 && self.follow) {
+    const glm::vec2 to = toward(*self.follow);
+    if (glm::length(to) > 1e-3f) in.yaw = glm::degrees(std::atan2(to.x, -to.y));
+    in.halt = true;
+    return in;
+  }
+  const glm::vec2 back = toward(self.home);
+  if (glm::length(back) > kRange) {
+    in.move_dir = glm::normalize(back);
+    in.yaw = glm::degrees(std::atan2(back.x, -back.y));
+    in.jump = self.body.on_ground && glm::length(glm::vec2(self.body.velocity.x,
+                                                           self.body.velocity.z)) < 0.1f;
+    return in;
+  }
+  return wander.think(self, ctx);
+}
+
 // ─── Sharks ────────────────────────────────────────────────────────────
 
 SharkBrain::SharkBrain(float notice_range, float give_up_range)

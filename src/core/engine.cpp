@@ -1,3 +1,4 @@
+#include "ui/talk_view.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
 #include "core/engine.hpp"
@@ -243,7 +244,7 @@ void Engine::updateFootsteps() {
 
   UiState ui;
   ui.book = journal_open || feats_open;
-  ui.bag = player->isInventoryOpen() && !journal_open && !feats_open && !looking_in;
+  ui.bag = player->isInventoryOpen() && !journal_open && !feats_open && !talking && !looking_in;
   ui.page = static_cast<int>(journal_book.tab()) * 64 + static_cast<int>(journal_book.page());
   for (const SoundEvent &e : ui_sounds.update(ui)) audio.play(e, g_settings.sfx_volume);
 }
@@ -530,6 +531,7 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   coins = coins_gained = 0;
   feats_view = 0;
   journal_open = feats_open = looking_in = false;
+  talking.reset();
   vitals_view = fullVitals();
   vitals_seen = false;
   sleep_view.reset();
@@ -845,7 +847,7 @@ void Engine::handleEvents() {
       if (vitals_seen && vitals->health < vitals_view.health) hud.flashDamage(glfwGetTime());
       vitals_seen = true;
       vitals_view = *vitals;
-      if (vitals->dead && player && (feats_open || journal_open)) setInventoryOpen(false);
+      if (vitals->dead && player && (feats_open || journal_open || talking)) setInventoryOpen(false);
       if (player) player->setSprintAllowed(vitals->can_sprint);
     }
     else if (const auto *respawned = std::get_if<Respawned>(&ev); respawned && player) {
@@ -1072,6 +1074,20 @@ void Engine::render() {
     const FeatsAction did = drawFeats(levelFor(xp_view.xp()), feats_view);
     if (did.chosen) connection().send(ChooseFeat{static_cast<uint8_t>(*did.chosen)});
     if (did.close) setInventoryOpen(false);
+  } else if (talking) {
+    // They may wander out of reach, or be gone altogether.
+    const EntityView *them = nullptr;
+    for (const EntityView &v : entity_views)
+      if (v.id == talking->id && v.kind == EntityKind::Villager) them = &v;
+    if (!them || glm::distance(them->position, player->getPosition()) > kPlayerReach + 2.0f) {
+      setInventoryOpen(false);
+    } else {
+      const Talk talk{session ? static_cast<float>(session->clock().time_of_day) : 12 * 3600.0f,
+                      rulesFor(game_mode).xp ? levelFor(xp_view.xp()) : -1, talking->turn};
+      const TalkAction did = drawTalk(talking->variant, talk);
+      if (did.more) ++talking->turn;
+      if (did.close) setInventoryOpen(false);
+    }
   } else if (journal_open) {
     if (journal_book.draw(hud, known_items, journal))
       setInventoryOpen(false);
@@ -1889,7 +1905,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
   // Inventory screen: clicks move items instead of breaking/placing. Clicks
   // on an ImGui window (the F12 panel) belong to that window.
   if (engine->player->isInventoryOpen()) {
-    if (engine->journal_open || engine->feats_open) return; // their windows take the clicks
+    if (engine->journal_open || engine->feats_open || engine->talking) return; // their windows take the clicks
     const ImGuiIO &io = ImGui::GetIO();
     if (io.WantCaptureMouse) return;
     HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
@@ -2001,7 +2017,13 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     // a block.
     const ItemStack &held = engine->inventory_view[player->getSelectedHotbarSlot()];
     auto isBoat = [](EntityKind k) { return k == EntityKind::Boat; };
-    if (held.id == ItemId::BOW) {
+    auto isVillager = [](EntityKind k) { return k == EntityKind::Villager; };
+    if (auto them = aimedEntity(isVillager)) { // whatever's in hand, say hello
+      engine->connection().send(InteractEntity{*them});
+      for (const EntityView &v : engine->entity_views)
+        if (v.id == *them) engine->talking = Engine::Talking{v.id, v.variant, 0};
+      engine->setInventoryOpen(true);
+    } else if (held.id == ItemId::BOW) {
       if (!engine->bow_since) {
         engine->bow_since = glfwGetTime();
         engine->connection().send(DrawBow{});
@@ -2101,7 +2123,7 @@ void Engine::scrollCallback(GLFWwindow *window, double, double yoffset) {
 
   // Over the crafting panel the wheel scrolls its list (clamped when drawn).
   if (player->isInventoryOpen()) {
-    if (engine->journal_open || engine->feats_open) return; // they scroll themselves
+    if (engine->journal_open || engine->feats_open || engine->talking) return; // they scroll themselves
     const ImGuiIO &io = ImGui::GetIO();
     HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
     if (layout.craftingPanel().contains(io.MousePos.x, io.MousePos.y)) {
@@ -2237,6 +2259,7 @@ void Engine::setInventoryOpen(bool open) {
   if (!open) {
     journal_open = false;
     feats_open = false;
+    talking.reset();
     looking_in = false;
     inventory_screen.close(); // drop any pick-up; nothing was moved yet
     if (container_view) {

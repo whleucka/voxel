@@ -50,6 +50,7 @@ constexpr char kChestMagic[4]   = {'V', 'X', 'C', 'H'};
 constexpr char kFarmMagic[4]    = {'V', 'X', 'F', 'A'};
 constexpr char kBoatMagic[4]    = {'V', 'X', 'B', 'O'};
 constexpr char kPetMagic[4]     = {'V', 'X', 'P', 'E'};
+constexpr char kVillageMagic[4] = {'V', 'X', 'V', 'I'};
 constexpr char kJournalMagic[4] = {'V', 'X', 'J', 'O'};
 constexpr char kProgressMagic[4] = {'V', 'X', 'X', 'P'};
 
@@ -664,6 +665,43 @@ bool saveBoats(const std::string &dir, std::span<const BoatRecord> boats) {
         wr(o, static_cast<uint8_t>(name.size()));
         o.write(name.data(), static_cast<std::streamsize>(name.size()));
       }
+  });
+}
+
+// ─── villagers.dat ──────────────────────────────────────────────────────────
+
+bool loadVillages(const std::string &dir, std::vector<VillageRecord> &out) {
+  std::ifstream in(dir + "/villagers.dat", std::ios::binary);
+  if (!in || !checkHeader(in, kVillageMagic)) return false;
+  uint32_t n = 0;
+  if (!rd(in, n) || n > 100'000) return false;
+  std::vector<VillageRecord> villages;
+  for (uint32_t i = 0; i < n; ++i) {
+    VillageRecord r;
+    uint8_t built = 0;
+    if (!rd(in, r.cell.x) || !rd(in, r.cell.y) || !rd(in, built) || !rd(in, r.origin.x) ||
+        !rd(in, r.origin.y) || !rd(in, r.origin.z) || !rd(in, r.variant))
+      return false;
+    r.built = built != 0;
+    villages.push_back(r);
+  }
+  out = std::move(villages);
+  return true;
+}
+
+bool saveVillages(const std::string &dir, std::span<const VillageRecord> villages) {
+  return writeAtomic(dir + "/villagers.dat", [&](std::ostream &o) {
+    writeHeader(o, kVillageMagic);
+    wr(o, static_cast<uint32_t>(villages.size()));
+    for (const VillageRecord &r : villages) {
+      wr(o, r.cell.x);
+      wr(o, r.cell.y);
+      wr(o, static_cast<uint8_t>(r.built ? 1 : 0));
+      wr(o, r.origin.x);
+      wr(o, r.origin.y);
+      wr(o, r.origin.z);
+      wr(o, r.variant);
+    }
   });
 }
 

@@ -74,6 +74,7 @@ private:
   const HeldMesh &heldMesh(ItemId item) const;
   // Each other player's swings, told by a counter in their snapshots.
   std::unordered_map<PlayerId, SwingTracker> swing_trackers;
+  std::unordered_map<uint32_t, std::vector<ModelBox>> villager_models; // by variant
 
   void setScene(const glm::mat4 &view, const glm::mat4 &projection, glm::vec3 camera_pos,
                 bool underwater, float time_of_day) const;

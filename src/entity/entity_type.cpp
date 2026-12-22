@@ -908,6 +908,10 @@ EntityTypeDef makeBoat() {
 }
 const EntityTypeDef kBoat = makeBoat();
 
+// Each villager looks different (npc/villager.hpp), so this has only a size.
+std::unique_ptr<Brain> makeHomeBrain() { return std::make_unique<HomeBrain>(); }
+const EntityTypeDef kVillager{"Villager", 0.3f, 1.8f, 0, 0, 1.2f, {}, makeHomeBrain, {}, {}};
+
 // A whole block, drawn with the TNT tiles; it falls but has no brain, and
 // the Game counts its fuse down.
 const EntityTypeDef kLitTnt{"TNT", 0.49f, 0.98f, 0, 0, 0.0f, {}, nullptr, {}, {}};
@@ -973,6 +977,7 @@ bool isValidEntityKind(EntityKind kind) {
     case EntityKind::Panda:
     case EntityKind::Arrow:
     case EntityKind::Skeleton:
+    case EntityKind::Villager:
     case EntityKind::Shark:        return true;
   }
   return false;
@@ -1027,6 +1032,7 @@ const EntityTypeDef &entityType(EntityKind kind) {
     case EntityKind::Shark:        return kShark;
     case EntityKind::Arrow:        return kArrow;
     case EntityKind::Skeleton:     return kSkeleton;
+    case EntityKind::Villager:     return kVillager;
   }
   return kTestCreature;
 }

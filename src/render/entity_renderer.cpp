@@ -1,3 +1,4 @@
+#include "npc/villager.hpp"
 #include "progress/creature_level.hpp"
 #include "render/entity_renderer.hpp"
 #include "block/block_data.hpp"
@@ -530,7 +531,13 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
       if (hand) drawLine(*hand, top + glm::vec3(0.0f, def.height, 0.0f), world);
       continue;
     }
-    drawModel(def.model, e.position, e.yaw, e.moving, world, now, false, e.collar,
+    const std::vector<ModelBox> *model = &def.model;
+    if (e.kind == EntityKind::Villager) { // each their own, made once
+      auto [it, fresh] = villager_models.try_emplace(e.variant);
+      if (fresh) it->second = villagerModel(e.variant);
+      model = &it->second;
+    }
+    drawModel(*model, e.position, e.yaw, e.moving, world, now, false, e.collar,
               e.sitting ? def.sit_drop : 0.0f,
               petWags(e, players, self != 0 ? std::optional(self_hand) : std::nullopt),
               e.elite ? kEliteSize : 1.0f, nullptr, e.pitch);

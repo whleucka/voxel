@@ -176,6 +176,18 @@ struct PetRecord {
 bool loadPets(const std::string &dir, std::vector<PetRecord> &out);
 bool savePets(const std::string &dir, std::span<const PetRecord> pets);
 
+// villagers.dat — which cells of the country have had their house decided on
+// (npc/homestead.hpp). The houses themselves are edits.
+struct VillageRecord {
+  glm::ivec2 cell{0};
+  bool built = false;    // false: nowhere in the cell would do
+  glm::ivec3 origin{0};  // the floor's north-west corner
+  uint32_t variant = 0;  // who lives there
+  bool operator==(const VillageRecord &) const = default;
+};
+bool loadVillages(const std::string &dir, std::vector<VillageRecord> &out);
+bool saveVillages(const std::string &dir, std::span<const VillageRecord> villages);
+
 // players/<name>.dat — a guest's state, kept in the host's world so they carry
 // on where they left off. The host's own record stays in player.dat and
 // inventory.dat. Names must be 1-16 of [A-Za-z0-9_-] (they're file names).

@@ -1,0 +1,168 @@
+#include "doctest/doctest.h"
+#include "block/bed.hpp"
+#include "block/door.hpp"
+#include "npc/dialogue.hpp"
+#include "npc/homestead.hpp"
+#include "npc/villager.hpp"
+#include "core/constants.hpp"
+#include "sim/local_connection.hpp"
+#include "sim/game.hpp"
+#include "test_util.hpp"
+#include <cmath>
+#include <set>
+
+namespace {
+
+constexpr glm::ivec2 kHome{0, 0}; // the cell these look at
+
+void loadSite(World &world, glm::ivec2 corner) {
+  for (int x = static_cast<int>(std::floor((corner.x - 3) / 16.0f));
+       x <= static_cast<int>(std::floor((corner.x + 8) / 16.0f)); ++x)
+    for (int z = static_cast<int>(std::floor((corner.y - 3) / 16.0f));
+         z <= static_cast<int>(std::floor((corner.y + 10) / 16.0f)); ++z)
+      if (!world.hasChunk(x, z)) world.loadChunkSync(x, z);
+}
+
+// A game with one player, and the ground of one cell loaded.
+struct VillageGame {
+  ScopedSeed seed;
+  ScopedRenderDistance rd{0};
+  Game game;
+  LocalConnection conn;
+  PlayerId id = 0;
+
+  VillageGame() {
+    game.spawner() = Spawner{};
+    game.enableVillages();
+    game.addClient(conn);
+    conn.send(Join{});
+    game.pump();
+    std::vector<Event> events;
+    conn.poll(events);
+    for (const Event &e : events)
+      if (const auto *j = std::get_if<Joined>(&e)) id = j->id;
+    for (int n = 0; n < homestead::kCandidates; ++n)
+      loadSite(game.world(), homestead::candidate(game_seed(), kHome, n));
+    // Over the middle of the cell, well above any house.
+    game.findPlayer(id)->position = {80.0f, 250.0f, 80.0f};
+  }
+  static uint32_t game_seed() { return g_settings.world_seed; }
+
+  void seconds(int n) {
+    for (int i = 0; i < n * 1000 / Game::kTickMs; ++i) game.tick();
+  }
+  // Waits for the house, then walks to within sight of it.
+  void visit() {
+    seconds(3);
+    const auto r = record();
+    REQUIRE(r);
+    REQUIRE(r->built);
+    game.findPlayer(id)->position = homestead::doorstep(r->origin) + glm::vec3(30.0f, 0, 0);
+    seconds(2);
+  }
+  std::optional<WorldSave::VillageRecord> record() const {
+    const auto all = game.villageRecords();
+    const auto it = all.find({kHome.x, kHome.y});
+    if (it == all.end()) return std::nullopt;
+    return it->second;
+  }
+  const Entity *villager() {
+    for (const auto &[eid, e] : game.entities().all())
+      if (e.kind == EntityKind::Villager) return &e;
+    return nullptr;
+  }
+};
+
+BlockType blockAt(const World &w, glm::ivec3 p) { return w.getBlockAt(glm::vec3(p) + 0.5f); }
+
+} // namespace
+
+TEST_CASE("a villager's number holds who they are") {
+  const uint32_t v = villagerVariant(BiomeType::SWAMP, VillagerRole::Fisher, 0xABCDEF);
+  CHECK(villagerBiome(v) == BiomeType::SWAMP);
+  CHECK(villagerRole(v) == VillagerRole::Fisher);
+  CHECK(villagerSeed(v) == 0xABCDEF);
+  CHECK(villagerBiome(31u) == BiomeType::PLAINS); // nonsense reads as the first
+  CHECK_FALSE(villagerModel(v).empty());
+}
+
+TEST_CASE("every villager has something to say, and neighbours say it differently") {
+  std::set<std::string> hellos;
+  for (int biome = 0; biome <= static_cast<int>(BiomeType::BAMBOO_FOREST); ++biome)
+    for (int role = 0; role < kVillagerRoles; ++role)
+      for (uint32_t seed = 0; seed < 40; ++seed) {
+        const uint32_t v = villagerVariant(static_cast<BiomeType>(biome),
+                                           static_cast<VillagerRole>(role), seed * 7919);
+        std::string last;
+        for (int turn = 0; turn < 12; ++turn) {
+          const std::string line = villagerLine(v, {9 * 3600.0f, turn % 3 * 8 - 1, turn});
+          REQUIRE_FALSE(line.empty());
+          CHECK(line != last);
+          last = line;
+        }
+        hellos.insert(villagerLine(v, {}));
+      }
+  CHECK(hellos.size() >= 30); // of the 40 seeds
+}
+
+TEST_CASE_FIXTURE(VillageGame, "a house goes up with someone living in it") {
+  CHECK_FALSE(record());
+  visit();
+  const auto r = record();
+  CHECK(isDoor(blockAt(game.world(), r->origin + glm::ivec3(2, 1, 4))));
+  CHECK(isBed(blockAt(game.world(), r->origin + glm::ivec3(1, 1, 1))));
+  const Entity *e = villager();
+  REQUIRE(e);
+  CHECK(e->variant == r->variant);
+  CHECK(e->max_health == 0); // nothing can hurt them yet
+
+  SUBCASE("they stop and listen") {
+    const EntityId them = e->id;
+    game.findPlayer(id)->position = e->body.position + glm::vec3(1.0f, 0.0f, 0.0f);
+    conn.send(InteractEntity{them});
+    game.pump();
+    CHECK(game.entities().find(them)->talk_ms > 0);
+  }
+  SUBCASE("one villager, however long you stay") {
+    seconds(5);
+    int about = 0;
+    for (const auto &[eid, other] : game.entities().all())
+      about += other.kind == EntityKind::Villager && other.variant == r->variant;
+    CHECK(about == 1);
+  }
+}
+
+TEST_CASE_FIXTURE(VillageGame, "no house goes up over what someone has changed") {
+  // A block in every place the cell would try.
+  for (int n = 0; n < homestead::kCandidates; ++n) {
+    const glm::ivec2 c = homestead::candidate(game_seed(), kHome, n);
+    if (const auto floor = homestead::floorAt(game.world(), c)) {
+      game.world().setBlockAt({c.x + 1, *floor + 1, c.y + 1}, BlockType::COBBLESTONE);
+      CHECK_FALSE(homestead::floorAt(game.world(), c));
+    }
+  }
+  seconds(3);
+  REQUIRE(record());
+  CHECK_FALSE(record()->built);
+  CHECK_FALSE(villager());
+}
+
+TEST_CASE("houses are kept with the world") {
+  TempDir dir;
+  const std::vector<WorldSave::VillageRecord> villages{
+      {{0, -1}, true, {12, 90, -40}, villagerVariant(BiomeType::DESERT, VillagerRole::Tinker, 99)},
+      {{3, 3}, false, {}, 0}};
+  REQUIRE(WorldSave::saveVillages(dir.path.string(), villages));
+  std::vector<WorldSave::VillageRecord> back;
+  REQUIRE(WorldSave::loadVillages(dir.path.string(), back));
+  CHECK(back == villages);
+}
+
+TEST_CASE_FIXTURE(VillageGame, "a villager isn't about for someone far below") {
+  visit();
+  const auto r = record();
+  REQUIRE(villager());
+  game.findPlayer(id)->position = homestead::doorstep(r->origin) - glm::vec3(0, 110.0f, 0);
+  seconds(2);
+  CHECK_FALSE(villager());
+}

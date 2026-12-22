@@ -46,7 +46,8 @@ constexpr const char *kWorldFiles[] = {"level.dat",     "player.dat",     "edits
                                        "inventory.dat", "discovered.dat", "furnaces.dat",
                                        "chests.dat",    "farms.dat",      "boats.dat",
                                        "pets.dat",      "journal.dat",
-                                       "progress.dat"};
+                                       "progress.dat",
+                                        "villagers.dat"};
 
 // What digging a block that was there all along earns (0: nothing). Only the
 // world's own blocks count, so there's nothing in putting one down to dig it.
@@ -182,6 +183,11 @@ bool Game::load(const std::string &dir) {
   } else {
     setAside("pets.dat");
   }
+  if (std::vector<WorldSave::VillageRecord> vs; WorldSave::loadVillages(dir, vs)) {
+    for (const WorldSave::VillageRecord &r : vs) villages_[{r.cell.x, r.cell.y}].record = r;
+  } else {
+    setAside("villagers.dat");
+  }
   WorldSave::loadGuests(dir, guest_records);
   return true;
 }
@@ -272,7 +278,10 @@ bool Game::save() {
                          kChunkWidth * ((cell.z - cz * kChunkDepth) + kChunkDepth * cell.y);
     edits[{cx, cz}][idx] = static_cast<uint8_t>(BlockType::TNT);
   }
+  std::vector<WorldSave::VillageRecord> villages;
+  for (const auto &[key, v] : villages_) villages.push_back(v.record);
   if (!WorldSave::save(save_dir, level, pd, edits) ||
+      !WorldSave::saveVillages(save_dir, villages) ||
       !WorldSave::saveFurnaces(save_dir, furnaces) ||
       !WorldSave::saveChests(save_dir, chests) ||
       !WorldSave::saveFarms(save_dir, farms) ||
@@ -491,7 +500,8 @@ bool Game::creatureInDoorway(const glm::ivec3 &cell, glm::vec3 lo, glm::vec3 hi)
   const glm::vec3 at(cell);
   for (const auto &[id, e] : entities_.all()) {
     const EntityTypeDef &def = entityType(e.kind);
-    if (!def.animal && !def.fish && !isEnemy(e.kind) && !isAggressive(e.kind) && !isVehicle(e.kind))
+    if (!def.animal && !def.fish && !isEnemy(e.kind) && !isAggressive(e.kind) && !isVehicle(e.kind) &&
+        e.kind != EntityKind::Villager)
       continue; // dropped items and the like don't count
     const glm::vec3 half(e.body.half_width, 0.0f, e.body.half_width);
     if (overlap(e.body.position - half,
@@ -605,6 +615,7 @@ void Game::tick() {
   mergeDroppedItems();
   pickUpDroppedItems();
   tickSleep();
+  tickVillages();
   if (tick_count % (1000 / kTickMs) == 0) tickJournal();
   if (tick_count % (1000 / kTickMs) == 0) announceZones();
   announceDeaths();
@@ -660,7 +671,7 @@ void Game::sendEntitySnapshots() {
                                tntFlash(e), e.level,
                                static_cast<uint16_t>(std::clamp(e.health, 0, 65535)),
                                static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535)), e.elite,
-                               e.pitch});
+                               e.pitch, e.variant});
     }
     for (const auto &[pid, other] : players) {
       if (pid == ps->id || other.vitals.dead()) continue;
@@ -2956,8 +2967,10 @@ void Game::apply(Client &client, const InteractEntity &cmd) {
   PlayerState *ps = playerFor(client);
   if (!ps || ps->vitals.dead()) return;
   Entity *e = entities_.find(cmd.id);
-  if (!e || !isAnimal(e->kind)) return reject(client, "interact: nothing to do");
+  if (!e || (!isAnimal(e->kind) && e->kind != EntityKind::Villager))
+    return reject(client, "interact: nothing to do");
   if (!inReachOf(*ps, *e)) return reject(client, "interact: out of reach");
+  if (e->kind == EntityKind::Villager) return talkTo(*ps, *e);
   if (isPetKind(e->kind)) return interactPet(client, *ps, *e);
 
   const AnimalDef &animal = *entityType(e->kind).animal;

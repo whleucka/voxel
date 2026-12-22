@@ -301,6 +301,7 @@ struct EntityView {
   uint16_t max_health = 0;    // 0: nothing that can be hurt
   bool elite = false;         // a named one (progress/creature_level.hpp)
   float pitch = 0.0f;         // arrows: nose up positive (degrees)
+  uint32_t variant = 0;       // villagers: who they are (npc/villager.hpp)
 };
 
 // Another living player, as a client draws them.

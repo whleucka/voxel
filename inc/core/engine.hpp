@@ -141,6 +141,9 @@ private:
   JournalView journal_book;    // the book (J), drawn while journal_open
   bool journal_open = false;   // over the game, with the inventory's free cursor
   bool feats_open = false;     // the feats screen (K), likewise
+  // Talking to a villager: which, who they are and how far in.
+  struct Talking { EntityId id = 0; uint32_t variant = 0; int turn = 0; };
+  std::optional<Talking> talking;
   uint8_t feats_view = 0;      // our picks
   bool looking_in = false;     // the inventory was opened on a chest or furnace
   bool known_baseline = true;  // the first KnownItems after joining: no popup

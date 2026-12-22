@@ -45,6 +45,7 @@ enum class EntityKind : uint16_t {
   Shark = 28,       // aggressive, in the deep sea: goes for swimmers
   Arrow = 29,       // shot from a bow: the Game flies it (item/bow.hpp)
   Skeleton = 30,    // undead archer: keeps its distance and shoots (ArcherBrain)
+  Villager = 31,    // a person with a house and something to say (npc/)
 };
 
 // What a box belongs to, for a player figure's poses: the head turns with

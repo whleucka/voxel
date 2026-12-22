@@ -65,6 +65,11 @@ struct Entity {
   std::optional<PetOwner> pet;      // set once tamed
   std::optional<glm::vec3> follow;  // the owner's feet, set by the Game each tick
 
+  // Villagers only
+  uint32_t variant = 0;       // who they are (npc/villager.hpp)
+  glm::vec3 home{0.0f};       // the doorstep they keep near
+  int talk_ms = 0;            // someone's talking: stand and face `follow`
+
   // Fish only
   int stranded_ms = 0; // out of water this long; it vanishes at kStrandedMs
 
