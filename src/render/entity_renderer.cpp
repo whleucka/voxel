@@ -135,8 +135,9 @@ const EntityRenderer::HeldMesh &EntityRenderer::heldMesh(ItemId item) const {
 void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
                                    const glm::mat4 &projection, const World &world,
                                    glm::vec3 light_at, glm::vec3 camera_pos, bool underwater,
-                                   float time_of_day) {
-  if (!shader || !heldInHand(item)) return;
+                                   float time_of_day, const ResolvedLook &look,
+                                   const ArmorLook &armor, float draw) {
+  if (!shader) return;
 
   // Whatever the world left in the depth buffer must not hide it.
   glClear(GL_DEPTH_BUFFER_BIT);
@@ -146,11 +147,36 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
   shader->setFloat("uHurt", 0.0f);
   shader->setFloat("uBurn", 0.0f);
 
+  glBindVertexArray(vao);
+  drawHand(item, hand, view, look, armor, draw);
+  glBindVertexArray(0);
+  glEnable(GL_CULL_FACE);
+}
+
+void EntityRenderer::drawHand(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
+                              const ResolvedLook &look, const ArmorLook &armor,
+                              float draw) const {
   // The hand is placed in view space; the shader lights in world space.
   const glm::mat4 at = glm::inverse(view) * hand;
   drawHeld(item, at * handheldDisplayFor(item), at * blockDisplay());
-  glBindVertexArray(0);
-  glEnable(GL_CULL_FACE);
+  glBindVertexArray(vao);
+  shader->setInt("uMode", 0);
+  // Only an empty hand shows the arm: anything held is seen by itself.
+  if (!heldInHand(item)) {
+    const glm::mat4 arm = at * forearmDisplay();
+    for (const ModelBox &b : firstPersonArm(look, armor)) {
+      shader->setVec3("uColor", b.color);
+      drawBox(arm, b.offset, b.size);
+    }
+  }
+  // An arrow on the string, coming back as the bow is drawn, toward the aim.
+  if (item == ItemId::BOW && draw > 0.0f) {
+    const glm::mat4 nocked = glm::translate(at, {-0.012f, 0.012f, -0.30f + 0.10f * draw});
+    for (const ModelBox &b : entityType(EntityKind::Arrow).model) {
+      shader->setVec3("uColor", b.color);
+      drawBox(nocked, b.offset * 0.6f, b.size * 0.6f);
+    }
+  }
 }
 
 void EntityRenderer::drawSlab(ItemId item, const glm::mat4 &model) const {
@@ -421,6 +447,68 @@ GLuint EntityRenderer::drawPreview(const PlayerLook &look, std::string_view name
   return preview_tex;
 }
 
+void EntityRenderer::drawGallery(const std::vector<GalleryEntry> &entries, int columns, int width,
+                                 int height, float yaw, float swing) {
+  if (!shader || entries.empty() || columns < 1) return;
+  const int rows = (static_cast<int>(entries.size()) + columns - 1) / columns;
+  const int cw = width / columns, ch = height / rows;
+  glEnable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_CULL_FACE);
+  glViewport(0, 0, width, height);
+  glClearColor(0.05f, 0.05f, 0.06f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  glEnable(GL_SCISSOR_TEST);
+  for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+    const GalleryEntry &e = entries[i];
+    const int x = (i % columns) * cw, y = height - (i / columns + 1) * ch;
+    glViewport(x, y, cw, ch);
+    glScissor(x + 1, y + 1, cw - 2, ch - 2);
+    glClearColor(0.22f, 0.33f, 0.45f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    const float aspect = static_cast<float>(cw) / static_cast<float>(ch);
+    glm::vec3 eye(0.0f);
+    glm::mat4 view(1.0f), projection;
+    glm::vec3 centre(0.0f);
+    if (e.model.empty()) {
+      projection = glm::perspective(glm::radians(70.0f), aspect, 0.05f, 10.0f);
+    } else {
+      glm::vec3 lo(1e9f), hi(-1e9f);
+      for (const ModelBox &b : e.model) {
+        lo = glm::min(lo, b.offset);
+        hi = glm::max(hi, b.offset + b.size);
+      }
+      centre = (lo + hi) * 0.5f;
+      const float radius = glm::length(hi - lo) * 0.5f;
+      const float fov = glm::radians(24.0f);
+      const float away = radius / std::sin(fov * 0.5f * std::min(1.0f, aspect));
+      eye = centre + glm::normalize(glm::vec3(0.0f, 0.3f, -1.0f)) * away;
+      view = glm::lookAt(eye, centre, glm::vec3(0, 1, 0));
+      projection = glm::perspective(fov, aspect, 0.05f, 100.0f);
+    }
+    setScene(view, projection, eye, false, 0.5f);
+    shader->setFloat("uSkyLight", 1.0f);
+    shader->setFloat("uBlockLight", 0.0f);
+    shader->setFloat("uHurt", 0.0f);
+    shader->setFloat("uBurn", 0.0f);
+    glBindVertexArray(vao);
+    if (e.model.empty()) {
+      drawHand(e.held, armTransform(swing, 1.0f), glm::mat4(1.0f), resolveLook({}, "Alder"), {}, 0.0f);
+    } else {
+      // Turned about the model's own middle, so a long one stays in its cell.
+      const float turn = glm::radians(yaw);
+      const glm::vec3 flat(centre.x, 0.0f, centre.z);
+      const glm::vec3 turned(glm::rotate(glm::mat4(1.0f), -turn, {0, 1, 0}) *
+                             glm::vec4(flat, 1.0f));
+      drawBoxes(e.model, flat - turned, yaw, false, 0.0, false, 0, 0.0f, false);
+    }
+    glBindVertexArray(0);
+  }
+  glDisable(GL_SCISSOR_TEST);
+  glViewport(0, 0, width, height);
+  glEnable(GL_CULL_FACE);
+}
+
 void EntityRenderer::draw(const std::vector<EntityView> &entities,
                           const std::vector<PlayerView> &players, const World &world,
                           const glm::mat4 &view, const glm::mat4 &projection,
@@ -581,7 +669,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     pose.block_in_hand = heldBlockInHand(look);
     pose.shoulder = rightShoulder(look);
     pose.neck = neck();
-    pose.item_in_hand = heldItemInHand(look);
+    pose.item_in_hand = heldItemInHand(look, heldPose(p.held) == HeldPose::Morsel);
     drawModel(playerModel(look, p.armor), p.position, playerModelYaw(p.yaw), p.moving, world, now,
               p.sleeping, 0, 0.0f, false, 1.0f, &pose);
   }

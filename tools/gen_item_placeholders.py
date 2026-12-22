@@ -137,52 +137,118 @@ def handle(d, a, b):
     d.line([a, b], fill=HANDLE + (255,), width=2)
 
 
-def pickaxe(fill, dark):
+# Tools are drawn pixel by pixel on a 16x16 grid (each shown as 2x2), so they
+# stay crisp and chunky at any size, in the hand or in a slot. The handle runs
+# from the lower left to the upper right; the head is painted over it.
+#   o: the head's outline   l: its lit edge   f: its colour   s: its shade
+PICKAXE_HEAD = """
+................
+.....oooooo.....
+....ollllllooo..
+.....oooofffllo.
+.........offflo.
+..........oofso.
+...........ofso.
+...........ofso.
+...........ofso.
+...........ofo..
+............o...
+"""
+AXE_HEAD = """
+................
+......ooo.......
+.....ollfoo.....
+....ollfffffo...
+....olfffffffo..
+....olfffffffo..
+....ollffoooo...
+.....ollo.......
+......oo........
+"""
+SHOVEL_HEAD = """
+...........oooo.
+..........olllfo
+.........olllffo
+.........ollffso
+.........olffsso
+.........offsso.
+..........oooo..
+"""
+HOE_HEAD = """
+................
+................
+......oooooo....
+.....olllllffo..
+.....offooosfo..
+.....ooo...oo...
+"""
+SWORD_BLADE = """
+.............ooo
+............olfo
+...........olfso
+..........olfso.
+.........olfso..
+........olfso...
+.......olfso....
+..oo..olfso.....
+..ofoolfso......
+...offfso.......
+....offo........
+.....offo.......
+......offo......
+.......oo.......
+"""
+
+
+def mixed(a, b, t):
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def tool(art, top, fill, dark, grip=False):
+    """A tool's tile: its handle up to column `top`, then `art` over it."""
+    colours = {"o": dark, "f": fill, "l": mixed(fill, (255, 255, 255), 0.5),
+               "s": mixed(fill, dark, 0.45)}
+
     def draw():
-        img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        handle(d, (7, 26), (21, 12))
-        d.arc([5, 3, 29, 23], 200, 340, fill=dark + (255,), width=6)  # the head's curve
-        d.arc([6, 4, 28, 22], 205, 335, fill=fill + (255,), width=3)
-        return img
+        small = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+
+        def put(x, y, colour):
+            if 0 <= x < 16 and 0 <= y < 16:
+                small.putpixel((x, y), colour + (255,))
+
+        for i in range(1, top + 1):  # a lit edge and a shaded one
+            put(i, 15 - i, HANDLE)
+            put(i + 1, 15 - i, HANDLE)
+        for i in range(1, top + 1):  # a thin shadow down the underside
+            put(i + 1, 16 - i, HANDLE_DARK)
+        put(0, 15, HANDLE_DARK)
+        put(1, 15, HANDLE_DARK)
+        if grip:  # a shovel's crosswise grip
+            for i in range(4):
+                put(i, 12 + i, HANDLE_DARK)
+        for y, row in enumerate(art.strip("\n").split("\n")):
+            for x, c in enumerate(row):
+                if c in colours:
+                    put(x, y, colours[c])
+        return small.resize((TILE, TILE), Image.NEAREST)
+
     return draw
+
+
+def pickaxe(fill, dark):
+    return tool(PICKAXE_HEAD, 12, fill, dark)
 
 
 def axe(fill, dark):
-    def draw():
-        img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        handle(d, (8, 27), (21, 7))
-        blade = [(17, 5), (27, 7), (28, 16), (20, 17)]
-        d.polygon(blade, fill=fill + (255,), outline=dark + (255,))
-        d.line([(27, 8), (27, 15)], fill=(255, 255, 255, 120))
-        return img
-    return draw
+    return tool(AXE_HEAD, 13, fill, dark)
 
 
 def shovel(fill, dark):
-    def draw():
-        img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        handle(d, (6, 26), (18, 14))
-        d.line([(4, 24), (9, 29)], fill=HANDLE_DARK + (255,), width=3)  # grip
-        spade = [(17, 11), (23, 5), (29, 8), (27, 15), (21, 17)]
-        d.polygon(spade, fill=fill + (255,), outline=dark + (255,))
-        return img
-    return draw
+    return tool(SHOVEL_HEAD, 10, fill, dark, grip=True)
 
 
 def sword(fill, dark):
-    def draw():
-        img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.line([(11, 21), (27, 5)], fill=dark + (255,), width=5)   # blade
-        d.line([(11, 21), (27, 5)], fill=fill + (255,), width=3)
-        d.line([(13, 19), (25, 7)], fill=(255, 255, 255, 140))
-        d.line([(7, 17), (15, 25)], fill=HANDLE_DARK + (255,), width=3)  # guard
-        handle(d, (5, 27), (10, 22))
-        return img
-    return draw
+    return tool(SWORD_BLADE, 4, fill, dark)
 
 
 TOOLS = [make(*t) for make in (pickaxe, axe, shovel, sword) for t in TIERS]
@@ -191,14 +257,7 @@ TOOLS = [make(*t) for make in (pickaxe, axe, shovel, sword) for t in TIERS]
 # ─── Farming ─────────────────────────────────────────────────────────────
 
 def hoe(fill, dark):
-    def draw():
-        img = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        handle(d, (6, 27), (22, 9))
-        blade = [(18, 6), (26, 6), (29, 9), (28, 13), (25, 10), (19, 10)]  # bent down at the end
-        d.polygon(blade, fill=fill + (255,), outline=dark + (255,))
-        return img
-    return draw
+    return tool(HOE_HEAD, 13, fill, dark)
 
 
 def seeds(colour, dark):

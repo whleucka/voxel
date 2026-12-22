@@ -3,8 +3,11 @@
 #include "render/blast_effects.hpp"
 #include "render/renderer.hpp"
 #include "render/shader.hpp"
+#include "core/shot.hpp"
 #include "entity/arm_pose.hpp"
 #include "entity/entity_type.hpp"
+#include "entity/player_look.hpp"
+#include "entity/player_model.hpp"
 #include "item/item.hpp"
 #include "sim/protocol.hpp"
 #include "render/texture_util.hpp"
@@ -48,7 +51,13 @@ public:
   // Does nothing for an item that isn't drawn in the hand.
   void drawViewmodel(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
                      const glm::mat4 &projection, const World &world, glm::vec3 light_at,
-                     glm::vec3 camera_pos, bool underwater, float time_of_day);
+                     glm::vec3 camera_pos, bool underwater, float time_of_day,
+                     const ResolvedLook &look, const ArmorLook &armor, float draw);
+
+  // A screenshot sheet: each entry in its own cell of the current framebuffer,
+  // `columns` across, turned `yaw` degrees from facing the camera. Needs no world.
+  void drawGallery(const std::vector<GalleryEntry> &entries, int columns, int width, int height,
+                   float yaw, float swing);
 
   // A character slowly turning in the noon light, on a clear background, for
   // the Character page. Returns the texture it's in. Needs no world.
@@ -117,6 +126,10 @@ private:
   void drawSlab(ItemId item, const glm::mat4 &model) const;
   // A held block: its shape as in the HUD icon, in the 0..1 cell `model` places.
   void drawHeldBlock(BlockType type, const glm::mat4 &model) const;
+  // The first-person hand: what it holds, or the bare arm, placed by `hand` (view
+  // space). Uses the light set already.
+  void drawHand(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
+                const ResolvedLook &look, const ArmorLook &armor, float draw) const;
   // Whatever's in the hand, as a slab or a block, each with its own placing.
   void drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block) const;
   void setLight(const World &world, glm::vec3 position) const;

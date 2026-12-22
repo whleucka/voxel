@@ -1,4 +1,8 @@
 #include "core/shot.hpp"
+#include "entity/player_look.hpp"
+#include "entity/player_model.hpp"
+#include "item/armor.hpp"
+#include "npc/villager.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -80,6 +84,52 @@ std::optional<EntityKind> entityByName(const std::string &name) {
   return std::nullopt;
 }
 
+std::vector<GalleryEntry> galleryEntries(const std::string &set) {
+  std::vector<GalleryEntry> out;
+  auto kinds = [&](std::initializer_list<EntityKind> list) {
+    for (EntityKind k : list)
+      out.push_back({std::string(entityType(k).name), entityType(k).model});
+  };
+  using K = EntityKind;
+  if (set == "animals") {
+    kinds({K::Woolly, K::Bunny, K::ShellTurtle, K::BlossomDeer, K::Chicken, K::Pig, K::Cow,
+           K::GrizzlyBear, K::Horse, K::Giraffe, K::Camel, K::Panda, K::Shark, K::Puppy,
+           K::Kitten, K::Pebblefish, K::Sunfin, K::Glowfin, K::Boat, K::Bobber});
+  } else if (set == "enemies") {
+    kinds({K::Gloomling, K::ThornCrawler, K::CaveGrumble, K::Zombie, K::Skeleton, K::Mummy});
+  } else if (set == "people") {
+    for (uint8_t figure : {uint8_t(0), kFigureGirl}) {
+      PlayerLook look;
+      look.figure = figure;
+      const ResolvedLook r = resolveLook(look, figure ? "Wren" : "Alder");
+      const char *name = figure ? "girl" : "boy";
+      out.push_back({name, playerModel(r)});
+      ArmorLook iron{};
+      for (int p = 0; p < kArmorPieces; ++p)
+        iron[p] = armorItem(ArmorMaterial::Iron, static_cast<ArmorPiece>(p));
+      out.push_back({std::string(name) + " iron", playerModel(r, iron)});
+      for (int p = 0; p < kArmorPieces; ++p)
+        iron[p] = armorItem(ArmorMaterial::Diamond, static_cast<ArmorPiece>(p));
+      out.push_back({std::string(name) + " diamond", playerModel(r, iron)});
+    }
+    for (uint32_t i = 0; i < 12; ++i) { // every job, in a few lands
+      const uint32_t v = villagerVariant(static_cast<BiomeType>(i / kVillagerRoles * 2),
+                                         static_cast<VillagerRole>(i % kVillagerRoles),
+                                         (i * 2654435761u) >> 8);
+      out.push_back({villagerTitle(v), villagerModel(v)});
+    }
+  } else if (set == "hands") {
+    for (const char *name : {"", "iron sword", "stone pickaxe", "iron axe", "wooden shovel",
+                             "iron hoe", "bow", "fishing rod", "watering can", "arrow", "bread",
+                             "apple", "carrot", "coal", "sticks", "torch", "dirt", "stone",
+                             "oak log", "crafting table"}) {
+      if (!*name) out.push_back({"empty", {}, ItemId::NONE});
+      else if (auto id = itemByName(name)) out.push_back({name, {}, *id});
+    }
+  }
+  return out;
+}
+
 std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::string &error) {
   error.clear();
   if (std::find(args.begin(), args.end(), "--shot") == args.end()) return std::nullopt;
@@ -97,7 +147,7 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     }
     const bool known = a == "--shot" || a == "--view" || a == "--hold" || a == "--swing" ||
                        a == "--spin" || a == "--pitch" || a == "--wait" || a == "--size" ||
-                       a == "--seed" || a == "--spawn" || a == "--draw";
+                       a == "--seed" || a == "--spawn" || a == "--draw" || a == "--gallery";
     if (!known) return bad("unknown argument " + a);
     const std::string *v = value();
     if (!v) return bad(a + " needs a value");
@@ -106,6 +156,9 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     } else if (a == "--view") {
       if (*v != "first" && *v != "behind" && *v != "front") return bad("--view is first, behind or front");
       plan.view = *v;
+    } else if (a == "--gallery") {
+      if (galleryEntries(*v).empty()) return bad("--gallery is animals, enemies, people or hands");
+      plan.gallery = *v;
     } else if (a == "--hold") {
       plan.hold = itemByName(*v);
       if (!plan.hold) return bad("no item called " + *v);

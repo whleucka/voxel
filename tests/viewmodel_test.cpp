@@ -214,3 +214,43 @@ TEST_CASE("a long frame can't throw the animation") {
   for (int c = 0; c < 4; ++c)
     for (int r = 0; r < 4; ++r) CHECK(std::isfinite(vm.hand()[c][r]));
 }
+
+TEST_CASE("each kind of item has its own way of being held and swung") {
+  CHECK(heldPose(ItemId::NONE) == HeldPose::Empty);
+  CHECK(heldPose(kSword) == HeldPose::Tool);
+  CHECK(heldPose(ItemId::FISHING_ROD) == HeldPose::Tool);
+  CHECK(heldPose(ItemId::BOW) == HeldPose::Bow);
+  CHECK(heldPose(ItemId::BREAD) == HeldPose::Morsel);
+  CHECK(heldPose(itemForBlock(BlockType::TORCH)) == HeldPose::Upright);
+  CHECK(heldPose(itemForBlock(BlockType::DIRT)) == HeldPose::Block);
+  CHECK(swingStyle(kSword) == SwingStyle::Slash);
+  CHECK(swingStyle(kPick) == SwingStyle::Chop);
+  CHECK(swingStyle(ItemId::NONE) == SwingStyle::Jab);
+  CHECK(swingStyle(ItemId::BREAD) == SwingStyle::Jab);
+}
+
+TEST_CASE("every swing starts and ends at rest, and stays in view") {
+  for (SwingStyle style : {SwingStyle::Slash, SwingStyle::Chop, SwingStyle::Jab}) {
+    CAPTURE(static_cast<int>(style));
+    const glm::mat4 rest = armTransform(0.0f, 1.0f, style);
+    const glm::mat4 end = armTransform(1.0f, 1.0f, style);
+    for (int c = 0; c < 4; ++c)
+      for (int r = 0; r < 4; ++r) CHECK(end[c][r] == doctest::Approx(rest[c][r]).epsilon(1e-4));
+    for (float s = 0.0f; s <= 1.0f; s += 0.1f)
+      CHECK(onScreen(at(armTransform(s, 1.0f, style), {0.5f, 0.5f})));
+  }
+}
+
+TEST_CASE("eating keeps the food up until it's done, even the last of it") {
+  Viewmodel vm;
+  run(vm, 1.0f, ItemId::BREAD);
+  const float rest = glm::vec3(vm.hand() * glm::vec4(0, 0, 0, 1)).x;
+  vm.eat();
+  run(vm, kEatSeconds * 0.5f, ItemId::NONE); // that was the last slice
+  CHECK(vm.eating());
+  CHECK(vm.shown() == ItemId::BREAD);
+  CHECK(glm::vec3(vm.hand() * glm::vec4(0, 0, 0, 1)).x < rest - 0.2f); // in to the mouth
+  run(vm, 1.0f, ItemId::NONE);
+  CHECK_FALSE(vm.eating());
+  CHECK(vm.shown() == ItemId::NONE);
+}

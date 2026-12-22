@@ -167,10 +167,10 @@ void Engine::run() {
       update();
       if (playing()) render(); // the update may have ended the game
       if (playing()) updateFootsteps(); // after render, which moves the others
-    } else if (shot) {
+    } else if (shot && shot->plan.gallery.empty()) {
       glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    } else {
+    } else if (!shot) {
       menuFrame();
     }
     if (shot) shotAfterFrame();
@@ -364,6 +364,14 @@ void Engine::shotBeforeFrame() {
   win_width = s.plan.width;
   win_height = s.plan.height;
   const double now = glfwGetTime();
+  if (!s.plan.gallery.empty()) { // no world: just the sheet, then done
+    const auto entries = galleryEntries(s.plan.gallery);
+    const int columns = std::min<int>(s.plan.gallery == "enemies" ? 3 : 5, entries.size());
+    entity_renderer.drawGallery(entries, columns, s.plan.width, s.plan.height, s.plan.spin,
+                                std::max(s.plan.swing, 0.0f));
+    s.snap = true;
+    return;
+  }
   switch (s.stage) {
   case Stage::Start: {
     // Always a fresh world of its own: never a person's save.
@@ -760,6 +768,15 @@ void Engine::handleEvents() {
         const ItemStack &was = inventory_screen.armor()[i], &is = contents->armor[i];
         if (is.id == was.id && is.wear > was.wear) hud.flashDamage(glfwGetTime());
       }
+      // Food that left the hand after asking to eat it: it was eaten.
+      if (eating_slot >= 0 && glfwGetTime() - eating_asked < 1.0) {
+        const ItemStack &was = inventory_view[eating_slot], &is = contents->slots[eating_slot];
+        if (!was.empty() && itemDef(was.id).food_heal > 0 &&
+            (is.id != was.id || is.count < was.count)) {
+          viewmodel.eat();
+          eating_slot = -1;
+        }
+      }
       inventory_view = contents->slots;
       inventory_screen.setArmor(contents->armor);
       inventory_screen.sync(inventory_view);
@@ -1050,7 +1067,10 @@ void Engine::render() {
         glm::radians(g_settings.fov), (float)win_width / (float)win_height, 0.05f, 10.0f);
     entity_renderer.drawViewmodel(viewmodel.shown(), viewmodel.hand(), view, hand_proj, world(),
                                   player->getPosition() + glm::vec3(0.0f, 0.6f, 0.0f), view_pos,
-                                  player->viewUnderwater(), session->clock().fractionOfDay());
+                                  player->viewUnderwater(), session->clock().fractionOfDay(),
+                                  resolveLook(g_settings.player_look, g_settings.player_name),
+                                  wornBy(inventory_screen.armor()),
+                                  shot && shot->plan.draw > 0.0f ? shot->plan.draw : bowDraw());
   }
 
   gpu_timer.end(kGpuScene);
@@ -2005,7 +2025,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     if (held.id == ItemId::FISHING_ROD)
       engine->connection().send(engine->myBobber() ? Command{ReelIn{}} : Command{CastLine{cam.front}});
     else if (!held.empty() && itemDef(held.id).food_heal > 0)
-      engine->connection().send(EatItem{});
+      engine->askToEat();
     return;
   }
 
@@ -2115,7 +2135,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
       engine->viewmodel.swing();
     }
     else if (!held.empty() && itemDef(held.id).food_heal > 0)
-      engine->connection().send(EatItem{});
+      engine->askToEat();
     // Build on the face aimed at (tall grass and the like are built over);
     // holding the button keeps going (updatePlacing).
     else if (ray.hit) {
@@ -2126,6 +2146,12 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
       engine->place_repeat->sent(place);
     }
   }
+}
+
+void Engine::askToEat() {
+  eating_slot = player->getSelectedHotbarSlot();
+  eating_asked = glfwGetTime();
+  connection().send(EatItem{});
 }
 
 // ─── Scroll Callback (hotbar slot cycling) ─────────────────────────────

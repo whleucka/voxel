@@ -25,11 +25,23 @@ struct ShotPlan {
   float wait = 4.0f;             // seconds for the world to load before setting up
   int width = 900, height = 700;
   uint32_t seed = 12345;         // the throwaway world's
+  // Instead of a world, every model of a set side by side (see galleryEntries).
+  std::string gallery;
 };
 
 // The `--shot` run asked for by `args` (without the program name), or nothing
 // when `--shot` isn't there. A mistake in the arguments leaves `error` set.
 std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::string &error);
+
+// One cell of a `--gallery` sheet: a box model, or an item as held in first
+// person (`model` empty).
+struct GalleryEntry {
+  std::string name;
+  std::vector<ModelBox> model;
+  ItemId held = ItemId::NONE;
+};
+// The sets: animals, enemies, people and hands. Nothing for any other name.
+std::vector<GalleryEntry> galleryEntries(const std::string &set);
 
 // A creature kind by its name (any case), or nothing.
 std::optional<EntityKind> entityByName(const std::string &name);

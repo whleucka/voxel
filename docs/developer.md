@@ -26,6 +26,14 @@ through a swing (0 to 1); `--crouch`; `--spin` turns the figure (degrees) and
 (default 4); `--size 900x700`; `--seed`; `--draw 0..1` shows a bow drawn that far; `--spawn skeleton` drops a creature three
 blocks ahead (enemies that vanish by day make it an evening shot).
 
+`--gallery animals|enemies|people|hands` draws a whole set side by side on a
+plain backdrop (no world), for checking models: `--spin` turns them all, and
+`--swing` poses the hands. A wide `--size` suits `hands`.
+
+```bash
+./bin/app --shot animals.png --gallery animals --spin 35 --size 1500x1200
+```
+
 ## The engine
 
 - Greedy meshing with frustum culling, multi-threaded chunk generation and deterministic, seeded worldgen.

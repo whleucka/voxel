@@ -63,9 +63,46 @@ std::vector<ModelBox> villagerModel(uint32_t variant) {
   resolved.shirt = clothes.shirt;
   std::vector<ModelBox> model = playerModel(resolved);
 
-  // A hat for the land.
-  model.push_back({{-0.34f, 1.74f, -0.34f}, {0.68f, 0.05f, 0.68f}, clothes.hat});
-  model.push_back({{-0.25f, 1.79f, -0.25f}, {0.50f, 0.12f, 0.50f}, clothes.hat});
+  auto box = [&](glm::vec3 lo, glm::vec3 hi, glm::vec3 c) { model.push_back({lo, hi - lo, c}); };
+  // A hat in the land's colour, shaped for the job, so it can be told apart
+  // from across a field.
+  const glm::vec3 hat = clothes.hat, band = hat * 0.6f;
+  switch (villagerRole(variant)) {
+  case VillagerRole::Farmer: // a wide straw brim
+    box({-0.36f, 1.74f, -0.36f}, {0.36f, 1.785f, 0.36f}, hat);
+    box({-0.25f, 1.785f, -0.25f}, {0.25f, 1.91f, 0.25f}, hat);
+    box({-0.256f, 1.79f, -0.256f}, {0.256f, 1.83f, 0.256f}, band);
+    break;
+  case VillagerRole::Woodcutter: // a knitted cap with a bobble
+    box({-0.232f, 1.75f, -0.232f}, {0.232f, 1.801f, 0.232f}, band);
+    box({-0.224f, 1.80f, -0.224f}, {0.224f, 1.89f, 0.224f}, hat);
+    box({-0.15f, 1.89f, -0.15f}, {0.15f, 1.93f, 0.15f}, hat);
+    box({-0.055f, 1.93f, -0.055f}, {0.055f, 2.02f, 0.055f}, {0.95f, 0.93f, 0.86f});
+    break;
+  case VillagerRole::Fisher: // a bucket hat with a deep brim
+    box({-0.30f, 1.73f, -0.30f}, {0.30f, 1.765f, 0.30f}, band);
+    box({-0.262f, 1.765f, -0.262f}, {0.262f, 1.801f, 0.262f}, hat);
+    box({-0.228f, 1.80f, -0.228f}, {0.228f, 1.91f, 0.228f}, hat);
+    break;
+  case VillagerRole::Herbalist: // a brimmed hat with a flower in it
+    box({-0.31f, 1.74f, -0.31f}, {0.31f, 1.785f, 0.31f}, hat);
+    box({-0.23f, 1.785f, -0.23f}, {0.23f, 1.90f, 0.23f}, hat);
+    box({-0.236f, 1.79f, -0.236f}, {0.236f, 1.825f, 0.236f}, {0.30f, 0.55f, 0.26f});
+    box({0.07f, 1.80f, -0.26f}, {0.19f, 1.92f, -0.236f}, {0.96f, 0.55f, 0.75f});
+    box({0.105f, 1.835f, -0.27f}, {0.155f, 1.885f, -0.26f}, {1.0f, 0.85f, 0.25f});
+    break;
+  case VillagerRole::Tinker: // a peaked cap, goggles pushed up on it
+    box({-0.232f, 1.75f, -0.232f}, {0.232f, 1.89f, 0.232f}, hat);
+    box({-0.20f, 1.75f, -0.36f}, {0.20f, 1.785f, -0.232f}, band);
+    box({-0.24f, 1.81f, -0.24f}, {0.24f, 1.84f, 0.24f}, {0.22f, 0.16f, 0.12f});
+    for (float x : {-0.15f, 0.03f}) {
+      box({x, 1.79f, -0.262f}, {x + 0.12f, 1.875f, -0.24f}, {0.80f, 0.64f, 0.28f});
+      box({x + 0.02f, 1.808f, -0.270f}, {x + 0.10f, 1.857f, -0.262f}, {0.55f, 0.85f, 0.92f});
+    }
+    break;
+  }
+  if (!villagerGirl(variant) && (seed >> 15) % 3 == 0) // some of the men are bearded
+    box({-0.15f, 1.40f, -0.232f}, {0.15f, 1.452f, -0.20f}, resolved.hair);
 
   // An apron for the job: straps, bib, a tie round the waist, and a skirt
   // with a pocket. The body's front is at z = -0.13, and the girl's is the

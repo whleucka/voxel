@@ -29,48 +29,104 @@ HeldShape heldShape(ItemId id) {
   return places && !hasFlatIcon(*places) ? HeldShape::Block : HeldShape::Flat;
 }
 
-glm::mat4 armTransform(float swing, float equip) {
+HeldPose heldPose(ItemId id) {
+  switch (heldShape(id)) {
+  case HeldShape::None: return HeldPose::Empty;
+  case HeldShape::Block: return HeldPose::Block;
+  case HeldShape::Flat: break;
+  }
+  if (id == ItemId::BOW) return HeldPose::Bow;
+  if (itemDef(id).places) return HeldPose::Upright; // a torch, a flower
+  if (toolOf(id).kind != ToolKind::None || id == ItemId::FISHING_ROD || id == ItemId::STICKS ||
+      id == ItemId::BONE || id == ItemId::ARROW)
+    return HeldPose::Tool;
+  return HeldPose::Morsel;
+}
+
+SwingStyle swingStyle(ItemId id) {
+  if (!isValidItem(id)) return SwingStyle::Jab;
+  if (toolOf(id).kind == ToolKind::Sword) return SwingStyle::Slash;
+  return heldPose(id) == HeldPose::Tool ? SwingStyle::Chop : SwingStyle::Jab;
+}
+
+glm::mat4 armTransform(float swing, float equip, SwingStyle style) {
   swing = std::clamp(swing, 0.0f, 1.0f);
   equip = std::clamp(equip, 0.0f, 1.0f);
   const float root = std::sqrt(swing);
-  // The swing carries the hand in towards the middle and away, then back.
-  glm::mat4 m = move(-0.4f * std::sin(root * kPi), 0.2f * std::sin(root * 2.0f * kPi),
-                     -0.2f * std::sin(swing * kPi));
+  const float there = std::sin(root * kPi), across = std::sin(swing * kPi);
   // At rest: the grip is low on the right, a little way in front; lowered, it
   // dips out of the bottom of the screen.
-  m *= move(0.42f, -0.30f - (1.0f - equip) * 0.6f, -0.62f);
-  // And the chop: the wrist turns in, the hand pitches forward.
-  const float f = std::sin(swing * swing * kPi);
-  const float f1 = std::sin(root * kPi);
-  m *= rotate(45.0f - f * 20.0f, {0, 1, 0});
-  m *= rotate(f1 * 55.0f, {0, 0, 1});
-  m *= rotate(f1 * -30.0f, {1, 0, 0});
-  m *= rotate(-45.0f, {0, 1, 0});
-  return m;
+  const glm::mat4 rest = move(0.46f, -0.35f - (1.0f - equip) * 0.6f, -0.72f);
+  if (style == SwingStyle::Chop) {
+    // Up and back, then down and forward into what's being dug.
+    glm::mat4 m = move(-0.20f * there, 0.16f * std::sin(root * 2.0f * kPi), -0.10f * across);
+    m *= rest;
+    m *= rotate(std::sin(swing * 2.0f * kPi) * 18.0f - across * 38.0f, {1, 0, 0});
+    return m * rotate(there * 12.0f, {0, 0, 1});
+  }
+  if (style == SwingStyle::Jab) {
+    glm::mat4 m = move(-0.24f * there, 0.14f * there, -0.20f * across);
+    m *= rest;
+    return m * rotate(there * -25.0f, {1, 0, 0}) * rotate(there * 20.0f, {0, 1, 0});
+  }
+  // A slash: the swing carries the hand in towards the middle and away, then back.
+  glm::mat4 m = move(-0.4f * there, 0.2f * std::sin(root * 2.0f * kPi), -0.2f * across);
+  m *= rest;
+  // The blade sweeps over to the left and forward, keeping its flat to you.
+  m *= rotate(std::sin(swing * swing * kPi) * 20.0f, {0, 1, 0});
+  m *= rotate(there * 45.0f, {0, 0, 1});
+  return m * rotate(there * -30.0f, {1, 0, 0});
+}
+
+glm::mat4 forearmDisplay() {
+  const glm::vec3 back = glm::normalize(glm::vec3(0.50f, -0.46f, 0.74f));
+  const glm::vec3 side = glm::normalize(glm::cross(glm::vec3(0, 1, 0), back));
+  const glm::vec3 up = glm::cross(back, side);
+  return glm::mat4(glm::vec4(side, 0.0f), glm::vec4(up, 0.0f), glm::vec4(back, 0.0f),
+                   glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+}
+
+glm::mat4 handheldDisplayFor(ItemId id) {
+  switch (heldPose(id)) {
+  case HeldPose::Bow: return bowDisplay();
+  case HeldPose::Morsel: { // held up in the fingers, facing you
+    glm::mat4 m = move(-0.02f, 0.06f, -0.03f) * rotate(-28.0f, {0, 1, 0});
+    m *= rotate(-14.0f, {1, 0, 0});
+    m = glm::scale(m, glm::vec3(id == ItemId::WATERING_CAN ? 0.42f : 0.36f));
+    return m * move(-0.5f, -0.40f, 0.0f);
+  }
+  case HeldPose::Upright: { // stood up out of the fist
+    glm::mat4 m = rotate(-25.0f, {0, 1, 0}) * rotate(-18.0f, {1, 0, 0}) * rotate(10.0f, {0, 0, 1});
+    m = glm::scale(m, glm::vec3(0.46f));
+    return m * move(-0.5f, -0.22f, 0.0f);
+  }
+  default: return handheldDisplay();
+  }
 }
 
 glm::mat4 blockDisplay() {
-  glm::mat4 m = move(0.0f, 0.22f, -0.06f);
-  m *= rotate(25.0f, {1, 0, 0});
+  glm::mat4 m = move(-0.02f, 0.10f, -0.05f);
+  m *= rotate(12.0f, {1, 0, 0});
   m *= rotate(45.0f, {0, 1, 0});
-  m *= glm::scale(glm::mat4(1.0f), glm::vec3(0.34f));
+  m *= glm::scale(glm::mat4(1.0f), glm::vec3(0.26f));
   return m * move(-0.5f, -0.5f, -0.5f);
 }
 
 glm::mat4 handheldDisplay() {
-  // Held by the handle (the picture's lower left corner): stood up, leaning
-  // away a little, with its flat side turned a little towards you.
-  glm::mat4 m = rotate(-30.0f, {0, 1, 0});
-  m *= rotate(-25.0f, {1, 0, 0});
-  m *= rotate(50.0f, {0, 0, 1});
-  m = glm::scale(m, glm::vec3(0.48f));
+  // Held by the handle (the picture's lower left corner), its head up and
+  // forward, leaning in toward the middle of the view, turned so it's seen
+  // at a slant.
+  glm::mat4 m = rotate(-48.0f, {0, 1, 0});
+  m *= rotate(-18.0f, {1, 0, 0});
+  m *= rotate(68.0f, {0, 0, 1});
+  m = glm::scale(m, glm::vec3(0.56f));
   return m * move(-0.2f, -0.2f, 0.0f);
 }
 
 glm::mat4 bowDisplay() {
-  glm::mat4 m = move(-0.16f, 0.16f, 0.0f) * rotate(60.0f, {0, 1, 0});
+  glm::mat4 m = move(-0.06f, 0.065f, 0.0f) * rotate(48.0f, {0, 1, 0});
   m *= rotate(-8.0f, {1, 0, 0});
-  m = glm::scale(m, glm::vec3(0.58f));
+  m = glm::scale(m, glm::vec3(0.46f));
   return m * move(-0.5f, -0.5f, 0.0f);
 }
 
@@ -80,6 +136,10 @@ void Viewmodel::swing() {
     swing_t_ = 0.0f;
     ++swing_count_;
   }
+}
+
+void Viewmodel::eat() {
+  if (!eating()) eat_t_ = 0.0f;
 }
 
 void Viewmodel::update(float dt, ItemId held, float yaw, float pitch, float speed, bool bobbing) {
@@ -93,11 +153,16 @@ void Viewmodel::update(float dt, ItemId held, float yaw, float pitch, float spee
     }
   }
 
-  // Lower the old item, swap it, raise the new one.
-  const float target = shown_ == held ? 1.0f : 0.0f;
+  if (eating()) {
+    eat_t_ += dt;
+    if (eat_t_ >= kEatSeconds) eat_t_ = -1.0f;
+  }
+
+  // Lower the old item, swap it, raise the new one. Food being eaten stays up.
+  const float target = shown_ == held || eating() ? 1.0f : 0.0f;
   const float step = kEquipPerSecond * dt;
   equip_ += std::clamp(target - equip_, -step, step);
-  if (equip_ <= 0.0f && shown_ != held) shown_ = held;
+  if (equip_ <= 0.0f && shown_ != held && !eating()) shown_ = held;
 
   // The bob eases in as you start walking, out as you stop; one stride is
   // about a block and a half.
@@ -128,8 +193,19 @@ glm::mat4 Viewmodel::hand() const {
   // lowers the hand, since pitch is positive up here.)
   m *= rotate(-sway_pitch_ * 0.1f, {1, 0, 0});
   m *= rotate(sway_yaw_ * 0.1f, {0, 1, 0});
+  // Eating: in to the middle and up to the mouth, nodding with each bite.
+  if (eating()) {
+    const float t = eat_t_ / kEatSeconds;
+    const float in = std::clamp(std::min(t, 1.0f - t) * 4.0f, 0.0f, 1.0f);
+    const float ease = in * in * (3.0f - 2.0f * in);
+    const float bite = std::abs(std::sin(eat_t_ * 18.0f));
+    m *= move(-0.34f * ease, (0.14f + 0.035f * bite) * ease, 0.10f * ease);
+  }
+  // A bare arm comes further in, where it can be seen.
+  if (shown_ == ItemId::NONE) m *= move(-0.08f, 0.11f, -0.03f);
   // A bow drawn is held up toward the middle, and trembles at full draw.
   const float shake = draw_ >= 1.0f ? 0.004f * std::sin(bob_phase_ * 90.0f + draw_ * 40.0f) : 0.0f;
-  m *= move(-0.04f * draw_ + shake, 0.02f * draw_, 0.14f * draw_);
-  return m * armTransform(swingProgress(), equip_);
+  const float draw = shown_ == ItemId::BOW ? draw_ : 0.0f;
+  m *= move(-0.24f * draw + shake, 0.11f * draw, 0.06f * draw);
+  return m * armTransform(swingProgress(), equip_, swingStyle(shown_));
 }

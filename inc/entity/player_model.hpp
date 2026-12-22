@@ -19,10 +19,14 @@ std::vector<ModelBox> seatedPlayerModel(const ResolvedLook &look, const ArmorLoo
 // the standing figure's own space, for posing its ModelPart boxes.
 glm::vec3 rightShoulder(const ResolvedLook &look);
 glm::vec3 neck();
+// The bare arm seen in first person with nothing in hand, in the arm's own space: the grip at
+// the origin, +z back toward the elbow. In the player's skin and shirt, or
+// their gloves and chestplate.
+std::vector<ModelBox> firstPersonArm(const ResolvedLook &look, const ArmorLook &armor = {});
 // Where a held flat item's slab (x and y over 0..1, see item/item_mesh.hpp)
 // goes while the arm hangs at rest, in the standing figure's space: in the
 // right hand. Turn it with the arm to follow the hand.
-glm::mat4 heldItemInHand(const ResolvedLook &look);
+glm::mat4 heldItemInHand(const ResolvedLook &look, bool small = false);
 // The same for a held block: its 0..1 cell, a small cube out in front of the
 // right fist.
 glm::mat4 heldBlockInHand(const ResolvedLook &look);

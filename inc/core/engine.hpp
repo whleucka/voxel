@@ -222,6 +222,10 @@ private:
     GLuint fbo = 0, color = 0, depth = 0;
   };
   std::optional<ShotRun> shot;
+  // Eating is the Game's to allow; the hand only moves once the food has gone.
+  int eating_slot = -1;
+  double eating_asked = 0.0;
+  void askToEat();
   int exit_code = 0;
   void shotCreateTarget();
   void shotBeforeFrame();
