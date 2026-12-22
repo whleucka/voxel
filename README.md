@@ -9,6 +9,7 @@
 ## Features
 
 - **A world to explore:** endless, seeded terrain with a dozen biomes (plains, forests, taiga, tundra, savanna, desert, swamps, bamboo, mountains, oceans, tropical islands and cherry groves), lakes, caves and caverns, a day and night cycle, and wild plants everywhere ([more](docs/world.md)).
+- **Villagers:** little houses and farms out in the world, with people to chat to, trade with and defend from monsters.
 - **Survival and creative:** mine, build, craft and smelt; watch your health, stamina and breath; or fly and build with everything ([more](docs/game-modes.md), [crafting](docs/crafting.md)).
 - **Creatures:** farm animals to feed or hunt, horses and camels to ride, pets to tame, fish to catch, and at night zombies, mummies and skeleton archers ([more](docs/creatures.md)).
 - **Tools, weapons and armor:** from wood to diamond, plus bows and arrows. Every swing rolls a d20, and you level up as you play ([more](docs/combat.md)).

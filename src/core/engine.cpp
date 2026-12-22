@@ -1829,6 +1829,7 @@ void Engine::keyCallback(GLFWwindow *window, int key, int, int action, int mods)
       } else if (rulesFor(engine->game_mode).journal && !engine->player->isInventoryOpen() &&
                  !engine->inBed()) {
         engine->setInventoryOpen(true);
+        engine->talking.reset();
         engine->journal_open = true;
       }
       break;
@@ -1840,6 +1841,7 @@ void Engine::keyCallback(GLFWwindow *window, int key, int, int action, int mods)
       } else if (rulesFor(engine->game_mode).xp && !engine->player->isInventoryOpen() &&
                  !engine->inBed() && !engine->vitals_view.dead) {
         engine->setInventoryOpen(true);
+        engine->talking.reset();
         engine->feats_open = true;
       }
       break;

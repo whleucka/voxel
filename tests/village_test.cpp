@@ -1,6 +1,8 @@
 #include "doctest/doctest.h"
 #include "block/bed.hpp"
+#include "block/crop.hpp"
 #include "block/door.hpp"
+#include "item/farming.hpp"
 #include "entity/brain.hpp"
 #include "entity/entity_store.hpp"
 #include "npc/dialogue.hpp"
@@ -274,4 +276,110 @@ TEST_CASE_FIXTURE(VillageGame, "a swap takes what's asked and hands over the goo
   game.pump();
   CHECK(countOf(me.inventory, {{swap.makes.id}, 1}) == swap.makes.count);
   for (const Ingredient &in : swap.needs) CHECK(countOf(me.inventory, in) == 0);
+}
+
+namespace {
+
+// Midnight, someone watching from a distance, and a zombie beside the villager.
+EntityId raid(VillageGame &g) {
+  g.visit();
+  g.conn.send(SetTimeOfDay{65800.0f});
+  g.game.pump();
+  const Entity *v = g.villager();
+  REQUIRE(v);
+  const auto z = g.game.entities().spawn(EntityKind::Zombie, v->body.position + glm::vec3(0.8f, 0, 0));
+  REQUIRE(z);
+  return *z;
+}
+
+} // namespace
+
+TEST_CASE_FIXTURE(VillageGame, "a monster beats a villager, who is back after a rest") {
+  ScopedDifficulty difficulty{Difficulty::Normal};
+  const EntityId zombie = raid(*this);
+  for (int i = 0; i < 40 && villager(); ++i) seconds(1);
+  CHECK_FALSE(villager());
+  game.entities().remove(zombie);
+  seconds(60);
+  CHECK_FALSE(villager()); // still resting
+  seconds(Game::kVillagerRestMs / 1000);
+  // This test's tiny render distance has let the ground go by now.
+  loadSite(game.world(), {record()->origin.x, record()->origin.z});
+  seconds(2);
+  CHECK(villager());
+}
+
+TEST_CASE_FIXTURE(VillageGame, "Peaceful leaves villagers be") {
+  ScopedDifficulty difficulty{Difficulty::Peaceful};
+  raid(*this);
+  seconds(30);
+  CHECK(villager());
+}
+
+TEST_CASE_FIXTURE(VillageGame, "a player can't hurt a villager") {
+  visit();
+  const Entity *v = villager();
+  REQUIRE(v);
+  const EntityId them = v->id;
+  game.findPlayer(id)->position = v->body.position + glm::vec3(1.0f, 0, 0);
+  for (int i = 0; i < 40; ++i) {
+    conn.send(AttackEntity{them});
+    seconds(1);
+  }
+  CHECK(villager());
+}
+
+TEST_CASE_FIXTURE(VillageGame, "talking to a villager goes in the journal") {
+  visit();
+  const Entity *v = villager();
+  REQUIRE(v);
+  game.findPlayer(id)->position = v->body.position + glm::vec3(1.0f, 0, 0);
+  CHECK_FALSE(game.findPlayer(id)->journal.did(Deed::TalkedVillager));
+  conn.send(InteractEntity{v->id});
+  game.pump();
+  CHECK(game.findPlayer(id)->journal.did(Deed::TalkedVillager));
+}
+
+TEST_CASE_FIXTURE(VillageGame, "a farm is sown beside the house, and grows") {
+  // Look through cells until one gets a farmer with room for a plot.
+  std::optional<glm::ivec3> plot;
+  for (int cx = 0; cx < 40 && !plot; ++cx) {
+    const glm::ivec2 cell{cx * 3, 0};
+    for (int n = 0; n < homestead::kCandidates; ++n)
+      loadSite(game.world(), homestead::candidate(game_seed(), cell, n));
+    game.findPlayer(id)->position = {cell.x * homestead::kCell + 80.0f, 250.0f, 80.0f};
+    seconds(4);
+    for (const auto &[key, r] : game.villageRecords()) {
+      const glm::ivec3 at = r.origin + glm::ivec3(homestead::kFarmAt, 0, 0);
+      if (r.built && isFarmland(blockAt(game.world(), at))) plot = at;
+    }
+  }
+  REQUIRE(plot);
+  CHECK(blockAt(game.world(), *plot + glm::ivec3(2, 0, 2)) == BlockType::WATER);
+  auto growth = [&] {
+    int stages = 0, crops = 0;
+    for (int x = 0; x < homestead::kFarmSize; ++x)
+      for (int z = 0; z < homestead::kFarmSize; ++z) {
+        const BlockType b = blockAt(game.world(), *plot + glm::ivec3(x, 1, z));
+        if (!isCrop(b)) continue;
+        ++crops;
+        stages += cropStage(b);
+      }
+    CHECK(crops == homestead::kFarmSize * homestead::kFarmSize - 1);
+    return stages;
+  };
+  const int before = growth();
+  seconds((kStageMs + kStageJitterMs) / 1000 + 2);
+  CHECK(growth() > before);
+}
+
+TEST_CASE_FIXTURE(VillageGame, "building a house leaves placed logs alone") {
+  visit();
+  REQUIRE(record());
+  const glm::ivec3 origin = record()->origin;
+  // A log someone placed where a farm-wide clearing would reach.
+  const glm::ivec3 log = origin + glm::ivec3(12, 2, 2);
+  game.world().setBlockAt(log, BlockType::OAK_LOG);
+  for (const BlockEdit &e : homestead::build(game.world(), BiomeType::PLAINS, origin, true))
+    CHECK(e.pos != log);
 }

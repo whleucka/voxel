@@ -594,7 +594,7 @@ void Game::tick() {
   setPetTargets();
   markRidden();
   entities_.tick(world_, rng_, positions, living, speedScale(g_settings.difficulty),
-                 living_levels, living_ids);
+                 living_levels, living_ids, villagerPrey());
   catchUpPets();
   tickBoats();
   tickFishing();
@@ -603,6 +603,7 @@ void Game::tick() {
   tickArrows();
   removeEnemies();
   enemyAttacks();
+  villagerAttacks();
   prickPlayers();
   burnPlayers();
   spawner_.tick(entities_, world_, rng_, positions, clock_.fractionOfDay(),
@@ -3463,6 +3464,7 @@ void Game::apply(Client &client, const Trade &cmd) {
       cmd.buying ? buyLot(offer, ps->inventory) : sellLot(offer, ps->inventory);
   if (!after) return reject(client, cmd.buying ? "trade: can't buy that" : "trade: can't sell that");
   talkTo(*ps, *e);
+  recordDeed(*ps, Deed::Traded);
   ps->inventory = *after;
   sendInventory(client, *ps);
   if (cmd.buying) {
@@ -3485,6 +3487,7 @@ void Game::apply(Client &client, const Barter &cmd) {
   const std::optional<Inventory> after = craftOnce(swaps[cmd.swap], ps->inventory);
   if (!after) return reject(client, "swap: you haven't got what they want");
   talkTo(*ps, *e);
+  recordDeed(*ps, Deed::Swapped);
   ps->inventory = *after;
   sendInventory(client, *ps);
 }

@@ -20,8 +20,9 @@
 
 // Things a player has done at least once. Values are saved as bits: append only.
 enum class Deed : uint8_t { Slept, FedAnimal, TamedPet, Sailed, Tilled, OpenedTreasure,
-                            FoundCavern, SawLavaSea, SawWaterfall };
-constexpr size_t kDeedCount = 9;
+                            FoundCavern, SawLavaSea, SawWaterfall,
+                            TalkedVillager, Traded, Swapped };
+constexpr size_t kDeedCount = 12;
 
 using Deeds = std::bitset<16>;
 using Met = std::bitset<32>;     // by EntityKind value

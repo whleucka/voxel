@@ -104,6 +104,9 @@ public:
   Game(); // registers natural spawning (animals and enemies)
 
   // Bind the game to a save directory and load it if a world exists there.
+  static constexpr int kVillagerHealth = 20;
+  static constexpr int kVillagerRestMs = 5 * 60 * 1000;
+
   // Villagers and their houses appear as players explore.
   void enableVillages() { villages_on_ = true; }
   const std::map<std::pair<int, int>, WorldSave::VillageRecord> villageRecords() const;
@@ -371,10 +374,19 @@ private:
   struct Village {
     WorldSave::VillageRecord record;
     EntityId villager = 0; // while someone's near enough for them to be about
+    // Not saved: a villager is well again after a reload.
+    int health = kVillagerHealth;
+    int resting_ms = 0;  // beaten: back when this runs out
+    int warned_ms = 0;   // until "under attack" may be said again
   };
   std::map<std::pair<int, int>, Village> villages_;
   bool villages_on_ = false;
   void tickVillages();
+  // Where the villagers about are, for monsters to go for, and their blows.
+  std::vector<glm::vec3> villagerPrey() const;
+  void villagerAttacks();
+  void sowFarm(const std::vector<BlockEdit> &edits);
+  bool occupied(glm::ivec3 origin);
   void settle(glm::ivec2 cell);
   void talkTo(PlayerState &ps, Entity &villager);
 

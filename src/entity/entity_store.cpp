@@ -51,9 +51,18 @@ const Entity *EntityStore::find(EntityId id) const {
 void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> players,
                        std::span<const glm::vec3> targets, float hostile_speed,
                        std::span<const int> levels,
-                       std::span<const uint32_t> ids) {
+                       std::span<const uint32_t> ids,
+                       std::span<const glm::vec3> prey) {
   constexpr float dt = kTickMs / 1000.0f;
   const BrainContext ctx{world, rng, targets, levels, ids};
+  // A melee monster goes for villagers as much as players. Only ones about its
+  // own height (not through a cave roof), and not with a player close by: an
+  // unreachable villager mustn't hide the player in front of it.
+  constexpr float kPreyHeight = 4.0f;
+  constexpr float kPlayerFirst = 8.0f;
+  std::vector<glm::vec3> quarry;
+  std::vector<int> quarry_levels;
+  std::vector<uint32_t> quarry_ids;
   std::vector<EntityId> gone;
 
   for (auto &[id, e] : entities) {
@@ -102,7 +111,25 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
 
     // A freshly hit or shoved creature is knocked back, not steering.
     if (e.brain && e.hurt_ms == 0 && e.shoved_ms == 0) {
-      Intent in = e.brain->think(e, ctx);
+      bool hunts_villagers = false;
+      if (!prey.empty() && def.enemy && !def.enemy->archer &&
+          std::ranges::none_of(targets, [&](const glm::vec3 &t) {
+            return glm::distance(t, e.body.position) <= kPlayerFirst;
+          })) {
+        quarry.assign(targets.begin(), targets.end());
+        for (const glm::vec3 &v : prey)
+          if (std::abs(v.y - e.body.position.y) <= kPreyHeight) quarry.push_back(v);
+        hunts_villagers = quarry.size() > targets.size();
+      }
+      if (hunts_villagers) {
+        // A villager is nobody's id, and no level puts a monster off one.
+        quarry_levels.assign(levels.begin(), levels.end());
+        if (!quarry_levels.empty()) quarry_levels.resize(quarry.size(), 100);
+        quarry_ids.assign(ids.begin(), ids.end());
+        quarry_ids.resize(quarry.size(), 0);
+      }
+      const BrainContext hunt{world, rng, quarry, quarry_levels, quarry_ids};
+      Intent in = e.brain->think(e, hunts_villagers ? hunt : ctx);
       e.yaw = in.yaw;
       e.attacking = in.attacking;
       // Pets walk to their owners with the same brain; that's no hunt.

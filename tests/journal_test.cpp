@@ -91,7 +91,7 @@ TEST_CASE("deeds and meetings set and test") {
 }
 
 TEST_CASE("seven chains, each with steps, notes and a gift") {
-  REQUIRE(chains().size() == 7);
+  REQUIRE(chains().size() == 8);
   CHECK(chains()[0].starts_open);
   for (size_t i = 1; i < chains().size(); ++i) CHECK_FALSE(chains()[i].starts_open);
   for (const Chain &c : chains()) {

@@ -1,6 +1,7 @@
 #include "npc/homestead.hpp"
 #include "block/bed.hpp"
 #include "block/block_data.hpp"
+#include "block/crop.hpp"
 #include "block/door.hpp"
 #include "block/plant.hpp"
 #include "core/constants.hpp"
@@ -136,7 +137,18 @@ std::optional<int> floorAt(const World &world, glm::ivec2 corner) {
   return floor;
 }
 
-std::vector<BlockEdit> build(const World &world, BiomeType biome, glm::ivec3 origin) {
+bool farmFits(const World &world, glm::ivec3 origin) {
+  for (int x = kFarmAt - 1; x <= kFarmAt + kFarmSize; ++x)
+    for (int z = -1; z <= kFarmSize; ++z) {
+      const std::optional<int> top = groundTop(world, origin.x + x, origin.z + z);
+      if (!top || std::abs(*top - origin.y) > 1) return false;
+      for (int y = -3; y <= kHeadroom; ++y)
+        if (world.edited({origin.x + x, origin.y + y, origin.z + z})) return false;
+    }
+  return true;
+}
+
+std::vector<BlockEdit> build(const World &world, BiomeType biome, glm::ivec3 origin, bool farm) {
   // Later writes to a cell replace earlier ones.
   std::map<std::tuple<int, int, int>, BlockType> cells;
   auto put = [&](int x, int y, int z, BlockType b) {
@@ -148,10 +160,13 @@ std::vector<BlockEdit> build(const World &world, BiomeType biome, glm::ivec3 ori
          origin.z + 6);
 
   // A clearing: no trees on or right beside the house.
-  for (int x = -kMargin; x < kSize + kMargin; ++x)
+  const int east = farm ? kFarmAt + kFarmSize : kSize;
+  for (int x = -kMargin; x < east + kMargin; ++x)
     for (int z = -kMargin; z < kYard + kMargin; ++z)
       for (int y = -1; y <= kHeadroom + 4; ++y)
-        if (isTree(at(world, origin.x + x, origin.y + y, origin.z + z)))
+        // Wild trees only: what someone placed stays.
+        if (isTree(at(world, origin.x + x, origin.y + y, origin.z + z)) &&
+            !world.edited({origin.x + x, origin.y + y, origin.z + z}))
           put(x, y, z, BlockType::AIR);
 
   // Level ground.
@@ -196,6 +211,30 @@ std::vector<BlockEdit> build(const World &world, BiomeType biome, glm::ivec3 ori
   put(1, 1, 1, bedBlock(s.bed, true, DoorFacing::North));
   put(3, 1, 1, BlockType::CRAFTING_TABLE);
   put(3, 1, 3, BlockType::TORCH);
+
+  if (farm) {
+    // Three rows of one crop and two of another, part grown.
+    const uint32_t h = mix(static_cast<uint32_t>(origin.x) * 0x9e3779b9u ^
+                           static_cast<uint32_t>(origin.z));
+    constexpr CropKind kKinds[] = {CropKind::Wheat, CropKind::Carrot, CropKind::Strawberry};
+    for (int x = 0; x < kFarmSize; ++x)
+      for (int z = 0; z < kFarmSize; ++z) {
+        const int fx = kFarmAt + x;
+        for (int y = -2; y < 0; ++y)
+          if (!world.isSolidBlock(origin.x + fx, origin.y + y, origin.z + z))
+            put(fx, y, z, ground);
+        for (int y = 1; y <= kHeadroom; ++y)
+          if (at(world, origin.x + fx, origin.y + y, origin.z + z) != BlockType::AIR)
+            put(fx, y, z, BlockType::AIR);
+        if (x == kFarmSize / 2 && z == kFarmSize / 2) {
+          put(fx, 0, z, BlockType::WATER);
+          continue;
+        }
+        put(fx, 0, z, BlockType::FARMLAND_WET);
+        const CropKind kind = kKinds[((h >> 4) + (x < 3 ? 0 : 1)) % 3];
+        put(fx, 1, z, cropBlock(kind, static_cast<int>(mix(h + x * 31 + z) % 4)));
+      }
+  }
 
   std::vector<BlockEdit> out;
   out.reserve(cells.size());

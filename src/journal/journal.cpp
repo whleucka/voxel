@@ -238,6 +238,17 @@ const std::vector<Chain> &chains() {
          "I heard there are waterfalls pouring out of cavern walls...",
          "I found a waterfall underground!"}},
        {block(BlockType::OBSIDIAN), 4}, "4 Obsidian"},
+      {"Good neighbors",
+       {{{}, Deed::TalkedVillager,
+         "Someone must live out there. I should find a house and say hello.",
+         "I made a new friend!"},
+        {{}, Deed::Traded,
+         "Villagers buy and sell. Monsters and hard work both pay.",
+         "I did some shopping!"},
+        {{}, Deed::Swapped,
+         "Some villagers carry a pack, and swap things coins won't get.",
+         "I made a swap!"}},
+       {ItemId::EMERALD, 1}, "an Emerald"},
   };
   return list;
 }

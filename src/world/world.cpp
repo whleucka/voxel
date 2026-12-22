@@ -621,14 +621,21 @@ void World::setBlocks(std::span<const BlockEdit> list) {
   }
   // Light that may have to go down: relight round the edits, as setBlockAt
   // does for one. relightBlockRegion covers what's within reach of its
-  // centre, so a spread-out batch is relit a block at a time.
+  // centre, so a spread-out batch is relit a box of blocks at a time.
   if (emitter_involved || emitterInReach(lo, hi)) {
     constexpr int kOneRegion = 14;
     const glm::ivec3 extent = hi - lo;
     if (std::max({extent.x, extent.y, extent.z}) <= kOneRegion) {
       relightBlockRegion(lo + extent / 2);
     } else {
-      for (const BlockEdit &e : list) relightBlockRegion(e.pos);
+      std::map<std::tuple<int, int, int>, std::pair<glm::ivec3, glm::ivec3>> boxes;
+      for (const BlockEdit &e : list) {
+        const glm::ivec3 key = glm::ivec3(glm::floor(glm::vec3(e.pos) / float(kOneRegion)));
+        auto [it, fresh] = boxes.try_emplace({key.x, key.y, key.z}, e.pos, e.pos);
+        it->second = {glm::min(it->second.first, e.pos), glm::max(it->second.second, e.pos)};
+      }
+      for (const auto &[key, box] : boxes)
+        relightBlockRegion(box.first + (box.second - box.first) / 2);
     }
     return;
   }

@@ -19,6 +19,7 @@ chain and it gets a **DONE!** stamp and a gift, once:
 | Green thumb | Till soil, grow wheat, bake bread, make a cake | 4 Compost |
 | Gone fishing | Make a rod, catch a fish, cook it, catch a Glowfin | a Treasure Key |
 | Deep down | Find a glow crystal, open a treasure chest, find a diamond | a Diamond |
+| Good neighbors | Talk to a villager, buy or sell something, make a swap | an Emerald |
 | Fire and water | Find a great cavern, see the lava sea, dig obsidian, find a waterfall underground | 4 Obsidian |
 
 The other chains show up once you've made your first Crafting Table. When

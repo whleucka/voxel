@@ -34,7 +34,8 @@ public:
   void tick(const World &world, Rng &rng, std::span<const glm::vec3> players,
             std::span<const glm::vec3> targets = {}, float hostile_speed = 1.0f,
             std::span<const int> levels = {},
-            std::span<const uint32_t> ids = {});
+            std::span<const uint32_t> ids = {},
+            std::span<const glm::vec3> prey = {}); // villagers: only melee monsters care
 
 private:
   std::map<EntityId, Entity> entities;
