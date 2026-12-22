@@ -90,6 +90,17 @@ TEST_CASE("a villager's number holds who they are") {
   CHECK_FALSE(villagerModel(v).empty());
 }
 
+TEST_CASE("names go with figures") {
+  std::set<std::string_view> boys, girls;
+  for (uint32_t seed = 0; seed < 2000; ++seed) {
+    const uint32_t v = villagerVariant(BiomeType::PLAINS, VillagerRole::Farmer, seed);
+    (villagerGirl(v) ? girls : boys).insert(villagerName(v));
+  }
+  CHECK(boys.size() > 5);
+  CHECK(girls.size() > 5);
+  for (std::string_view name : girls) CHECK_FALSE(boys.contains(name));
+}
+
 TEST_CASE("every villager has something to say, and neighbours say it differently") {
   std::set<std::string> hellos;
   for (int biome = 0; biome <= static_cast<int>(BiomeType::BAMBOO_FOREST); ++biome)

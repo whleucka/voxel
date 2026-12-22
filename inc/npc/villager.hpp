@@ -30,6 +30,7 @@ constexpr VillagerRole villagerRole(uint32_t variant) {
   return static_cast<VillagerRole>(((variant >> 5) & 7u) % kVillagerRoles);
 }
 constexpr uint32_t villagerSeed(uint32_t variant) { return variant >> 8; }
+constexpr bool villagerGirl(uint32_t variant) { return (villagerSeed(variant) >> 4) & 1; }
 constexpr Nature villagerNature(uint32_t variant) {
   return static_cast<Nature>((villagerSeed(variant) >> 16) % kNatures);
 }
