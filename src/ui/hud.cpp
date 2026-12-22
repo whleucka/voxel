@@ -161,6 +161,25 @@ void Hud::drawHotbar(const HudLayout &layout, const Inventory::Slots &inv,
              rgba(255, 255, 255, alpha), alpha, name.c_str());
 }
 
+void Hud::drawCoins(const HudLayout &layout, uint32_t coins, uint32_t gained) {
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const Rect r = layout.coinArea();
+  const float radius = std::round(r.h * 0.22f);
+  const ImVec2 c(r.x + radius + 1, std::round(r.center().y));
+  dl->AddCircleFilled(c, radius + 1, rgba(0, 0, 0, 0.8f));
+  dl->AddCircleFilled(c, radius, rgba(255, 195, 45, 1.0f));
+  dl->AddCircle(c, std::round(radius * 0.55f), rgba(190, 125, 20, 1.0f), 0, 2.0f);
+  const float size = std::round(r.h * 0.38f);
+  const ImVec2 at(c.x + radius * 1.6f, c.y - size * 0.5f);
+  const std::string total = std::to_string(coins);
+  shadowText(dl, size, at, rgba(255, 235, 150, 1.0f), 1.0f, total.c_str());
+  if (gained > 0) {
+    const std::string more = "+" + std::to_string(gained);
+    shadowText(dl, size, ImVec2(at.x, at.y - size * 1.1f), rgba(255, 220, 80, 1.0f), 1.0f,
+               more.c_str());
+  }
+}
+
 // ─── Inventory screen ──────────────────────────────────────────────────
 
 void Hud::drawInventoryScreen(const HudLayout &layout, const Inventory::Slots &inv,

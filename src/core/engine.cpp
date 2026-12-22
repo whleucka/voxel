@@ -527,6 +527,7 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   inventory_view = {};
   inventory_screen.setArmor({});
   xp_view.reset();
+  coins = coins_gained = 0;
   feats_view = 0;
   journal_open = feats_open = looking_in = false;
   vitals_view = fullVitals();
@@ -870,6 +871,20 @@ void Engine::handleEvents() {
       for (const SoundEvent &sound : cue_sounds.sounds(*cue, player->getCamera().position))
         audio.play(sound, g_settings.sfx_volume);
     }
+    else if (const auto *wallet = std::get_if<CoinState>(&ev)) {
+      coins = wallet->coins;
+      if (wallet->gained > 0) {
+        const double now = glfwGetTime();
+        // Gains close together add up in the one pop-up.
+        coins_gained = wallet->gained + (now - coins_gained_at < kCoinPopSeconds ? coins_gained : 0);
+        coins_gained_at = now;
+        if (player)
+          for (const SoundEvent &sound : cue_sounds.sounds(
+                   SoundCue{Cue::PickupShiny, player->getCamera().position},
+                   player->getCamera().position))
+            audio.play(sound, g_settings.sfx_volume);
+      }
+    }
     else if (const auto *progress = std::get_if<ProgressState>(&ev)) {
       feats_view = progress->feats;
       if (progress->gained == 0) {
@@ -1084,6 +1099,10 @@ void Engine::render() {
       hud.drawVitals(layout, vitals_view, glfwGetTime());
       hud.drawArmor(layout, inventory_screen.armor());
       if (rulesFor(game_mode).xp) xp_view.draw(layout, glfwGetTime());
+    }
+    if (rulesFor(game_mode).money) {
+      const bool fresh = glfwGetTime() - coins_gained_at < kCoinPopSeconds;
+      hud.drawCoins(layout, coins, fresh ? coins_gained : 0);
     }
     if (g_settings.show_minimap && !vitals_view.dead)
       hud.drawMinimap(layout, minimap, player->getPosition(), player->getCamera().yaw,

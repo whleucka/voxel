@@ -43,6 +43,11 @@ Rect HudLayout::xpBar() const {
   return {first.x, first.y - 2 * gap_ - barHeight(), rowWidth(), barHeight()};
 }
 
+Rect HudLayout::coinArea() const {
+  Rect last = hotbarSlot(kHotbarSlots - 1);
+  return {last.right() + 2 * gap_, last.y, slot * 2, slot};
+}
+
 // One height for every labelled bar.
 float HudLayout::barHeight() const { return std::round(slot * 0.35f); }
 

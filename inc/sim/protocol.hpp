@@ -399,6 +399,12 @@ struct ProgressState {
   uint8_t feats = 0; // their picks, a bit each
 };
 
+// The owner's wallet: on joining (gained 0) and whenever coins come in.
+struct CoinState {
+  uint32_t coins = 0;
+  uint32_t gained = 0;
+};
+
 // A word from a fight, floated over whoever it's about: a player's swing
 // that missed or crit, a creature's blow that missed or crit, or armor that
 // blocked a hit whole. `player` is the one hurt (0: a creature), so they see
@@ -419,4 +425,4 @@ using Event = std::variant<Joined, BlockChanged, PlayerJoined, PlayerLeft,
                            ContainerView, ToolBroke, Caught, SleepState, Notice,
                            ChatMessage, Waypoints, Riding, MapPlayers,
                            SoundCue, JournalState, BlocksChanged, Exploded,
-                           ProgressState, CombatText>;
+                           ProgressState, CombatText, CoinState>;

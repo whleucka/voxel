@@ -40,6 +40,7 @@ public:
   static constexpr int kShieldCols = 13, kShieldRows = 14; // its pixel art
   Rect armorBadge() const;       // the armor shield, between HP and SP
   Rect xpBar() const;            // full width, between those and the hotbar
+  Rect coinArea() const;         // the wallet, just right of the hotbar
   Rect breathStrip() const;      // breath bubbles, above the bar strip
   Rect nameArea() const;         // held-item name popup, above the breath strip
   Rect noticeArea() const;       // "New recipe!" popup, above the name popup

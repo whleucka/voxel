@@ -43,6 +43,9 @@ public:
   // no armor on.
   void drawArmor(const HudLayout &layout, const Inventory::ArmorSlots &worn);
   void drawDeathScreen();
+  // The wallet beside the hotbar: a gold coin and the total, with what just
+  // came in floating over it (0: nothing new).
+  void drawCoins(const HudLayout &layout, uint32_t coins, uint32_t gained);
   // Seen from inside lava: the view swims in orange (under the rest of the HUD).
   void drawInLava();
   // In bed: the screen darkens over `fade` (0..1), with how many of the

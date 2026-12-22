@@ -487,6 +487,7 @@ bool loadProgress(const std::string &dir, Progress &out) {
   if (!rd(in, p.health)) p.health = -1; // from before HP was saved
   else if (!rd(in, p.zones)) p.zones = 0; // from before zones were
   else if (!rd(in, p.feats)) p.feats = 0;  // and feats
+  else if (!rd(in, p.coins)) p.coins = 0;  // and coins
   out = std::move(p);
   return true;
 }
@@ -499,6 +500,7 @@ bool saveProgress(const std::string &dir, const Progress &p) {
     wr(o, p.health);
     wr(o, p.zones);
     wr(o, p.feats);
+    wr(o, p.coins);
   });
 }
 
@@ -520,6 +522,7 @@ bool saveGuest(const std::string &dir, const std::string &name, const GuestRecor
     wr(o, rec.progress.health);
     wr(o, rec.progress.zones);
     wr(o, rec.progress.feats);
+    wr(o, rec.progress.coins);
   });
 }
 
@@ -551,6 +554,7 @@ bool loadGuests(const std::string &dir, std::map<std::string, GuestRecord> &out)
       else if (!rd(in, rec.progress.health)) rec.progress.health = -1;
       else if (!rd(in, rec.progress.zones)) rec.progress.zones = 0;
       else if (!rd(in, rec.progress.feats)) rec.progress.feats = 0;
+      else if (!rd(in, rec.progress.coins)) rec.progress.coins = 0;
     }
     out[name] = std::move(rec);
   }

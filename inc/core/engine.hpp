@@ -76,6 +76,10 @@ private:
   std::unique_ptr<Player> player; // the local player; created on Joined
   std::string last_rejection;     // latest CommandRejected, for the debug panel
   XpView xp_view;                    // the XP bar and level-up show
+  uint32_t coins = 0;                // the wallet, as last told
+  uint32_t coins_gained = 0;         // the latest gain, shown for a moment
+  double coins_gained_at = 0.0;
+  static constexpr double kCoinPopSeconds = 2.0;
   // Our level where levels count, else -1.
   int ownLevel() const;
   void applyLevelSpeeds();

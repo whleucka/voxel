@@ -10,6 +10,7 @@
 #include "item/bow.hpp"
 #include "item/farming.hpp"
 #include "item/mining.hpp"
+#include "progress/coins.hpp"
 #include "progress/creature_level.hpp"
 #include "item/tools.hpp"
 #include "entity/animals.hpp"
@@ -220,7 +221,7 @@ bool Game::save() {
   std::optional<JournalProgress> journal = saved_journal;
   if (host) journal = host->journal;
   std::optional<WorldSave::Progress> progress = saved_progress;
-  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted), host->vitals.health(), host->zones_found, host->feats};
+  if (host) progress = WorldSave::Progress{host->xp, seenList(host->crafted), host->vitals.health(), host->zones_found, host->feats, host->coins};
 
   // Guests in the game now, then everyone who has ever played here.
   for (const Client &c : clients)
@@ -335,7 +336,7 @@ void Game::storeGuest(const PlayerState &ps) {
   rec.inventory = savedSlots(ps.inventory);
   rec.discovered = seenList(ps.seen);
   rec.journal = ps.journal;
-  rec.progress = {ps.xp, seenList(ps.crafted), ps.vitals.health(), ps.zones_found, ps.feats};
+  rec.progress = {ps.xp, seenList(ps.crafted), ps.vitals.health(), ps.zones_found, ps.feats, ps.coins};
   guest_records[ps.name] = std::move(rec);
 }
 
@@ -1000,6 +1001,7 @@ void Game::apply(Client &client, const Join &cmd) {
     restoreHealth(ps, rec->progress.health);
     ps.zones_found = rec->progress.zones;
     ps.feats = rec->progress.feats;
+    ps.coins = rec->progress.coins;
   } else if (client.role == Role::Host && saved_inventory) {
     restoreSlots(ps.inventory, *saved_inventory);
     saved_inventory.reset();
@@ -1021,6 +1023,7 @@ void Game::apply(Client &client, const Join &cmd) {
     restoreHealth(ps, saved_progress->health);
     ps.zones_found = saved_progress->zones;
     ps.feats = saved_progress->feats;
+    ps.coins = saved_progress->coins;
     saved_progress.reset();
   }
   // A pet tamed before the journal still counts.
@@ -1046,6 +1049,7 @@ void Game::apply(Client &client, const Join &cmd) {
   sendInventory(client, joined);
   joined.vitals.setBreathPercent(hasFeat(joined, Feat::Otter) ? kOtterBreathPercent : 100);
   client.link->deliver(ProgressState{joined.xp, 0, XpSource::Mining, joined.feats});
+  client.link->deliver(CoinState{joined.coins, 0});
   if (rules().xp && featWaiting(joined.feats, levelFor(joined.xp)))
     client.link->deliver(Notice{"You have a feat to choose: press K"});
   retakeSeat(client, joined, saved_host);
@@ -3406,12 +3410,28 @@ void Game::awardKill(const Entity &e) {
                 xpForKill(xpForMonster(def.max_health), e.level, levelFor(ps.xp)) *
                     (e.elite ? kEliteXp : 1),
                 XpSource::Fighting);
+    if (isEnemy(e.kind)) { // one roll, and everyone there gets as much
+      std::uniform_int_distribution<int> luck(0, kCoinRolls - 1);
+      const uint32_t coins = coinsForKill(def.max_health, e.level, luck(rng_), e.elite);
+      for (auto &[id, ps] : players)
+        if (id == e.last_hit_by ||
+            (!ps.vitals.dead() && glm::distance(ps.position, e.body.position) <= kXpShareRange))
+          awardCoins(ps, coins);
+    }
   } else if (def.animal) {
     if (auto it = players.find(e.last_hit_by); it != players.end())
       awardXp(it->second,
               xpForKill(xpForAnimal(def.max_health), e.level, levelFor(it->second.xp)),
               XpSource::Fighting);
   }
+}
+
+void Game::awardCoins(PlayerState &ps, uint32_t amount) {
+  if (!rules().money) return;
+  amount = std::min(amount, kMaxCoins - std::min(ps.coins, kMaxCoins));
+  if (amount == 0) return; // the wallet is full
+  ps.coins += amount;
+  if (Client *c = clientOf(ps.id)) c->link->deliver(CoinState{ps.coins, amount});
 }
 
 void Game::burnPlayers() {

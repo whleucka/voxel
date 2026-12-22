@@ -552,6 +552,7 @@ private:
   // Whether someone's hit earns its XP and prize: recent, and not conjured.
   bool killCredited(const Entity &e) const;
   void awardKill(const Entity &e);
+  void awardCoins(PlayerState &ps, uint32_t amount);
   // A Treasure Key held: it's used up and the chest is filled with loot.
   // False (nothing changed) without a key.
   bool unlockTreasure(Client &client, PlayerState &ps, glm::ivec3 pos);

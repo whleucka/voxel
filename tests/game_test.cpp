@@ -1,5 +1,6 @@
 // Game is exercised through a LocalConnection exactly as Engine drives it,
 // without a window: World::init() (shaders) is never called.
+#include "progress/coins.hpp"
 #include "block/bed.hpp"
 #include "doctest/doctest.h"
 #include "block/door.hpp"
@@ -56,13 +57,14 @@ Joined join(Game &game, LocalConnection &conn) {
   auto events = pollAll(conn);
   // Chat (the backlog and "joined the game") is checked on its own.
   std::erase_if(events, [](const Event &e) { return std::holds_alternative<ChatMessage>(e); });
-  REQUIRE(events.size() == 6);
+  REQUIRE(events.size() == 7);
   REQUIRE(std::holds_alternative<Joined>(events[0]));
   REQUIRE(std::holds_alternative<InventoryContents>(events[1]));
   REQUIRE(std::holds_alternative<KnownItems>(events[2])); // the starter kit, at least
   REQUIRE(std::holds_alternative<ProgressState>(events[3]));
-  REQUIRE(std::holds_alternative<VitalsChanged>(events[4]));
-  REQUIRE(std::holds_alternative<Waypoints>(events[5]));
+  REQUIRE(std::holds_alternative<CoinState>(events[4]));
+  REQUIRE(std::holds_alternative<VitalsChanged>(events[5]));
+  REQUIRE(std::holds_alternative<Waypoints>(events[6]));
   return std::get<Joined>(events[0]);
 }
 
@@ -5066,8 +5068,8 @@ TEST_CASE("the host's HP survives a reload; progress from before HP loads full")
     CHECK(me.vitals.health() == health);
   };
   rejoin(Vitals::maxFor(1) - 23);
-  // Stage 1 wrote no HP: the last 4 bytes.
-  std::filesystem::resize_file(progress, std::filesystem::file_size(progress) - 4);
+  // Stage 1 wrote no HP: the last 10 bytes (HP, zones, feats and coins).
+  std::filesystem::resize_file(progress, std::filesystem::file_size(progress) - 10);
   rejoin(Vitals::maxFor(1));
 }
 
@@ -5826,6 +5828,67 @@ TEST_CASE("picks are kept with the world, and joining says if one is waiting") {
   const auto yo = joinAs(again, g, "Bea", Game::Role::Guest);
   CHECK(picksIn(yo) == guest_picks);
   CHECK_FALSE(noticed(yo, kWaiting));
+}
+
+// ─── Coins ─────────────────────────────────────────────────────────────
+
+TEST_CASE("a tougher monster is worth more coins, and an elite many times more") {
+  CHECK(coinsForKill(10, 0, 0, false) == 2);
+  CHECK(coinsForKill(10, 0, 2, false) == 4);
+  CHECK(coinsForKill(10, 10, 0, false) == 7);
+  CHECK(coinsForKill(10, 10, 0, true) == 7 * kEliteCoins);
+}
+
+TEST_CASE_FIXTURE(FightGame, "beating a monster pays into the wallet") {
+  game.entities().remove(target);
+  run(SetTimeOfDay{kMidnightSeconds}); // or the zombie goes with the sun
+  target = *game.entities().spawn(EntityKind::Zombie, spot);
+  // Burning finishes it, as if `id` hit it `since_hit` ms before.
+  auto finish = [&](PlayerId by, int since_hit, bool conjured) {
+    creature()->health = 1;
+    creature()->no_xp = conjured;
+    creature()->last_hit_by = by;
+    creature()->age_ms = 100000;
+    creature()->last_hit_age_ms = creature()->age_ms - since_hit;
+    creature()->burning_ms = 3000;
+    pollAll(conn);
+    std::vector<CoinState> paid;
+    for (int i = 0; i < 1500 / Game::kTickMs; ++i) {
+      game.tick();
+      for (const Event &e : pollAll(conn))
+        if (const auto *c = std::get_if<CoinState>(&e)) paid.push_back(*c);
+    }
+    REQUIRE_FALSE(creature());
+    return paid;
+  };
+  const uint32_t &coins = game.findPlayer(id)->coins;
+  SUBCASE("a fight") {
+    const auto paid = finish(id, 0, false);
+    REQUIRE(paid.size() == 1);
+    const int hp = entityType(EntityKind::Zombie).max_health;
+    CHECK(coins >= coinsForKill(hp, 0, 0, false));
+    CHECK(coins <= coinsForKill(hp, 0, kCoinRolls - 1, false));
+    CHECK(paid[0].coins == coins);
+    CHECK(paid[0].gained == coins);
+  }
+  SUBCASE("a trap, with no hit") { CHECK(finish(0, 0, false).empty()); }
+  SUBCASE("a hit long ago") { CHECK(finish(id, kKillCreditMs + 1, false).empty()); }
+  SUBCASE("a conjured one") { CHECK(finish(id, 0, true).empty()); }
+  SUBCASE("creative has no money") {
+    game.setMode(GameMode::Creative);
+    CHECK(finish(id, 0, false).empty());
+    CHECK(coins == 0);
+  }
+  SUBCASE("an animal pays nothing") {
+    game.entities().remove(target);
+    target = *game.entities().spawn(EntityKind::Cow, spot);
+    CHECK(finish(id, 0, false).empty());
+  }
+  SUBCASE("a full wallet stays full") {
+    game.findPlayer(id)->coins = kMaxCoins - 1;
+    finish(id, 0, false);
+    CHECK(coins == kMaxCoins);
+  }
 }
 
 // ─── Elites: the prize, and sunrise ────────────────────────────────────

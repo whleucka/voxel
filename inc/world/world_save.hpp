@@ -102,6 +102,7 @@ struct Progress {
   int32_t health = -1; // HP when saved; -1: not known, so full
   uint8_t zones = 0;   // a bit for each zone they've reached
   uint8_t feats = 0;   // their picks, a bit each
+  uint32_t coins = 0;  // their wallet
 };
 // progress.dat — the host's. Worlds from before levels have none.
 bool loadProgress(const std::string &dir, Progress &out);
