@@ -16,7 +16,7 @@
 //          values; strings are u16 length + bytes.
 namespace wire {
 
-constexpr uint16_t kProtocolVersion = 51; // 51: worldgen 12 (bigger biomes); 50: skeletons; 49: bows
+constexpr uint16_t kProtocolVersion = 52; // 52: danger music; 51: worldgen 12 (bigger biomes); 50: skeletons
 constexpr uint32_t kMaxFrame = 4 * 1024 * 1024;
 
 std::vector<uint8_t> encode(const Command &cmd);

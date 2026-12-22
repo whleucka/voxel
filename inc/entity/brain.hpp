@@ -24,6 +24,9 @@ struct Intent {
   bool attacking = false;   // aggressive animals: going for someone
   bool shoot = false;       // archers: aimed, and may loose an arrow
   glm::vec3 aim_at{0.0f};   // at this point
+  // The PlayerId it's after and can get at: along a path, or in its sights.
+  // 0: no one, or no way to them (a zombie in a sealed cave under a house).
+  uint32_t hunting = 0;
 };
 
 // What a brain can see: the world, the Game's RNG and where the living
@@ -124,6 +127,7 @@ public:
   explicit ChaseBrain(ChaseOptions options = {});
   Intent think(const Entity &self, const BrainContext &ctx) override;
   bool chasing() const { return have_target; }
+  bool hasPath() const { return have_target && have_path; }
 
 private:
   ChaseOptions opts;

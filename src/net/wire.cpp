@@ -256,7 +256,9 @@ template <class IO> void fields(IO &io, CombatText &m) {
                                                          : CombatWord::Miss;
 }
 template <class IO> void fields(IO &io, Respawned &m) { io(m.position, m.respawn); }
-template <class IO> void fields(IO &io, EntitySnapshot &m) { io(m.tick, m.entities, m.players); }
+template <class IO> void fields(IO &io, EntitySnapshot &m) {
+  io(m.tick, m.entities, m.players, m.in_danger);
+}
 template <class IO> void fields(IO &io, KnockedBack &m) { io(m.velocity); }
 template <class IO> void fields(IO &io, JoinRefused &m) { io(m.reason); }
 template <class IO> void fields(IO &io, Welcome &m) {

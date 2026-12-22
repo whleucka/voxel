@@ -2410,6 +2410,38 @@ TEST_CASE_FIXTURE(EnemyGame, "at sunrise surface enemies under the sky vanish, g
     CHECK(e.kind != EntityKind::DroppedItem); // vanishing drops nothing
 }
 
+TEST_CASE_FIXTURE(EnemyGame, "danger starts with a hunter close by and ends once it's well away") {
+  const EntityId hunter = enemy;
+  enemy = 0; // placed by hand below
+  // Stunned, so its brain leaves `hunting` as it's set here.
+  const auto dangerAt = [&](float dist, uint32_t hunting, bool shooting = false) {
+    Entity *e = game.entities().find(hunter);
+    REQUIRE(e);
+    e->body.position = me_pos + glm::vec3(0.0f, dist, 0.0f);
+    e->body.velocity = glm::vec3(0.0f);
+    e->hurt_ms = 10000;
+    e->hunting = hunting;
+    e->shooting = shooting;
+    bool danger = false;
+    for (const Event &ev : tick())
+      if (const auto *s = std::get_if<EntitySnapshot>(&ev)) danger = s->in_danger;
+    return danger;
+  };
+  CHECK_FALSE(dangerAt(5.0f, 0));       // close, but not after anyone
+  CHECK_FALSE(dangerAt(5.0f, id + 1));  // after someone else
+  CHECK_FALSE(dangerAt(16.0f, id));     // after us, not close yet
+  CHECK(dangerAt(10.0f, id));
+  CHECK(dangerAt(16.0f, id));           // backing away isn't enough
+  CHECK_FALSE(dangerAt(24.0f, id));
+  CHECK_FALSE(dangerAt(16.0f, id));     // and it has to come close again
+  CHECK(dangerAt(16.0f, id, true));     // unless it's about to shoot
+  game.entities().remove(hunter);
+  bool danger = true;
+  for (const Event &ev : tick())
+    if (const auto *s = std::get_if<EntitySnapshot>(&ev)) danger = s->in_danger;
+  CHECK_FALSE(danger);
+}
+
 TEST_CASE_FIXTURE(EnemyGame, "a skeleton shoots a player in plain sight, and the arrow hurts") {
   game.entities().remove(enemy);
   enemy = 0;

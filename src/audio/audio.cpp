@@ -14,6 +14,12 @@ bool audioFileReadable(const std::string &path) {
   return true;
 }
 
+std::array<std::string, kMusicTrackCount> musicPaths(const std::string &dir) {
+  // Morning, Day, Evening, Night, Danger
+  return {dir + "/morning.ogg", dir + "/bluebonnet.ogg", dir + "/last_leaf.ogg",
+          dir + "/starlight.ogg", dir + "/determined_pursuit.ogg"};
+}
+
 EffectPaths effectPaths(const std::string &dir) {
   EffectPaths paths;
   for (std::size_t e = 0; e < kEffectCount; ++e)
@@ -74,6 +80,7 @@ struct Audio::Impl {
   bool engine_failed = false;
   std::array<ma_sound, kMusicTrackCount> sounds{};
   std::array<bool, kMusicTrackCount> loaded{};
+  std::array<bool, kMusicTrackCount> paused{};
   std::array<bool, kMusicTrackCount> checked{}; // readable[] has been worked out
   std::array<bool, kMusicTrackCount> readable{};
 
@@ -132,6 +139,9 @@ struct Audio::Impl {
       return;
     }
     loaded[t] = true;
+    paused[t] = false;
+    // Danger lasts as long as it lasts; the others end, and rest a while.
+    ma_sound_set_looping(&sounds[t], t == static_cast<std::size_t>(MusicTrack::Danger));
     ma_sound_set_volume(&sounds[t], 0.0f);
     ma_sound_start(&sounds[t]);
   }
@@ -196,7 +206,13 @@ void Audio::apply(const MusicOutput &out) {
   for (std::size_t t = 0; t < kMusicTrackCount; ++t) {
     if (out.stop[t]) impl->unload(t);
     if (out.start[t]) impl->start(t);
-    if (impl->loaded[t]) ma_sound_set_volume(&impl->sounds[t], out.gain[t]);
+    if (!impl->loaded[t]) continue;
+    ma_sound_set_volume(&impl->sounds[t], out.gain[t]);
+    if (out.paused[t] == impl->paused[t]) continue;
+    impl->paused[t] = out.paused[t];
+    // Stopping keeps its place in the file.
+    if (out.paused[t]) ma_sound_stop(&impl->sounds[t]);
+    else ma_sound_start(&impl->sounds[t]);
   }
 }
 

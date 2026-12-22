@@ -320,6 +320,7 @@ Intent ChaseBrain::think(const Entity &self, const BrainContext &ctx) {
   glm::vec2 face(target->x - pos.x, target->z - pos.z);
 
   Intent in;
+  in.hunting = quarry;
   in.yaw = self.yaw; // with nowhere to look, it keeps its facing
   if (glm::length(face) > 1e-3f) in.yaw = glm::degrees(std::atan2(face.x, -face.y));
   // Touching the player (on their level): it stands there facing them, and
@@ -444,6 +445,7 @@ Intent WildBrain::think(const Entity &self, const BrainContext &ctx) {
   const glm::vec3 only = *target;
   const BrainContext one{ctx.world, ctx.rng, std::span<const glm::vec3>(&only, 1)};
   Intent in = chase.think(self, one);
+  in.hunting = chase.hasPath() ? quarry : 0;
   in.speed = kChargeSpeed;
   in.attacking = true;
   return in;
@@ -499,6 +501,7 @@ Intent SharkBrain::think(const Entity &self, const BrainContext &ctx) {
   quarry = idOf(ctx, target);
 
   Intent in;
+  in.hunting = quarry;
   in.attacking = true;
   in.speed = kChargeSpeed;
   in.yaw = self.yaw;
@@ -560,6 +563,7 @@ Intent ArcherBrain::think(const Entity &self, const BrainContext &ctx) {
   }
   aim_ms = std::min(aim_ms + EntityStore::kTickMs, kAimMs);
   Intent in;
+  in.hunting = idOf(ctx, target);
   in.yaw = glm::degrees(std::atan2(to.x, -to.z));
   in.halt = true;
   const glm::vec2 flat(to.x, to.z);

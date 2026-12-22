@@ -59,6 +59,7 @@ struct PlayerState {
   std::optional<Riding> riding;
   std::optional<Waypoints> waypoints_sent; // last Waypoints sent to the owner
   bool map_players_sent = false; // the last MapPlayers listed someone
+  bool in_danger = false; // as last sent (EntitySnapshot::in_danger)
 
   Vitals vitals;
   FallTracker fall;

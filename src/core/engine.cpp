@@ -192,6 +192,7 @@ void Engine::updateMusic() {
   in.dt = delta_time;
   in.in_world = playing();
   if (in.in_world) in.day_fraction = session->clock().time_of_day / 86400.0f;
+  in.danger = in.in_world && in_danger && !vitals_view.dead;
   in.volume = g_settings.music_volume;
   in.ended = audio.ended();
   audio.apply(music.update(in));
@@ -552,6 +553,7 @@ void Engine::endSession(std::string message) {
   session->end();
   session.reset();
   player.reset();
+  in_danger = false;
   pause.close();
   g_settings.show_debug = false;
   menu.open(std::move(message));
@@ -884,6 +886,7 @@ void Engine::handleEvents() {
     }
     else if (const auto *snap = std::get_if<EntitySnapshot>(&ev)) {
       entity_interp.push(*snap);
+      in_danger = snap->in_danger;
       last_snapshot_time = glfwGetTime();
     }
     // BlockChanged, Welcome and TimeSync are world-level: the Session has

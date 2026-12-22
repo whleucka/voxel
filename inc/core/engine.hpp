@@ -56,8 +56,9 @@ private:
 
   // The game being played (single player, hosted or joined); null in the menu.
   std::unique_ptr<Session> session;
-  Audio audio{{"assets/music/complex.mp3", "assets/music/ethereal.mp3"}, effectPaths()};
+  Audio audio{musicPaths(), effectPaths()};
   MusicDirector music;
+  bool in_danger = false; // from the last EntitySnapshot
   FootstepDirector footsteps;
   CueSounds cue_sounds; // the Game's SoundCues
   MiningSounds mining_sounds;

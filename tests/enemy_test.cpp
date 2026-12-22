@@ -81,6 +81,33 @@ TEST_CASE("a chaser finds the gap in a wall") {
   CHECK(r.reaches(1.0f, 20 * 20));
 }
 
+TEST_CASE("a chaser hunts only a player it can get to") {
+  ChaseRig r;
+  r.players = {{12.5f, kBase + 1.0f, 4.5f}};
+  const uint32_t ids[] = {42};
+  const auto tick = [&] {
+    r.store.tick(r.world, r.rng, r.players, r.players, 1.0f, {}, ids);
+  };
+  auto zombie = r.store.spawn(EntityKind::Zombie, {4.5f, kBase + 1.0f, 4.5f});
+  REQUIRE(zombie);
+  tick();
+  CHECK(r.store.find(*zombie)->hunting == 42);
+
+  // Sealed in, it's still after them, but with no way out it's no threat.
+  ChaseRig s;
+  s.players = r.players;
+  fill(s.world, {3, kBase + 1, 3}, {5, kBase + 4, 5}, BlockType::STONE);
+  fill(s.world, {4, kBase + 1, 4}, {4, kBase + 3, 4}, BlockType::AIR);
+  auto shut_in = s.store.spawn(EntityKind::Zombie, {4.5f, kBase + 1.0f, 4.5f});
+  REQUIRE(shut_in);
+  s.store.tick(s.world, s.rng, s.players, s.players, 1.0f, {}, ids);
+  CHECK(s.store.find(*shut_in)->hunting == 0);
+
+  // The player gone (dead, or creative): the hunt's over.
+  r.store.tick(r.world, r.rng, r.players);
+  CHECK(r.store.find(*zombie)->hunting == 0);
+}
+
 TEST_CASE("a chaser jumps up a step to get to the player") {
   ChaseRig r;
   fill(r.world, {9, kBase + 1, 1}, {46, kBase + 1, 14}, BlockType::STONE);
@@ -219,6 +246,7 @@ TEST_CASE("an archer in plain sight stops, faces the player and, after aiming, m
   const glm::vec3 at = r.e().body.position;
   r.run(20);                    // a second on
   CHECK(r.e().shooting);
+  CHECK(r.e().hunting == 0); // targets without ids
   CHECK(glm::distance(r.e().body.position, at) < 0.3f); // and it stood still for it
   CHECK(r.e().aim_at.x == doctest::Approx(14.5f));
   CHECK(r.e().aim_at.y > kBase + 1.0f); // at the chest, not the feet

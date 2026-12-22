@@ -32,6 +32,7 @@ template <class V, size_t... I> void everyDefault(std::index_sequence<I...>) {
 EntitySnapshot richSnapshot() {
   EntitySnapshot s;
   s.tick = 123456;
+  s.in_danger = true;
   s.entities = {{7, EntityKind::Gloomling, {-1.5f, 64.25f, 1e6f}, 270.0f, ItemId::NONE, true, false},
                 {8, EntityKind::DroppedItem, {0, 0, 0}, 0.0f, ItemId::DIAMOND, false, true}};
   EntityView tnt;
@@ -111,6 +112,7 @@ TEST_CASE("events round-trip with real values") {
   EntitySnapshot snap = richSnapshot();
   roundTrip(snap);
   auto snap_back = std::get<EntitySnapshot>(*wire::decodeEvent(enc(Event{snap})));
+  CHECK(snap_back.in_danger);
   REQUIRE(snap_back.players.size() == 2);
   CHECK(snap_back.players[0].name == "Bea");
   CHECK(snap_back.players[0].crouch);
@@ -224,7 +226,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 51);
+  CHECK(wire::kProtocolVersion == 52);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);

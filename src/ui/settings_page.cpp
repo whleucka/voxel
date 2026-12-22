@@ -1,6 +1,7 @@
 #include "ui/settings_page.hpp"
 #include "core/config.hpp"
 #include "core/constants.hpp"
+#include <cfloat>
 #include "imgui/imgui.h"
 #include "ui/menu_style.hpp"
 #include <algorithm>
@@ -65,14 +66,22 @@ void SettingsPage::drawCredits() {
   beginMenuPanel("##credits", 480, 0.55f);
   ImGui::TextUnformatted("Credits");
   ImGui::Separator();
+  // Scrolls if the window is short, so Done always shows.
+  ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0),
+                                      ImVec2(FLT_MAX, ImGui::GetIO().DisplaySize.y * 0.6f));
+  ImGui::BeginChild("##credits_list", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
   ImGui::TextUnformatted("Created by William Hleucka");
   ImGui::TextUnformatted("Built for Alex and Aria");
   ImGui::Spacing();
   ImGui::TextUnformatted("Music");
-  ImGui::TextUnformatted("Complex, Ethereal Relaxation");
-  ImGui::TextUnformatted("Kevin MacLeod (incompetech.com)");
-  ImGui::TextWrapped("Licensed under Creative Commons: By Attribution 4.0");
-  ImGui::TextUnformatted("creativecommons.org/licenses/by/4.0/");
+  ImGui::TextWrapped("\"Morning\" Kevin MacLeod (incompetech.com). Licensed under Creative "
+                     "Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0/");
+  ImGui::TextWrapped("\"Bluebonnet in B Major\" by Kistol, CC0");
+  ImGui::TextWrapped("\"The Last Leaf of the Fall\" by HitCtrl (opengameart.org), CC BY 3.0, "
+                     "creativecommons.org/licenses/by/3.0/");
+  ImGui::TextWrapped("\"Starlight, Starbright\" by Tsorthan Grove, CC0");
+  ImGui::TextWrapped("\"Determined Pursuit\" by Emma_MA, CC0");
+  ImGui::TextWrapped("Tracks were trimmed, faded, volume-matched and re-encoded.");
   ImGui::Spacing();
   ImGui::TextUnformatted("Sound effects");
   ImGui::TextUnformatted("RPG Audio and Impact Sounds by Kenney");
@@ -80,6 +89,7 @@ void SettingsPage::drawCredits() {
   ImGui::Spacing();
   ImGui::TextUnformatted("Built with");
   ImGui::TextWrapped("GLFW, GLAD, Dear ImGui, stb_image, stb_vorbis, miniaudio");
+  ImGui::EndChild();
   ImGui::Spacing();
   bool done = menuButton("Done");
   endMenuPanel();

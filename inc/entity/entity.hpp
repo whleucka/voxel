@@ -53,6 +53,7 @@ struct Entity {
   int reload_ms = 0;
   bool attacking = false;   // aggressive ones: on the attack (contact hurts)
   glm::vec3 flee_from{0.0f};
+  uint32_t hunting = 0;     // enemies and aggressive ones: the PlayerId they're after (Intent)
 
   uint32_t last_hit_by = 0; // the PlayerId to credit if it falls
   int last_hit_age_ms = 0;  // age_ms at that hit

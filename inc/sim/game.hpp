@@ -30,6 +30,8 @@ public:
   static constexpr int kTickMs = 50;
   static constexpr int kRespawnDelayMs = 3000;
   static constexpr float kEntityViewRange = 96.0f;
+  static constexpr float kDangerNear = 12.0f; // a hunter this close starts the danger music
+  static constexpr float kDangerFar = 20.0f;  // and it's over once they're all past this
   static constexpr size_t kMaxPlayers = 8; // host included
   static constexpr size_t kMaxNameLength = 16;
   static constexpr int kTimeSyncTicks = 20; // once a second
@@ -350,6 +352,7 @@ private:
   // Send VitalsChanged to every owner whose shown vitals changed.
   void flushVitals();
   void sendEntitySnapshots();
+  bool inDanger(const PlayerState &ps) const;
   void respawn(Client &client, PlayerState &ps);
   glm::vec3 respawnPoint();
   // Out of the world (dug through the bedrock, or fell before the ground

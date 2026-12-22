@@ -9,7 +9,7 @@
 
 namespace {
 
-constexpr std::size_t kDay = 0, kNight = 1;
+constexpr std::size_t kMorning = 0, kDay = 1, kEvening = 2, kNight = 3, kDanger = 4;
 constexpr float kNoon = 0.5f, kMidnight = 0.0f;
 
 MusicInput world(float dt, float fraction, float volume = 1.0f) {
@@ -43,14 +43,112 @@ struct ScopedSettings {
 
 } // namespace
 
-TEST_CASE("music: day runs from 06:00 up to 18:00") {
-  CHECK(musicTrackAt(0.0f) == MusicTrack::Night);
-  CHECK(musicTrackAt(0.2499f) == MusicTrack::Night);
-  CHECK(musicTrackAt(0.25f) == MusicTrack::Day);
-  CHECK(musicTrackAt(0.5f) == MusicTrack::Day);
-  CHECK(musicTrackAt(0.7499f) == MusicTrack::Day);
-  CHECK(musicTrackAt(0.75f) == MusicTrack::Night);
-  CHECK(musicTrackAt(0.9999f) == MusicTrack::Night);
+TEST_CASE("music: each part of the day has its track") {
+  const auto at = [](float hour) { return musicTrackAt(hour / 24.0f); };
+  CHECK(at(0.0f) == MusicTrack::Night);
+  CHECK(at(4.99f) == MusicTrack::Night);
+  CHECK(at(5.01f) == MusicTrack::Morning);
+  CHECK(at(8.99f) == MusicTrack::Morning);
+  CHECK(at(9.01f) == MusicTrack::Day);
+  CHECK(at(16.99f) == MusicTrack::Day);
+  CHECK(at(17.01f) == MusicTrack::Evening);
+  CHECK(at(19.99f) == MusicTrack::Evening);
+  CHECK(at(20.01f) == MusicTrack::Night);
+  CHECK(at(23.99f) == MusicTrack::Night);
+}
+
+TEST_CASE("music: a brief scare changes nothing") {
+  MusicDirector d(1);
+  run(d, world(0, kNoon), 3.0f);
+  MusicInput scare = world(0, kNoon);
+  scare.danger = true;
+  std::array<int, kMusicTrackCount> starts{};
+  for (int i = 0; i < 5; ++i) { // on and off: it never adds up
+    run(d, scare, MusicDirector::kDangerOnsetSeconds - 0.1f, &starts);
+    run(d, world(0, kNoon), 0.1f, &starts);
+  }
+  CHECK(starts[kDanger] == 0);
+  CHECK(d.update(world(0.05f, kNoon)).gain[kDay] == doctest::Approx(1.0f));
+}
+
+TEST_CASE("music: danger takes over, holds, and gives the day's track back where it was") {
+  MusicDirector d(1);
+  run(d, world(0, kNoon), 3.0f);
+  MusicInput hunted = world(0, kNoon);
+  hunted.danger = true;
+  std::array<int, kMusicTrackCount> starts{};
+  auto out = run(d, hunted, 2.0f, &starts);
+  CHECK(starts[kDanger] == 1);
+  CHECK(out.gain[kDanger] == doctest::Approx(1.0f));
+  CHECK(out.gain[kDay] == 0.0f);
+  CHECK(out.paused[kDay]);
+  CHECK_FALSE(out.paused[kDanger]);
+
+  // Safe, but it holds a while.
+  out = run(d, world(0, kNoon), MusicDirector::kDangerHoldSeconds - 0.5f, &starts);
+  CHECK(out.gain[kDanger] == doctest::Approx(1.0f));
+  // Found again: it never let go.
+  run(d, hunted, 1.0f, &starts);
+  out = run(d, world(0, kNoon), MusicDirector::kDangerHoldSeconds + 2.0f, &starts);
+  CHECK(out.gain[kDanger] == doctest::Approx(0.5f).epsilon(0.05));
+  CHECK(out.gain[kDay] == doctest::Approx(0.5f).epsilon(0.05));
+  CHECK_FALSE(out.paused[kDay]);
+  // Found again as it fades: back up, without a restart.
+  out = run(d, hunted, 2.0f, &starts);
+  CHECK(out.gain[kDanger] == doctest::Approx(1.0f));
+  out = run(d, world(0, kNoon), 10.0f, &starts);
+  CHECK(out.gain[kDanger] == 0.0f);
+  CHECK(out.gain[kDay] == doctest::Approx(1.0f));
+  CHECK(starts[kDanger] == 1);
+  CHECK(starts[kDay] == 0);
+}
+
+TEST_CASE("music: the silence between plays waits for danger to pass") {
+  MusicDirector d(1);
+  run(d, world(0, kNoon), 3.0f);
+  MusicInput end = world(0.0f, kNoon);
+  end.ended[kDay] = true;
+  d.update(end);
+  MusicInput hunted = world(0, kNoon);
+  hunted.danger = true;
+  run(d, hunted, 3.0f);
+  REQUIRE(d.gapLeft());
+  const float left = *d.gapLeft();
+  std::array<int, kMusicTrackCount> starts{};
+  run(d, hunted, 200.0f, &starts);
+  CHECK(starts[kDay] == 0);
+  CHECK(*d.gapLeft() == doctest::Approx(left));
+}
+
+TEST_CASE("music: nightfall in danger brings the night's track in afterwards") {
+  MusicDirector d(1);
+  run(d, world(0, kNoon), 3.0f);
+  MusicInput hunted = world(0, kNoon);
+  hunted.danger = true;
+  run(d, hunted, 3.0f);
+  hunted.day_fraction = kMidnight;
+  auto out = run(d, hunted, 6.0f);
+  CHECK(out.gain[kNight] == 0.0f);
+  out = run(d, world(0, kMidnight), 10.0f);
+  CHECK(out.gain[kNight] == doctest::Approx(1.0f));
+  CHECK(out.gain[kDay] == 0.0f);
+}
+
+TEST_CASE("music: leaving a world or muting ends danger") {
+  MusicInput hunted = world(0, kNoon);
+  hunted.danger = true;
+  MusicDirector d(1);
+  run(d, hunted, 3.0f);
+  MusicInput title;
+  title.dt = 1.0f;
+  CHECK(d.update(title).stop[kDanger]);
+
+  MusicDirector m(1);
+  run(m, hunted, 3.0f);
+  CHECK(m.update(world(0.05f, kNoon, 0.0f)).stop[kDanger]);
+  auto out = m.update(world(0.05f, kNoon));
+  CHECK_FALSE(out.start[kDanger]);
+  CHECK(out.gain[kDanger] == 0.0f);
 }
 
 TEST_CASE("music: a world starts the right track and fades it in over 2 seconds") {
@@ -65,11 +163,11 @@ TEST_CASE("music: a world starts the right track and fades it in over 2 seconds"
 TEST_CASE("music: crossing a boundary crossfades over 4 seconds") {
   MusicDirector d(1);
   run(d, world(0, kNoon), 3.0f);
-  auto mid = d.update(world(2.0f, 0.75f));
+  auto mid = d.update(world(2.0f, 0.9f));
   CHECK(mid.start[kNight]);
   CHECK(mid.gain[kDay] == doctest::Approx(0.5f));
   CHECK(mid.gain[kNight] == doctest::Approx(0.5f));
-  auto end = d.update(world(2.0f, 0.75f));
+  auto end = d.update(world(2.0f, 0.9f));
   CHECK(end.stop[kDay]);
   CHECK(end.gain[kDay] == 0.0f);
   CHECK(end.gain[kNight] == doctest::Approx(1.0f));
@@ -178,10 +276,10 @@ TEST_CASE("audio: a missing or bad file stays silent and doesn't throw") {
   CHECK_FALSE(audioFileReadable("no/such/file.mp3"));
   CHECK_FALSE(audioFileReadable(junk.string()));
 
-  Audio audio({"no/such/file.mp3", junk.string()});
+  Audio audio({"no/such/file.mp3", junk.string(), "", "", ""});
   MusicOutput out;
-  out.start = {true, true};
-  out.gain = {1.0f, 1.0f};
+  out.start.fill(true);
+  out.gain.fill(1.0f);
   audio.apply(out);
   audio.apply(out); // tries nothing new
   CHECK(audio.ended() == std::array<bool, kMusicTrackCount>{});
@@ -189,8 +287,10 @@ TEST_CASE("audio: a missing or bad file stays silent and doesn't throw") {
 }
 
 TEST_CASE("audio: the shipped tracks can be decoded") {
-  CHECK(audioFileReadable("assets/music/complex.mp3"));
-  CHECK(audioFileReadable("assets/music/ethereal.mp3"));
+  for (const std::string &path : musicPaths()) {
+    CAPTURE(path);
+    CHECK(audioFileReadable(path));
+  }
 }
 
 TEST_CASE("sfx-volume: saved, loaded, clamped, and reset") {

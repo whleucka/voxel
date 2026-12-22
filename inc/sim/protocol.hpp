@@ -332,6 +332,7 @@ struct EntitySnapshot {
   uint32_t tick = 0;
   std::vector<EntityView> entities;
   std::vector<PlayerView> players = {};
+  bool in_danger = false; // something close is after this player: danger music
 };
 
 // Items the owner has now had for the first time (all of them, on joining):

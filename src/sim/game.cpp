@@ -631,12 +631,25 @@ bool tntFlash(const Entity &e) {
 }
 } // namespace
 
+// Danger starts with something after the player that's close, or an archer
+// about to shoot, and lasts until nothing after them is anywhere near. The gap
+// between the two distances keeps it from flickering as they back away.
+bool Game::inDanger(const PlayerState &ps) const {
+  for (const auto &[id, e] : entities_.all()) {
+    if (e.hunting != ps.id) continue;
+    const float d = glm::distance(e.body.position, ps.position);
+    if (d <= kDangerNear || e.shooting || (ps.in_danger && d <= kDangerFar)) return true;
+  }
+  return false;
+}
+
 void Game::sendEntitySnapshots() {
   for (Client &client : clients) {
     PlayerState *ps = playerFor(client);
     if (!ps) continue;
     EntitySnapshot snap;
     snap.tick = tick_count;
+    snap.in_danger = ps->in_danger = inDanger(*ps);
     for (const auto &[id, e] : entities_.all()) {
       if (glm::distance(e.body.position, ps->position) > kEntityViewRange) continue;
       snap.entities.push_back({id, e.kind, e.body.position, e.yaw, e.item.id,

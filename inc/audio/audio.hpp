@@ -17,6 +17,9 @@ bool audioFileReadable(const std::string &path);
 using EffectPaths = std::array<std::vector<std::string>, kEffectCount>;
 EffectPaths effectPaths(const std::string &dir = "assets/sound-effects");
 
+// The music files, by MusicTrack.
+std::array<std::string, kMusicTrackCount> musicPaths(const std::string &dir = "assets/music");
+
 // Plays the music the MusicDirector asks for, and sound effects. If there's no sound device or a file
 // can't be read it logs one line and stays silent; nothing here throws. The
 // device is opened the first time a track starts, and files are streamed on

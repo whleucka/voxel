@@ -87,7 +87,10 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
     }
 
     // Unloaded ground: freeze rather than fall out of the world.
-    if (!chunkLoaded(world, e.body.position)) continue;
+    if (!chunkLoaded(world, e.body.position)) {
+      e.hunting = 0;
+      continue;
+    }
 
     if (def.fish || def.swims) {
       e.stranded_ms = SwimBrain::inWater(e, world) ? 0 : e.stranded_ms + kTickMs;
@@ -102,6 +105,8 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
       Intent in = e.brain->think(e, ctx);
       e.yaw = in.yaw;
       e.attacking = in.attacking;
+      // Pets walk to their owners with the same brain; that's no hunt.
+      e.hunting = def.enemy || def.aggressive ? in.hunting : 0;
       e.shooting = in.shoot;
       e.aim_at = in.aim_at;
       float speed = def.walk_speed * (def.enemy ? hostile_speed : 1.0f) * in.speed;
