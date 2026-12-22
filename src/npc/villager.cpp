@@ -57,16 +57,24 @@ std::vector<ModelBox> villagerModel(uint32_t variant) {
   resolved.shirt = clothes.shirt;
   std::vector<ModelBox> model = playerModel(resolved);
 
-  // A hat, and an apron or a tool belt for the job.
+  // A hat for the land.
   model.push_back({{-0.34f, 1.74f, -0.34f}, {0.68f, 0.05f, 0.68f}, clothes.hat});
   model.push_back({{-0.25f, 1.79f, -0.25f}, {0.50f, 0.12f, 0.50f}, clothes.hat});
-  constexpr glm::vec3 kApron[kVillagerRoles] = {{0.55f, 0.38f, 0.20f},
-                                                {0.30f, 0.20f, 0.12f},
-                                                {0.25f, 0.45f, 0.55f},
-                                                {0.45f, 0.62f, 0.35f},
-                                                {0.45f, 0.45f, 0.50f}};
-  model.push_back({{-0.18f, 0.70f, -0.17f},
-                   {0.36f, 0.32f, 0.02f},
-                   kApron[static_cast<int>(villagerRole(variant))]});
+
+  // An apron for the job: straps, bib, a tie round the waist, and a skirt
+  // with a pocket. The body's front is at z = -0.13.
+  constexpr glm::vec3 kApron[kVillagerRoles] = {{0.80f, 0.68f, 0.48f},  // farmer: canvas
+                                                {0.66f, 0.45f, 0.24f},  // woodcutter: leather
+                                                {0.35f, 0.62f, 0.75f},  // fisher
+                                                {0.90f, 0.90f, 0.84f},  // herbalist: linen
+                                                {0.52f, 0.52f, 0.58f}}; // tinker
+  const glm::vec3 cloth = kApron[static_cast<int>(villagerRole(variant))];
+  const glm::vec3 trim = cloth * 0.65f;
+  for (const float x : {-0.14f, 0.09f})
+    model.push_back({{x, 1.24f, -0.145f}, {0.05f, 0.16f, 0.015f}, trim});  // straps
+  model.push_back({{-0.14f, 1.02f, -0.15f}, {0.28f, 0.22f, 0.02f}, cloth});  // bib
+  model.push_back({{-0.265f, 0.96f, -0.155f}, {0.53f, 0.06f, 0.31f}, trim}); // waist tie
+  model.push_back({{-0.21f, 0.56f, -0.165f}, {0.42f, 0.40f, 0.02f}, cloth}); // skirt
+  model.push_back({{-0.12f, 0.70f, -0.175f}, {0.24f, 0.13f, 0.01f}, trim});  // pocket
   return model;
 }
