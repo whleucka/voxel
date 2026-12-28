@@ -20,6 +20,8 @@ struct ShotPlan {
   // The inventory opened over the world: inventory or enchanting (a table is put
   // beside the player and some enchanted things are given). Empty: not opened.
   std::string screen;
+  // A creative world, with this typed in the palette's search box (may be "").
+  std::optional<std::string> search;
   int mouse_x = -1, mouse_y = -1; // where the pointer hovers on it (< 0: nowhere)
   bool chill = false;            // the --spawn creature is slowed by Frost
   float swing = -1.0f;           // 0..1 through a swing at the moment of the shot; < 0: none

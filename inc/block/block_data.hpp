@@ -533,9 +533,10 @@ inline const glm::ivec2 kLilyPadTile = tileAfterCrops(37);
 inline const glm::ivec2 kEnchantTopTile = tileAfterCrops(38);
 inline const glm::ivec2 kEnchantSideTile = tileAfterCrops(39);
 
-// Shown flat in a slot (the plant's own picture), not as a little cube.
+// Shown flat in a slot (the plant's or crystal's own picture), not as a little cube.
 inline bool hasFlatIcon(BlockType type) {
-  return isPlant(type) || isTorch(type) || isLadder(type) || isLilyPad(type);
+  return isPlant(type) || isTorch(type) || isLadder(type) || isLilyPad(type) ||
+         type == BlockType::GLOW_CRYSTAL;
 }
 
 static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {

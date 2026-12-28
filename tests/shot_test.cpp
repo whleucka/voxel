@@ -104,3 +104,12 @@ TEST_CASE("writing a PNG to a file works, and a bad size or path is refused") {
   CHECK_FALSE(writePng(path, 3, 3, rgb));
   CHECK_FALSE(writePng("/no/such/dir/x.png", 2, 2, rgb));
 }
+
+TEST_CASE("--search opens the creative inventory, with or without words") {
+  std::string error;
+  const std::vector<std::string> args{"--shot", "a.png", "--search", ""};
+  const auto plan = parseShotArgs(args, error);
+  REQUIRE(plan);
+  CHECK(plan->screen == "inventory");
+  CHECK(plan->search == "");
+}

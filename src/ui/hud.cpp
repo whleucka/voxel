@@ -1,5 +1,6 @@
 #include "ui/menu_style.hpp"
 #include "ui/hud.hpp"
+#include "ui/palette.hpp"
 #include "block/block_data.hpp"
 #include "entity/player_model.hpp"
 #include "item/tools.hpp"
@@ -79,6 +80,17 @@ constexpr Sign kSigns[] = {
     {"##...##", "#+#.#+#", ".##.##.", "...-...", "...-...", "...-...", "..---.."}, // Bounty: a sprout
     {"....+++", "..+++-+", ".+++-++", ".++-++.", ".+-++..", ".-++...", "-......"}, // Featherlight
     {"..##-..", "#.+#-..", "#.+#-.#", "###+-.#", "..+#-##", "..+#-..", "..##-.."}, // Thorny: a cactus
+    {"...+##.", "..+##..", ".+##...", "+######", "...##-.", "..##-..", ".#-...."}, // Storm: a bolt
+    {".+##...", "#...#..", "...##..", "######+", ".......", "#####..", "....##."}, // Gust: wind
+    {".##.##.", "#+###+#", "#######", ".##-##.", "##.-.##", "##.-.##", "...--.."}, // Lucky: a clover
+    {"#..#..#", "##.#.##", ".#.#.#.", "..###..", "..###..", "...#...", "...-..."}, // Triple: three arrows
+    {"...+...", "..+##..", ".+###-.", "..+##..", ".+###-.", "+####--", "...-..."}, // Timber: a tree
+    {"...#...", "..+#...", "..+##..", ".+###-.", "+####--", "+###---", ".##---."}, // Molten: a drop
+    {"+++.+++", "+#-.+#-", ".......", "+++.+++", "+#-.+#-", ".......", "###.###"}, // Wide: a patch
+    {"...++..", "...+#..", "....#..", "....#..", "#...#..", "##.##..", ".###..."}, // Lure: a hook
+    {"....+#.", "....##.", ".++....", "+++#...", "+###.+.", ".##-...", "....+.."}, // Gills: bubbles
+    {"..###..", "..+##..", "..+##..", "#.+##..", "..+###.", "#.+####", "..-----"}, // Speedy: a boot
+    {".#.#.#.", "+#+#+##", "+#+#+##", "+######", ".+####-", "..+##-.", "..###-."}, // Mighty: a fist
 };
 static_assert(std::size(kSigns) == static_cast<size_t>(kLastEnchant));
 
@@ -462,20 +474,65 @@ void Hud::drawInventoryScreen(const HudLayout &layout, const Inventory::Slots &i
     drawTip(fg, layout, stackTip(stackAt(*hover)), mouse);
 }
 
-void Hud::drawPalette(const HudLayout &layout, const std::vector<ItemId> &items,
-                      glm::vec2 mouse) {
+bool Hud::drawPalette(const HudLayout &layout, const std::vector<ItemId> &items, int first,
+                      char *search, glm::vec2 mouse) {
   ImDrawList *dl = ImGui::GetBackgroundDrawList();
-  int count = static_cast<int>(items.size());
-  Rect panel = layout.palettePanel(count);
+  const int count = static_cast<int>(items.size());
+  const Rect panel = layout.palettePanel(), box = layout.paletteSearch();
   dl->AddRectFilled(ImVec2(panel.x, panel.y), ImVec2(panel.right(), panel.bottom()),
                     rgba(30, 30, 36, 0.92f), layout.slotSize() * 0.12f);
-  std::optional<int> hover = layout.hitTestPalette(mouse.x, mouse.y, count);
-  for (int i = 0; i < count; ++i)
-    drawSlot(dl, layout.paletteSlot(i, count), {items[i], 1}, hover && *hover == i, 1.0f, -1);
 
-  if (!hover) return;
-  const std::vector<TipLine> tip = {TipLine{stackName({items[*hover], 1})}};
-  drawTip(ImGui::GetForegroundDrawList(), layout, tip, mouse, true); // left: the panel is at the edge
+  // The one real widget here: a window just the size of the box.
+  const float size = std::round(box.h * 0.55f);
+  ImGui::SetNextWindowPos(ImVec2(box.x, box.y));
+  ImGui::SetNextWindowSize(ImVec2(box.w, box.h));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+  ImGui::Begin("##palette_search", nullptr,
+               ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground |
+                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                   ImGuiWindowFlags_NoNav);
+  ImGui::SetWindowFontScale(1.0f); // or it would scale last frame's size again
+  ImGui::SetWindowFontScale(size / ImGui::GetFontSize());
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                      ImVec2(size * 0.5f, (box.h - ImGui::GetFontSize()) * 0.5f));
+  const bool clear = search[0] != '\0';
+  ImGui::SetNextItemWidth(clear ? box.w - box.h : box.w);
+  bool changed = ImGui::InputTextWithHint("##search", "Search...", search, kPaletteSearchBytes);
+  if (clear) {
+    ImGui::SameLine(0, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+    if (ImGui::Button("x", ImVec2(box.h, box.h))) search[0] = '\0', changed = true;
+    ImGui::PopStyleVar();
+  }
+  ImGui::PopStyleVar();
+  ImGui::End();
+  ImGui::PopStyleVar(3);
+
+  const std::optional<int> hover = layout.hitTestPalette(mouse.x, mouse.y, first, count);
+  const int skipped = first * layout.paletteCols();
+  const int cells = layout.paletteCols() * layout.paletteVisibleRows();
+  for (int i = 0; i < cells && skipped + i < count; ++i)
+    drawSlot(dl, layout.paletteSlot(i), {items[skipped + i], 1}, hover && *hover == skipped + i, 1.0f, -1);
+  if (count == 0)
+    dl->AddText(nullptr, size, ImVec2(box.x, layout.paletteSlot(0).y), rgba(200, 200, 210, 0.8f),
+                "Nothing called that");
+
+  if (layout.paletteMaxScroll(count) > 0) {
+    const Rect track = layout.paletteTrack(), thumb = layout.paletteThumb(first, count);
+    const bool over = track.contains(mouse.x, mouse.y);
+    dl->AddRectFilled(ImVec2(track.x, track.y), ImVec2(track.right(), track.bottom()),
+                      rgba(0, 0, 0, 0.35f), track.w * 0.3f);
+    dl->AddRectFilled(ImVec2(thumb.x, thumb.y), ImVec2(thumb.right(), thumb.bottom()),
+                      over ? rgba(190, 190, 205, 1.0f) : rgba(130, 130, 145, 1.0f), track.w * 0.3f);
+  }
+
+  if (hover) {
+    const std::vector<TipLine> tip = {TipLine{stackName({items[*hover], 1})}};
+    drawTip(ImGui::GetForegroundDrawList(), layout, tip, mouse, true); // left: the panel is at the edge
+  }
+  return changed;
 }
 
 // ─── Furnace ───────────────────────────────────────────────────────────

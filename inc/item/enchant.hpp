@@ -64,6 +64,17 @@ constexpr int kPaydirtOdds = 2;        // Paydirt: one more from ore, one time i
 constexpr int kSwiftPercent = 150;     // Swift: digging speed
 constexpr int kSturdyOdds = 2;         // Sturdy: one use in this many costs nothing
 constexpr int kThornsDamage = 2;       // Thorns: to what hits the wearer
+constexpr float kStormRange = 6.0f;    // Storm: how far the lightning jumps
+constexpr size_t kStormJumps = 2;      // to this many monsters
+constexpr int kStormDamage = 3;        // and what it does to each
+constexpr float kGustPush = 2.2f;      // Gust: times the usual knock back
+constexpr float kGustLift = 1.5f;      // and up
+constexpr int kLuckyDropOdds = 2;         // Lucky: one more of a sure drop, one time in this
+constexpr float kTripleSpread = 9.0f;  // Triple: degrees between the arrows
+constexpr int kLurePercent = 40;       // Lure: of the usual wait for a bite
+constexpr int kGillsPercent = 300;     // Gills: how long a breath lasts
+constexpr int kSpeedyPercent = 125;    // Speedy: walking and running speed
+constexpr int kMightyPoints = 2;       // Mighty: more damage by hand, before power
 
 // ─── Naming and stats ──────────────────────────────────────────────────
 

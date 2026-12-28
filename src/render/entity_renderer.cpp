@@ -71,11 +71,13 @@ std::vector<ModelBox> makeArrow(Enchant e, bool flying) {
 }
 
 const std::vector<ModelBox> &arrowModel(Enchant e, bool flying) {
-  if (e != Enchant::Fire && e != Enchant::Frost) return entityType(EntityKind::Arrow).model;
-  static const std::vector<ModelBox> models[2][2] = {
+  if (e != Enchant::Fire && e != Enchant::Frost && e != Enchant::Storm)
+    return entityType(EntityKind::Arrow).model;
+  static const std::vector<ModelBox> models[3][2] = {
       {makeArrow(Enchant::Fire, false), makeArrow(Enchant::Fire, true)},
-      {makeArrow(Enchant::Frost, false), makeArrow(Enchant::Frost, true)}};
-  return models[e == Enchant::Frost][flying];
+      {makeArrow(Enchant::Frost, false), makeArrow(Enchant::Frost, true)},
+      {makeArrow(Enchant::Storm, false), makeArrow(Enchant::Storm, true)}};
+  return models[e == Enchant::Fire ? 0 : e == Enchant::Frost ? 1 : 2][flying];
 }
 
 } // namespace

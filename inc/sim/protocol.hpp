@@ -406,8 +406,9 @@ enum class Cue : uint8_t { DoorOpen, DoorClose, GateOpen, GateClose, BlockBreak,
                            BowShot,  // an arrow loosed
                            ArrowStick, // an arrow stuck in a block
                            Enchanted,  // the owner enchanted something
-                           Chill };    // Frost taking hold of a creature
-inline constexpr Cue kLastCue = Cue::Chill;
+                           Chill,      // Frost taking hold of a creature
+                           Zap };      // Storm's lightning jumping to a monster
+inline constexpr Cue kLastCue = Cue::Zap;
 struct SoundCue {
   Cue cue = Cue::DoorOpen;
   glm::vec3 position{0.0f};
@@ -443,6 +444,13 @@ struct CombatText {
   bool operator==(const CombatText &) const = default;
 };
 
+// Storm's lightning, jumping from what was hit to a monster nearby.
+struct Lightning {
+  glm::vec3 from{0.0f};
+  glm::vec3 to{0.0f};
+  bool operator==(const Lightning &) const = default;
+};
+
 using Event = std::variant<Joined, BlockChanged, PlayerJoined, PlayerLeft,
                            CommandRejected, InventoryContents, VitalsChanged,
                            Respawned, EntitySnapshot, KnockedBack, JoinRefused,
@@ -450,4 +458,4 @@ using Event = std::variant<Joined, BlockChanged, PlayerJoined, PlayerLeft,
                            ContainerView, ToolBroke, Caught, SleepState, Notice,
                            ChatMessage, Waypoints, Riding, MapPlayers,
                            SoundCue, JournalState, BlocksChanged, Exploded,
-                           ProgressState, CombatText, CoinState>;
+                           ProgressState, CombatText, CoinState, Lightning>;

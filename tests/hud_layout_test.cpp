@@ -1,6 +1,7 @@
 #include "doctest/doctest.h"
 #include "item/item.hpp"
 #include "ui/hud_layout.hpp"
+#include "ui/palette.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -112,23 +113,62 @@ TEST_CASE("hit-testing finds the slot under the cursor and nothing in gaps") {
 }
 
 TEST_CASE("the creative palette sits beside the inventory screen, on screen") {
-  int count = static_cast<int>(paletteItems().size());
+  const int count = static_cast<int>(paletteItems().size());
   for (auto [w, h] : kSizes) {
     CAPTURE(w);
     HudLayout l(w, h);
-    Rect panel = l.palettePanel(count);
+    const Rect panel = l.palettePanel();
     CHECK(inside(panel, w, h));
     CHECK_FALSE(overlaps(panel, l.screenPanel()));
-    for (int i = 0; i < count; ++i) {
-      Rect r = l.paletteSlot(i, count);
+    CHECK(l.paletteCols() >= 3);
+    CHECK(l.paletteVisibleRows() >= 5);
+    const int cells = l.paletteCols() * l.paletteVisibleRows();
+    for (int i = 0; i < cells; ++i) {
+      const Rect r = l.paletteSlot(i);
+      CHECK(r.w == l.slotSize());
       CHECK(r.x >= panel.x);
-      CHECK(r.right() <= panel.right());
+      CHECK(r.right() <= l.paletteTrack().x);
+      CHECK(r.y >= l.paletteSearch().bottom());
       CHECK(r.bottom() <= panel.bottom());
-      CHECK(l.hitTestPalette(r.center().x, r.center().y, count) == i);
+      CHECK(l.hitTestPalette(r.center().x, r.center().y, 0, count) == i);
+      CHECK(l.hitTestPalette(r.center().x, r.center().y, 2, count) == i + 2 * l.paletteCols());
       CHECK_FALSE(l.hitTestScreen(r.center().x, r.center().y));
     }
-    CHECK_FALSE(l.hitTestPalette(panel.x - 1, panel.y - 1, count));
+    CHECK_FALSE(l.hitTestPalette(panel.x - 1, panel.y - 1, 0, count));
   }
+}
+
+TEST_CASE("the palette scrolls to its last item and no further") {
+  const int count = static_cast<int>(paletteItems().size());
+  for (auto [w, h] : kSizes) {
+    CAPTURE(w);
+    HudLayout l(w, h);
+    const int most = l.paletteMaxScroll(count), cols = l.paletteCols();
+    REQUIRE(most > 0);
+    CHECK((most + l.paletteVisibleRows()) * cols >= count);
+    CHECK((most + l.paletteVisibleRows() - 1) * cols < count);
+    const Rect last = l.paletteSlot(count - 1 - most * cols);
+    CHECK(l.hitTestPalette(last.center().x, last.center().y, most, count) == count - 1);
+    // Dragging the thumb to where it's drawn scrolls to the same row.
+    for (int first : {0, most / 2, most})
+      CHECK(l.paletteScrollAt(l.paletteThumb(first, count).center().y, count) == first);
+    CHECK(l.paletteScrollAt(-100.0f, count) == 0);
+    CHECK(l.paletteScrollAt(h * 2, count) == most);
+    // A short list doesn't scroll, and there's nothing past its end.
+    CHECK(l.paletteMaxScroll(2) == 0);
+    CHECK_FALSE(l.hitTestPalette(l.paletteSlot(2).center().x, l.paletteSlot(2).center().y, 0, 2));
+  }
+}
+
+TEST_CASE("the palette's search finds every word, in any order and case") {
+  CHECK(paletteMatches("") == paletteItems());
+  CHECK(paletteMatches("   ") == paletteItems());
+  CHECK(paletteMatches("PICK iron") == std::vector<ItemId>{ItemId::IRON_PICKAXE});
+  const auto swords = paletteMatches("sword");
+  CHECK(swords.size() == 7);
+  CHECK(paletteMatches("glow cry") ==
+        std::vector<ItemId>{itemForBlock(BlockType::GLOW_CRYSTAL)});
+  CHECK(paletteMatches("zzz").empty());
 }
 
 TEST_CASE("the palette offers every item but unbreakable blocks") {

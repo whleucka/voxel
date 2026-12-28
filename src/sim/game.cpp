@@ -1,5 +1,6 @@
 #include "sim/game.hpp"
 #include "item/enchant.hpp"
+#include "item/smelting.hpp"
 #include "biome/caves.hpp"
 #include "entity/horse.hpp"
 #include "block/block_data.hpp"
@@ -437,12 +438,20 @@ void Game::sendInventory(Client &client, PlayerState &ps) {
   // loaded save) ends here, so this is where items count as seen.
   for (const ItemStack &s : ps.inventory.slots()) see(ps.seen, s.id);
   for (const ItemStack &s : ps.inventory.armor()) see(ps.seen, s.id);
+  refreshBreath(ps); // a helmet on or off
   client.link->deliver(InventoryContents{ps.inventory.slots(), ps.inventory.armor()});
   SeenItems fresh = ps.seen & ~ps.seen_sent;
   if (fresh.any()) {
     client.link->deliver(KnownItems{seenList(fresh)});
     ps.seen_sent |= fresh;
   }
+}
+
+void Game::refreshBreath(PlayerState &ps) {
+  const bool gills = ps.inventory.slot(kArmorSlot0 + static_cast<int>(ArmorPiece::Helmet)).enchant ==
+                     Enchant::Gills;
+  ps.vitals.setBreathPercent((hasFeat(ps, Feat::Otter) ? kOtterBreathPercent : 100) *
+                             (gills ? kGillsPercent : 100) / 100);
 }
 
 Inventory Game::starterKit() {
@@ -852,10 +861,13 @@ void Game::killEntity(EntityId id) {
   std::uniform_real_distribution<float> side(-1.0f, 1.0f);
   std::uniform_real_distribution<float> roll(0.0f, 1.0f);
   glm::vec3 at = e->body.position + glm::vec3(0.0f, 0.3f, 0.0f);
-  for (const ItemStack &drop : def.drops)
+  const bool lucky = e->lucky && killCredited(*e);
+  for (ItemStack drop : def.drops) {
+    if (lucky && std::uniform_int_distribution<int>(1, kLuckyDropOdds)(rng_) == 1) ++drop.count;
     dropItem(drop, at, {side(rng_), 4.0f, side(rng_)}, kBreakDropDelayMs);
+  }
   for (const ChanceDrop &drop : def.chance_drops)
-    if (roll(rng_) < drop.chance)
+    if (roll(rng_) < drop.chance || (lucky && roll(rng_) < drop.chance)) // Lucky: a second go
       dropItem(drop.stack, at, {side(rng_), 4.0f, side(rng_)}, kBreakDropDelayMs);
   // An elite's prize: gems, more and better the higher it was.
   if (e->elite && killCredited(*e)) {
@@ -1073,7 +1085,7 @@ void Game::apply(Client &client, const Join &cmd) {
   client.link->deliver(Joined{joined.id, joined.position, joined.yaw, joined.pitch,
                               joined.selected_slot, joined.fly, mode_});
   sendInventory(client, joined);
-  joined.vitals.setBreathPercent(hasFeat(joined, Feat::Otter) ? kOtterBreathPercent : 100);
+  refreshBreath(joined);
   client.link->deliver(ProgressState{joined.xp, 0, XpSource::Mining, joined.feats});
   client.link->deliver(CoinState{joined.coins, 0});
   if (rules().xp && featWaiting(joined.feats, levelFor(joined.xp)))
@@ -1222,6 +1234,15 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
   crops_.erase(cmd.pos);
   soil_.erase(cmd.pos);
 
+  // Timber and Wide take more with it, for the one use; crouch for just one.
+  if (!ps->crouch) {
+    std::vector<glm::ivec3> more;
+    if (enchant == Enchant::Timber && natural && isTreeLog(dug)) more = treeFrom(cmd.pos, dug);
+    if (enchant == Enchant::Wide && natural && toughness(dug).best == ToolKind::Shovel)
+      more = patchAround(cmd.pos, *ps);
+    for (glm::ivec3 pos : more) breakWith(*ps, pos, held);
+  }
+
   // Survival: collect the drop, if the tool was good enough for it; a crop
   // gives its harvest.
   if (!rules().block_drops) return;
@@ -1247,6 +1268,8 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
     if (natural && isOre(target) && enchant == Enchant::Paydirt &&
         std::uniform_int_distribution<int>(1, kPaydirtOdds)(rng_) == 1)
       ++got.count;
+    if (isOre(target) && enchant == Enchant::Molten)
+      if (const std::optional<ItemId> ingot = smeltResult(got.id)) got.id = *ingot;
     giveOrDrop(*ps, got, cmd.pos);
   }
   // What's picked at once (crops, plants, torches) doesn't wear the tool.
@@ -1254,6 +1277,92 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
   sendInventory(client, *ps);
   if (ripe) awardXp(*ps, kXpHarvest, XpSource::Farming);
   else if (natural && dropsWith(dug, held)) awardXp(*ps, xpForBlock(dug), XpSource::Mining);
+}
+
+void Game::breakWith(PlayerState &ps, glm::ivec3 pos, ItemId held) {
+  const BlockType b = world_.getBlockAt(glm::vec3(pos) + 0.5f);
+  clearBlock(pos);
+  popDoorAbove(pos);
+  popBedAbove(pos);
+  popCropAbove(pos);
+  popUnsupported(pos);
+  crops_.erase(pos);
+  soil_.erase(pos);
+  // A felled tree's leaves are lost: there'd be a pack full of them.
+  if (!rules().block_drops || isTreeLeaf(b) || !dropsWith(b, held)) return;
+  if (auto drop = dropOf(b)) giveOrDrop(ps, {*drop, 1}, pos);
+}
+
+std::vector<glm::ivec3> Game::treeFrom(glm::ivec3 cut, BlockType log) const {
+  constexpr size_t kMostLogs = 96, kMostLeaves = 400;
+  constexpr int kReach = 7;     // sideways from the cut
+  constexpr int kLeafSteps = 4; // from the nearest of its logs
+  constexpr int kOthers = 3;    // leaves this near another tree's log are that tree's
+  auto at = [&](glm::ivec3 p) { return world_.getBlockAt(glm::vec3(p) + 0.5f); };
+  auto near = [&](glm::ivec3 p) {
+    return p.y >= 0 && p.y < kChunkHeight && std::abs(p.x - cut.x) <= kReach &&
+           std::abs(p.z - cut.z) <= kReach;
+  };
+  std::vector<glm::ivec3> logs{cut};
+  auto has = [](const std::vector<glm::ivec3> &all, glm::ivec3 p) {
+    return std::find(all.begin(), all.end(), p) != all.end();
+  };
+  for (size_t i = 0; i < logs.size() && logs.size() < kMostLogs; ++i)
+    for (int dy = -1; dy <= 1; ++dy)
+      for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx) {
+          const glm::ivec3 p = logs[i] + glm::ivec3(dx, dy, dz);
+          if (near(p) && at(p) == log && !world_.edited(p) && !has(logs, p)) logs.push_back(p);
+        }
+
+  std::vector<glm::ivec3> leaves, edge = logs;
+  for (int step = 0; step < kLeafSteps; ++step) {
+    std::vector<glm::ivec3> next;
+    for (glm::ivec3 from : edge)
+      for (glm::ivec3 d : {glm::ivec3{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+        const glm::ivec3 p = from + d;
+        if (leaves.size() >= kMostLeaves || !near(p) || !isTreeLeaf(at(p)) || world_.edited(p) ||
+            has(leaves, p))
+          continue;
+        leaves.push_back(p);
+        next.push_back(p);
+      }
+    edge = std::move(next);
+  }
+  std::erase_if(leaves, [&](glm::ivec3 leaf) {
+    for (int dy = -kOthers; dy <= kOthers; ++dy)
+      for (int dz = -kOthers; dz <= kOthers; ++dz)
+        for (int dx = -kOthers; dx <= kOthers; ++dx) {
+          const glm::ivec3 p = leaf + glm::ivec3(dx, dy, dz);
+          if (isTreeLog(at(p)) && !has(logs, p)) return true;
+        }
+    return false;
+  });
+
+  logs.erase(logs.begin()); // the cut one is gone already
+  logs.insert(logs.end(), leaves.begin(), leaves.end());
+  return logs;
+}
+
+std::vector<glm::ivec3> Game::patchAround(glm::ivec3 pos, const PlayerState &ps) const {
+  // Flat when they look well up or down, else a wall across their way, which
+  // never goes below their feet.
+  const glm::vec3 look = glm::abs(aimDirection(ps.yaw, ps.pitch));
+  const int across = look.y > 0.7f ? 1 : look.x > look.z ? 0 : 2;
+  const int floor = static_cast<int>(std::floor(ps.position.y + 0.01f));
+  std::vector<glm::ivec3> out;
+  for (int a = -1; a <= 1; ++a)
+    for (int b = -1; b <= 1; ++b) {
+      if (a == 0 && b == 0) continue;
+      glm::ivec3 p = pos;
+      p[(across + 1) % 3] += a;
+      p[(across + 2) % 3] += b;
+      if (p.y < 0 || p.y >= kChunkHeight || world_.edited(p)) continue;
+      if (across != 1 && p.y < floor && pos.y >= floor) continue;
+      const BlockType type = world_.getBlockAt(glm::vec3(p) + 0.5f);
+      if (toughness(type).best == ToolKind::Shovel && !isFarmland(type)) out.push_back(p);
+    }
+  return out;
 }
 
 void Game::apply(Client &client, const StartBreak &cmd) {
@@ -1667,7 +1776,7 @@ void Game::apply(Client &client, const ChooseFeat &cmd) {
   const Feat feat = static_cast<Feat>(cmd.feat);
   if (levelFor(ps->xp) < tierLevel(featTier(feat))) return reject(client, "feat: not yet");
   ps->feats = chooseFeat(ps->feats, feat);
-  ps->vitals.setBreathPercent(hasFeat(*ps, Feat::Otter) ? kOtterBreathPercent : 100);
+  refreshBreath(*ps);
   client.link->deliver(ProgressState{ps->xp, 0, XpSource::Mining, ps->feats});
 }
 
@@ -2405,6 +2514,19 @@ void Game::apply(Client &client, const FireBow &cmd) {
   arrow.arrow_enchant = ps->inventory.slot(ps->selected_slot).enchant;
   arrow.arrow_points = arrowPoints(draw) +
                        (arrow.arrow_enchant == Enchant::Frost ? kFrostPoints : 0);
+  if (arrow.arrow_enchant == Enchant::Triple) // one more each side, at half the strength
+    for (float off : {-kTripleSpread, kTripleSpread}) {
+      const glm::vec3 way = aimDirection(ps->yaw + off, ps->pitch);
+      const auto extra = entities_.spawn(EntityKind::Arrow, ps->eyePosition() + way * 0.5f);
+      if (!extra) break; // too crowded: just the one
+      Entity &beside = *entities_.find(*extra);
+      beside.owner = ps->id;
+      beside.body.velocity = way * arrowSpeed(draw);
+      beside.yaw = arrowYaw(way);
+      beside.pitch = arrowPitch(way);
+      beside.arrow_enchant = Enchant::Triple;
+      beside.arrow_points = std::max(1, arrowPoints(draw) / 2);
+    }
   if (survival) {
     ps->inventory.take(arrow_slot, 1);
     spendUse(client, *ps); // the bow wears
@@ -2631,6 +2753,7 @@ void Game::arrowHits(EntityId arrow_id, EntityId victim_id) {
   }
   broadcast(SoundCue{e->health <= 0 ? Cue::KnockOut : Cue::Punch, middle});
   if (e->health <= 0) killEntity(victim_id);
+  if (enchant == Enchant::Storm) storm(middle, victim_id, owner);
 }
 
 void Game::apply(Client &client, const SetTimeOfDay &cmd) {
@@ -2925,6 +3048,8 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
   const ItemStack in_hand = working(ps->inventory.slot(ps->selected_slot)); // worn out: a bare hand
   const ItemId held = in_hand.id;
   const Enchant enchant = in_hand.enchant;
+  const bool mighty = ps->inventory.slot(kArmorSlot0 + static_cast<int>(ArmorPiece::Gloves)).enchant ==
+                      Enchant::Mighty;
   int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
   if (hasFeat(*ps, Feat::MonsterHunter) && (isEnemy(e->kind) || isAggressive(e->kind)))
     power = power * kHunterPercent / 100;
@@ -2943,7 +3068,8 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
     power = power * kSwingCritPercent / 100;
     combatText(CombatWord::Crit, middle);
   }
-  e->damage_carry += (attackDamage(held) + (enchant == Enchant::Frost ? kFrostPoints : 0)) * power;
+  e->damage_carry += (attackDamage(held) + (enchant == Enchant::Frost ? kFrostPoints : 0) +
+                      (mighty ? kMightyPoints : 0)) * power;
   e->health -= std::max(1, e->damage_carry / 100); // a hit always tells
   e->damage_carry %= 100;
   e->last_hit_by = ps->id;
@@ -2961,8 +3087,9 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
     float yaw = glm::radians(ps->yaw);
     away = {std::cos(yaw), std::sin(yaw)};
   }
-  away = glm::normalize(away) * kKnockback;
-  e->body.velocity = {away.x, kKnockUp, away.y};
+  const bool gust = enchant == Enchant::Gust;
+  away = glm::normalize(away) * kKnockback * (gust ? kGustPush : 1.0f);
+  e->body.velocity = {away.x, kKnockUp * (gust ? kGustLift : 1.0f), away.y};
   e->body.on_ground = false;
   if (isAggressive(e->kind)) { // it fights back
     e->angry_ms = kAngryMs;
@@ -2977,9 +3104,37 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
                                                           : Cue::Punch;
   broadcast(SoundCue{hit, e->body.position + glm::vec3(0.0f, e->body.height / 2, 0.0f)});
   if (e->health <= 0) killEntity(cmd.id);
+  if (enchant == Enchant::Storm) storm(middle, cmd.id, ps->id);
+}
+
+void Game::storm(glm::vec3 from, EntityId struck, PlayerId by) {
+  std::vector<std::pair<float, EntityId>> near;
+  for (const auto &[id, e] : entities_.all()) {
+    if (id == struck || e.pet || e.health <= 0) continue;
+    if (!isEnemy(e.kind) && !(isAggressive(e.kind) && e.angry_ms > 0)) continue;
+    const float away = glm::distance(e.body.position, from);
+    if (away <= kStormRange) near.push_back({away, id});
+  }
+  std::sort(near.begin(), near.end());
+  if (near.size() > kStormJumps) near.resize(kStormJumps);
+  for (const auto &[away, id] : near) {
+    Entity &e = *entities_.find(id);
+    const glm::vec3 to = e.body.position + glm::vec3(0.0f, e.body.height / 2, 0.0f);
+    e.health -= kStormDamage;
+    e.last_hit_by = by;
+    e.last_hit_age_ms = e.age_ms;
+    e.hurt_ms = kHurtFlashMs;
+    e.lucky = false;
+    broadcast(Lightning{from, to});
+    broadcast(SoundCue{Cue::Zap, to});
+    if (e.health > 0) continue;
+    broadcast(SoundCue{Cue::KnockOut, to});
+    killEntity(id);
+  }
 }
 
 void Game::enchantHit(Entity &e, Enchant enchant) {
+  e.lucky = enchant == Enchant::Lucky;
   if (enchant == Enchant::Fire) e.burning_ms = std::max(e.burning_ms, kEnchantBurnMs);
   if (enchant == Enchant::Frost) {
     if (e.chill_ms == 0) broadcast(SoundCue{Cue::Chill, e.body.position});
@@ -3352,7 +3507,8 @@ void Game::tickFishing() {
       bool near = false;
       for (const auto &[id, e] : entities_.all())
         near |= isFish(e.kind) && glm::distance(e.body.position, body.position) <= kFishNearBobber;
-      line.bite_at_ms = now + biteWaitMs(rng_, near);
+      const bool lure = ps.inventory.slot(ps.selected_slot).enchant == Enchant::Lure;
+      line.bite_at_ms = now + biteWaitMs(rng_, near) * (lure ? kLurePercent : 100) / 100;
     };
     if (line.bite_at_ms == 0) rollWait();
     if (line.window_end_ms == 0 && now >= line.bite_at_ms) {
@@ -3461,7 +3617,7 @@ void Game::awardXp(PlayerState &ps, uint32_t amount, XpSource source) {
   const int after = levelFor(ps.xp);
   if (after == before) return;
   ps.vitals.levelUp(after);
-  ps.vitals.setBreathPercent(hasFeat(ps, Feat::Otter) ? kOtterBreathPercent : 100);
+  refreshBreath(ps);
   if (before / 5 != after / 5 && after / 5 <= kFeatTiers) // 5, 10 or 15 passed
     for (Client &client : clients)
       if (playerFor(client) == &ps)

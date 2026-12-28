@@ -259,7 +259,8 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     const bool known = a == "--shot" || a == "--view" || a == "--hold" || a == "--swing" ||
                        a == "--spin" || a == "--pitch" || a == "--wait" || a == "--size" ||
                        a == "--seed" || a == "--spawn" || a == "--draw" || a == "--gallery" ||
-                       a == "--title" || a == "--screen" || a == "--mouse";
+                       a == "--title" || a == "--screen" || a == "--mouse" ||
+                       a == "--search";
     if (!known) return bad("unknown argument " + a);
     const std::string *v = value();
     if (!v) return bad(a + " needs a value");
@@ -281,6 +282,9 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
     } else if (a == "--screen") {
       if (*v != "inventory" && *v != "enchanting") return bad("--screen is inventory or enchanting");
       plan.screen = *v;
+    } else if (a == "--search") {
+      plan.search = *v;
+      if (plan.screen.empty()) plan.screen = "inventory";
     } else if (a == "--mouse") {
       uint32_t x = 0, y = 0;
       const size_t comma = v->find(',');

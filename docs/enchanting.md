@@ -41,8 +41,23 @@ ingredient.
 | **Bounty** | hoes | 1 extra from a ripe crop you pick while holding the hoe | 4 glow crystals, 4 compost, 8 wheat |
 | **Featherlight** | boots | falls hurt half as much | 4 glow crystals, 12 feathers, 4 wool |
 | **Thorny** | chestplates | a creature that hits you up close takes 2 damage (arrows don't count) | 4 glow crystals, 8 cactus, 4 bones |
+| **Storm** | swords, bows | lightning jumps from what you hit to the 2 nearest monsters within 6 blocks, for 3 damage each | 4 glow crystals, 2 emeralds, 8 copper ingots |
+| **Gust** | swords | knocks things back more than twice as hard, and higher | 4 glow crystals, 6 feathers, 4 sea shells |
+| **Lucky** | swords, bows | a creature's sure drop is often 1 more, and its rare ones get a second chance | 4 glow crystals, 8 sweet petals, 2 gold ingots |
+| **Triple** | bows | three arrows in a fan for one arrow and one use; the outer two hit half as hard | 4 glow crystals, 16 arrows, 1 ruby |
+| **Timber** | axes | cut one log and the whole tree comes down | 4 glow crystals, 16 logs of any kind, 2 iron ingots |
+| **Molten** | pickaxes | iron, copper and gold ore give ingots | 4 glow crystals, 16 coal or charcoal, 2 obsidian |
+| **Wide** | shovels | digs 3 by 3: flat when you look up or down, else like a wall | 4 glow crystals, 16 sand, 4 iron ingots |
+| **Lure** | fishing rods | fish bite in less than half the time | 4 glow crystals, 2 raw fish of any kind, 8 berries |
+| **Gills** | helmets | a breath lasts three times as long | 4 glow crystals, 6 sea shells, 1 raw glowfin |
+| **Speedy** | leggings | walk and run a quarter faster | 4 glow crystals, 8 carrots, 4 copper ingots |
+| **Mighty** | gloves | 2 more damage by hand, with a weapon or without (not arrows) | 4 glow crystals, 4 cooked meat, 4 iron ingots |
 
-Paydirt only works on the world's own ore, not ore someone has placed.
+Paydirt only works on the world's own ore, not ore someone has placed. In the
+same way, Timber only fells trees that grew there and Wide only digs the
+world's own earth, so neither harms anything you've built. **Crouch** to take
+just the one block. A felled tree's logs go in your inventory; its leaves are
+lost.
 
 ## Finding the ingredients
 
@@ -51,6 +66,8 @@ Paydirt only works on the world's own ore, not ore someone has placed.
 *   **Obsidian:** where water has met lava, such as under a waterfall that
     reaches the lava sea. You need an iron pickaxe or better.
 *   **Snow:** dig it in the snowy places.
+*   **Glowfin:** fish in cave pools.
+*   **Sweet petals:** a Blossom Deer's thank-you for a snack.
 *   **Compost:** 4 leaves of any kind, crafted anywhere.
 *   **Bones:** [skeletons](combat.md#skeletons) drop them.
 *   **Cactus** grows in the desert, chickens drop **feathers**, and a fed
@@ -100,7 +117,7 @@ A gem tool keeps its own trick and can be enchanted too.
 *   An enchanted tool, sword, bow or rod still wears out, but it doesn't break.
     You can [mend it](#mending-enchanted-tools).
 *   Armor keeps its enchantment when you repair it. With no armor points left,
-    Thorny stops working until you do. Featherlight carries on.
+    Thorny stops working until you do. The others carry on.
 *   Enchanted things are never used up in crafting, sold to villagers or given
     in a swap.
 *   In survival, each enchantment earns a little XP.

@@ -33,6 +33,31 @@ std::span<const EnchantDef> enchants() {
        {crystals(), {{ItemId::FEATHER}, 12}, {{ItemId::WOOL}, 4}}},
       {Enchant::Thorns, "Thorny", "Chestplates", "Hurts creatures that hit you", 110, 200, 90,
        {crystals(), {{block(BlockType::CACTUS)}, 8}, {{ItemId::BONE}, 4}}},
+      {Enchant::Storm, "Storm", "Swords and bows", "Lightning jumps to monsters nearby", 255, 245, 110,
+       {crystals(), {{ItemId::EMERALD}, 2}, {{ItemId::COPPER_INGOT}, 8}}},
+      {Enchant::Gust, "Gust", "Swords", "Sends what it hits flying", 170, 235, 235,
+       {crystals(), {{ItemId::FEATHER}, 6}, {{ItemId::SEA_SHELL}, 4}}},
+      {Enchant::Lucky, "Lucky", "Swords and bows", "Creatures often drop more", 90, 220, 90,
+       {crystals(), {{ItemId::SWEET_PETALS}, 8}, {{ItemId::GOLD_INGOT}, 2}}},
+      {Enchant::Triple, "Triple", "Bows", "Three arrows for the price of one", 255, 120, 130,
+       {crystals(), {{ItemId::ARROW}, 16}, {{ItemId::RUBY}, 1}}},
+      {Enchant::Timber, "Timber", "Axes", "Fells a whole tree at once", 205, 145, 85,
+       {crystals(), {{block(BlockType::OAK_LOG), block(BlockType::PINE_LOG),
+                      block(BlockType::PALM_LOG), block(BlockType::CHERRY_LOG)}, 16},
+        {{ItemId::IRON_INGOT}, 2}}},
+      {Enchant::Molten, "Molten", "Pickaxes", "Ore comes out already smelted", 255, 95, 60,
+       {crystals(), {{ItemId::COAL, ItemId::CHARCOAL}, 16}, {{block(BlockType::OBSIDIAN)}, 2}}},
+      {Enchant::Wide, "Wide", "Shovels", "Digs a 3 by 3 patch", 225, 190, 130,
+       {crystals(), {{block(BlockType::SAND)}, 16}, {{ItemId::IRON_INGOT}, 4}}},
+      {Enchant::Lure, "Lure", "Fishing rods", "Fish bite much sooner", 90, 160, 255,
+       {crystals(), {{ItemId::RAW_PEBBLEFISH, ItemId::RAW_SUNFIN, ItemId::RAW_GLOWFIN}, 2},
+        {{ItemId::BERRIES}, 8}}},
+      {Enchant::Gills, "Gills", "Helmets", "Hold your breath far longer", 70, 200, 190,
+       {crystals(), {{ItemId::SEA_SHELL}, 6}, {{ItemId::RAW_GLOWFIN}, 1}}},
+      {Enchant::Speedy, "Speedy", "Leggings", "Walk and run faster", 255, 170, 230,
+       {crystals(), {{ItemId::CARROT}, 8}, {{ItemId::COPPER_INGOT}, 4}}},
+      {Enchant::Mighty, "Mighty", "Gloves", "Hit harder with anything", 230, 90, 90,
+       {crystals(), {{ItemId::COOKED_MEAT}, 4}, {{ItemId::IRON_INGOT}, 4}}},
   };
   return all;
 }
@@ -47,6 +72,8 @@ bool enchantFits(Enchant e, ItemId id) {
   switch (e) {
   case Enchant::None: return false;
   case Enchant::Fire:
+  case Enchant::Storm:
+  case Enchant::Lucky:
   case Enchant::Frost: return kind == ToolKind::Sword || id == ItemId::BOW;
   case Enchant::Paydirt: return kind == ToolKind::Pickaxe;
   case Enchant::Swift:
@@ -56,6 +83,15 @@ bool enchantFits(Enchant e, ItemId id) {
   case Enchant::Bounty: return kind == ToolKind::Hoe;
   case Enchant::FeatherFall: return armor && armor->piece == ArmorPiece::Boots;
   case Enchant::Thorns: return armor && armor->piece == ArmorPiece::Chestplate;
+  case Enchant::Gust: return kind == ToolKind::Sword;
+  case Enchant::Triple: return id == ItemId::BOW;
+  case Enchant::Timber: return kind == ToolKind::Axe;
+  case Enchant::Molten: return kind == ToolKind::Pickaxe;
+  case Enchant::Wide: return kind == ToolKind::Shovel;
+  case Enchant::Lure: return id == ItemId::FISHING_ROD;
+  case Enchant::Gills: return armor && armor->piece == ArmorPiece::Helmet;
+  case Enchant::Speedy: return armor && armor->piece == ArmorPiece::Leggings;
+  case Enchant::Mighty: return armor && armor->piece == ArmorPiece::Gloves;
   }
   return false;
 }

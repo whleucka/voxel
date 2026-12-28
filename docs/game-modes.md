@@ -23,7 +23,8 @@ changeable from the world list.
 *   **Survival:** break blocks to collect them, place them to use them up,
     and watch your health, stamina and breath. No flying.
 *   **Creative:** fly, place without running out, pick any item from the
-    palette beside the inventory, and nothing can hurt you.
+    palette beside the inventory, and nothing can hurt you. Type in its box
+    to search ("iron pick"), or scroll with the wheel or the bar.
 
 ### Difficulty and food
 

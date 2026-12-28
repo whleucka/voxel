@@ -6,7 +6,7 @@
 
 Fights roll a d20, like a tabletop game. Your swing misses on a 1 and crits on a 20 (a sword on 19 or 20 too) for double damage, and every hit does between 80% and 120% of your weapon's damage. A creature above your level is harder to hit: ten levels up, about 30% of swings miss. Creatures roll too: theirs miss on a 1 and hit half as hard again on a 20. "Miss", "Crit!", "Blocked", "Missed" and "Ouch!" float up to tell you how it went.
 
-Swords, bows and chestplates can be [enchanted](enchanting.md).
+Swords, bows and armor can be [enchanted](enchanting.md).
 
 ## Coins
 

@@ -35,6 +35,7 @@ struct Entity {
   int burning_ms = 0;   // set alight (a ruby sword): time left
   int burn_tick_ms = 0; // toward the next point of burn damage
   int chill_ms = 0;     // slowed by Frost: time left
+  bool lucky = false;   // last hit with Lucky: it may drop more
   int age_ms = 0;
   int attack_cooldown_ms = 0; // enemies: until the next contact hit
   std::unique_ptr<Brain> brain;

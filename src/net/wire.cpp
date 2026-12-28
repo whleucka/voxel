@@ -264,6 +264,7 @@ template <class IO> void fields(IO &io, ProgressState &m) {
   m.source = source <= static_cast<uint8_t>(kLastXpSource) ? static_cast<XpSource>(source)
                                                            : XpSource::Mining;
 }
+template <class IO> void fields(IO &io, Lightning &m) { io(m.from, m.to); }
 template <class IO> void fields(IO &io, CombatText &m) {
   uint8_t word = static_cast<uint8_t>(m.word);
   io(word, m.position, m.player);

@@ -32,7 +32,8 @@ tilling, planting and launching a boat. Lit TNT fizzes, and its boom
 carries 48 blocks. Hits on creatures punch (or slash, with a sword), the last
 one thumps, and so does an enemy's hit on you. Throwing something, eating, a
 tool snapping and a furnace's door are heard nearby too, and so is the icy
-tinkle when Frost takes hold of a creature, just after the hit. Only you hear
-items coming into your inventory (gems and ingots jingle), crafting, the
-shimmer of an item being enchanted, and the inventory and journal opening and
-turning pages. Effects follow the Effects slider, or `sfx-volume`.
+tinkle when Frost takes hold of a creature, just after the hit, and the crackle
+when Storm's lightning jumps to a monster. Only you hear items coming into your
+inventory (gems and ingots jingle), crafting, the shimmer of an item being
+enchanted, and the inventory and journal opening and turning pages. Effects
+follow the Effects slider, or `sfx-volume`.

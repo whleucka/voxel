@@ -1058,3 +1058,253 @@ TEST_CASE_FIXTURE(MagicGame, "enchant: mending works across a chest, both ways")
     if (const auto *v = std::get_if<ContainerView>(&e)) left = v->slots.at(1);
   CHECK(left == ItemStack{itemForBlock(BlockType::COBBLESTONE), 1});
 }
+
+// ─── The second batch ──────────────────────────────────────────────────
+
+namespace {
+
+int dropped(Game &game, ItemId id) {
+  int n = 0;
+  for (const auto &[eid, e] : game.entities().all())
+    if (e.kind == EntityKind::DroppedItem && e.item.id == id) n += e.item.count;
+  return n;
+}
+
+// Clear air high above the strip, for trees and walls that "grew" there:
+// `fill` leaves no edit behind, setBlockAt does.
+struct MagicGrove : MagicGame {
+  MagicGrove() { fill(game.world(), {1, ground + 1, 1}, {14, ground + 14, 14}, BlockType::AIR); }
+  void tree(int x, int z) {
+    fill(game.world(), {x - 1, ground + 4, z - 1}, {x + 1, ground + 6, z + 1}, BlockType::OAK_LEAF);
+    fill(game.world(), {x, ground + 1, z}, {x, ground + 5, z}, BlockType::OAK_LOG);
+  }
+  int blocks(BlockType b) {
+    int n = 0;
+    for (int x = 1; x <= 14; ++x)
+      for (int z = 1; z <= 14; ++z)
+        for (int y = ground + 1; y <= ground + 14; ++y) n += at({x, y, z}) == b;
+    return n;
+  }
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(MagicGrove, "enchant: Timber fells the whole tree for one use") {
+  tree(5, 6);
+  wield(ItemId::IRON_AXE, Enchant::Timber);
+  mine({5, ground + 2, 6}); // a block up: the stump comes too
+  CHECK(blocks(BlockType::OAK_LOG) == 0);
+  CHECK(blocks(BlockType::OAK_LEAF) == 0);
+  CHECK(count(itemForBlock(BlockType::OAK_LOG)) == 5);
+  CHECK(count(itemForBlock(BlockType::OAK_LEAF)) == 0);
+  CHECK(held().wear == 1);
+}
+
+TEST_CASE_FIXTURE(MagicGrove, "enchant: Timber leaves builds and other trees alone") {
+  tree(5, 6);
+  tree(11, 6);
+  const int theirs = blocks(BlockType::OAK_LEAF) / 2;
+  const glm::ivec3 beam{4, ground + 1, 6};
+  game.world().setBlockAt(beam, BlockType::OAK_LOG); // someone put it there
+  wield(ItemId::IRON_AXE, Enchant::Timber);
+  mine({5, ground + 1, 6});
+  CHECK(at(beam) == BlockType::OAK_LOG);
+  CHECK(blocks(BlockType::OAK_LOG) == 6);
+  CHECK(blocks(BlockType::OAK_LEAF) >= theirs);
+  // And a log that was put there brings nothing down with it.
+  tree(5, 6);
+  game.world().setBlockAt({5, ground + 1, 6}, BlockType::OAK_LOG);
+  mine({5, ground + 1, 6});
+  CHECK(at({5, ground + 2, 6}) == BlockType::OAK_LOG);
+}
+
+TEST_CASE_FIXTURE(MagicGrove, "enchant: crouching, or a plain axe, takes just the one log") {
+  tree(5, 6);
+  wield(ItemId::IRON_AXE);
+  mine({5, ground + 1, 6});
+  CHECK(blocks(BlockType::OAK_LOG) == 4);
+  wield(ItemId::IRON_AXE, Enchant::Timber);
+  me().crouch = true;
+  mine({5, ground + 2, 6});
+  CHECK(blocks(BlockType::OAK_LOG) == 3);
+}
+
+TEST_CASE_FIXTURE(MagicGrove, "enchant: Wide digs a wall of earth, never below your feet") {
+  fill(game.world(), {2, ground, 5}, {9, ground + 4, 6}, BlockType::DIRT);
+  const glm::ivec3 kept{4, ground + 3, 6};
+  game.world().setBlockAt(kept, BlockType::DIRT); // someone's wall
+  fill(game.world(), {6, ground + 3, 6}, {6, ground + 3, 6}, BlockType::STONE);
+  const int before = blocks(BlockType::DIRT);
+  wield(ItemId::IRON_SHOVEL, Enchant::Wide);
+  mine({5, ground + 2, 6}); // looking along -Z
+  CHECK(blocks(BlockType::DIRT) == before - 7);
+  CHECK(at(kept) == BlockType::DIRT);
+  CHECK(at({6, ground + 3, 6}) == BlockType::STONE);
+  CHECK(at({5, ground + 2, 5}) == BlockType::DIRT); // one deep
+  CHECK(count(itemForBlock(BlockType::DIRT)) == 7);
+  CHECK(held().wear == 1);
+  mine({8, ground + 1, 6});
+  CHECK(at({8, ground, 6}) == BlockType::DIRT); // the floor
+}
+
+TEST_CASE_FIXTURE(MagicGrove, "enchant: Wide digs flat looking down, and spares a farm") {
+  fill(game.world(), {3, ground, 5}, {8, ground, 10}, BlockType::DIRT);
+  fill(game.world(), {4, ground, 6}, {4, ground, 6}, BlockType::FARMLAND_WET);
+  moveTo(me_pos, -90.0f, -80.0f);
+  wield(ItemId::IRON_SHOVEL, Enchant::Wide);
+  mine({5, ground, 7});
+  CHECK(at({6, ground, 8}) == BlockType::AIR);
+  CHECK(at({4, ground, 8}) == BlockType::AIR);
+  CHECK(at({4, ground, 6}) == BlockType::FARMLAND_WET);
+}
+
+TEST_CASE_FIXTURE(MagicMine, "enchant: Molten smelts what smelts") {
+  for (auto [ore, gives] : {std::pair{BlockType::IRON_ORE, ItemId::IRON_INGOT},
+                            {BlockType::GOLD_ORE, ItemId::GOLD_INGOT},
+                            {BlockType::COPPER_ORE, ItemId::COPPER_INGOT},
+                            {BlockType::RUBY_ORE, ItemId::RUBY},
+                            {BlockType::COAL_ORE, ItemId::COAL}}) {
+    fill(game.world(), cell(0), cell(0), ore);
+    wield(ItemId::IRON_PICKAXE, Enchant::Molten);
+    mine(cell(0));
+    CHECK(count(gives) == 1);
+  }
+  fill(game.world(), cell(0), cell(0), BlockType::STONE);
+  mine(cell(0));
+  CHECK(count(itemForBlock(BlockType::COBBLESTONE)) == 1);
+}
+
+TEST_CASE_FIXTURE(MagicEnemy, "enchant: Storm jumps to the two nearest monsters and credits you") {
+  spawn(0, -1.5f, 50);
+  spawn(1.5f, -2.0f, 50);
+  spawn(-2.0f, -2.5f, kStormDamage); // its last
+  spawn(3.4f, -5.0f, 50);            // near enough, but a third
+  const auto pig = game.entities().spawn(EntityKind::Pig, me_pos + glm::vec3(1, 0, -1));
+  REQUIRE(pig);
+  const int pig_health = game.entities().find(*pig)->health;
+  const uint32_t xp = me().xp;
+  wield(ItemId::IRON_SWORD, Enchant::Storm);
+  const auto evs = run(AttackEntity{foes[0]});
+  CHECK(game.entities().find(foes[1])->health == 50 - kStormDamage);
+  CHECK_FALSE(game.entities().find(foes[2]));
+  CHECK(me().xp > xp);
+  CHECK(game.entities().find(foes[3])->health == 50);
+  CHECK(game.entities().find(*pig)->health == pig_health);
+  CHECK(cueCount(evs, Cue::Zap) == 2);
+  int bolts = 0;
+  for (const Event &e : evs) bolts += std::holds_alternative<Lightning>(e);
+  CHECK(bolts == 2);
+}
+
+TEST_CASE_FIXTURE(MagicFight, "enchant: Gust knocks further than a plain sword") {
+  auto push = [&](Enchant e) {
+    wield(ItemId::IRON_SWORD, e);
+    me().attack_cooldown_ms = 0;
+    creature()->body.position = spot;
+    hit();
+    return creature()->body.velocity;
+  };
+  const glm::vec3 plain = push(Enchant::None), gust = push(Enchant::Gust);
+  CHECK(gust.z == doctest::Approx(plain.z * kGustPush));
+  CHECK(gust.y == doctest::Approx(plain.y * kGustLift));
+}
+
+TEST_CASE_FIXTURE(MagicFight, "enchant: Mighty gloves hit harder, only when worn") {
+  constexpr int kGloves = kArmorSlot0 + static_cast<int>(ArmorPiece::Gloves);
+  auto blow = [&] {
+    me().attack_cooldown_ms = 0;
+    creature()->body.position = spot;
+    const int before = creature()->health;
+    hit();
+    return before - creature()->health;
+  };
+  wield({});
+  me().inventory.set(5, {ItemId::IRON_GLOVES, 1, 0, Enchant::Mighty});
+  const int bare = blow();
+  me().inventory.set(kGloves, {ItemId::IRON_GLOVES, 1, 0, Enchant::Mighty});
+  CHECK(blow() >= bare + kMightyPoints);
+}
+
+TEST_CASE_FIXTURE(MagicFight, "enchant: Lucky gets more from what you kill, not from a plain sword") {
+  auto meat = [&](Enchant e) {
+    int got = 0;
+    for (int i = 0; i < 40; ++i) {
+      const auto pig = game.entities().spawn(EntityKind::Pig, spot);
+      REQUIRE(pig);
+      game.entities().find(*pig)->health = 1;
+      wield(ItemId::IRON_SWORD, e);
+      me().attack_cooldown_ms = 0;
+      run(AttackEntity{*pig});
+      REQUIRE_FALSE(game.entities().find(*pig));
+      got += dropped(game, ItemId::RAW_MEAT);
+      std::vector<EntityId> lying;
+      for (const auto &[eid, d] : game.entities().all())
+        if (d.kind == EntityKind::DroppedItem) lying.push_back(eid);
+      for (EntityId l : lying) game.entities().remove(l);
+    }
+    return got;
+  };
+  CHECK(meat(Enchant::None) == 80);
+  const int lucky = meat(Enchant::Lucky);
+  CHECK(lucky > 85);
+  CHECK(lucky <= 120);
+}
+
+TEST_CASE_FIXTURE(MagicFight, "enchant: Triple looses three arrows for one") {
+  wield(ItemId::BOW, Enchant::Triple);
+  draw();
+  run(FireBow{true});
+  const auto flying = arrows();
+  REQUIRE(flying.size() == 3);
+  int full = 0;
+  for (const Entity *a : flying) {
+    CHECK(a->owner == id);
+    CHECK(a->arrow_points >= 1);
+    full += a->arrow_points == arrowPoints(1.0f);
+  }
+  CHECK(full == 1);
+  CHECK(count(ItemId::ARROW) == 7);
+  CHECK(held().wear == 1);
+}
+
+TEST_CASE_FIXTURE(MagicGame, "enchant: Lure brings a bite sooner") {
+  fill(game.world(), {3, ground, 2}, {8, ground, 6}, BlockType::WATER);
+  auto wait = [&](Enchant e) {
+    int total = 0;
+    for (int i = 0; i < 12; ++i) {
+      wield(ItemId::FISHING_ROD, e);
+      run(CastLine{{0.0f, -0.4f, -1.0f}});
+      REQUIRE(me().fishing);
+      int waited = 0;
+      while (me().fishing && me().fishing->window_end_ms == 0 && ++waited < 400) ticks(1);
+      REQUIRE(me().fishing);
+      REQUIRE(me().fishing->window_end_ms > 0);
+      total += waited;
+      wield({});
+      ticks(1);
+      REQUIRE_FALSE(me().fishing);
+    }
+    return total;
+  };
+  const int plain = wait(Enchant::None);
+  CHECK(wait(Enchant::Lure) < plain * 7 / 10);
+}
+
+TEST_CASE_FIXTURE(MagicGame, "enchant: Gills keep your breath, from the helmet slot, and stop when it's off") {
+  constexpr int kHelmet = kArmorSlot0 + static_cast<int>(ArmorPiece::Helmet);
+  // How much breath five seconds under water takes.
+  auto spent5 = [&] {
+    for (int i = 0; i < 100; ++i) me().vitals.tick(Game::kTickMs, {}, false); // a full breath
+    const int before = me().vitals.breath();
+    for (int i = 0; i < 5000 / Game::kTickMs; ++i) me().vitals.tick(Game::kTickMs, {false, true, false}, false);
+    return before - me().vitals.breath();
+  };
+  const int bare = spent5();
+  CHECK(bare == 10);
+  me().inventory.set(3, {ItemId::IRON_HELMET, 1, 0, Enchant::Gills});
+  run(MoveItems{3, kHelmet});
+  REQUIRE(inventory().slot(kHelmet).enchant == Enchant::Gills);
+  CHECK(spent5() <= bare / 3 + 1);
+  run(MoveItems{kHelmet, 3});
+  CHECK(spent5() == bare);
+}

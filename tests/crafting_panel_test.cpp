@@ -52,7 +52,7 @@ TEST_CASE("the crafting panel sits left of the inventory, on screen, clear of th
     CHECK(panel.y >= 0.0f);
     CHECK(panel.bottom() <= size.y);
     CHECK(panel.right() <= inv.x);
-    CHECK(panel.right() <= l.palettePanel(80).x);
+    CHECK(panel.right() <= l.palettePanel().x);
     CHECK(l.craftingVisibleRows() >= 4);
     for (int i = 0; i < l.craftingVisibleRows(); ++i) {
       Rect r = l.craftingRow(i);

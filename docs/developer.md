@@ -39,6 +39,9 @@ highlight.
 ./bin/app --shot enchant.png --screen enchanting --size 1600x900 --mouse 560,550
 ```
 
+`--search TEXT` opens the inventory in a creative world with TEXT in the item
+list's search box (`--search ""` shows every item).
+
 `--title main|worlds|multiplayer|settings|character` takes a picture of the title screen
 instead. It shows the default settings, the scenic seed and two made-up worlds
 (in `saves/shot-title`), never yours; `--wait` is the time the scene behind it

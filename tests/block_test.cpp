@@ -137,6 +137,7 @@ TEST_CASE("the glow crystal glows softer than the lamp and drops itself") {
 }
 
 TEST_CASE("only the shards of a glow crystal show") {
+  CHECK(hasFlatIcon(BlockType::GLOW_CRYSTAL)); // its shards in a slot too, not a cube
   CHECK(cutoutClass(BlockType::GLOW_CRYSTAL) == kCutoutLow);
   CHECK(shouldRenderFace(BlockType::STONE, BlockType::GLOW_CRYSTAL));
   CHECK(shouldRenderFace(BlockType::GLOW_CRYSTAL, BlockType::GLOW_CRYSTAL));

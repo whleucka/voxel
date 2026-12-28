@@ -52,7 +52,7 @@ Made for this game by `tools/gen_lava_sounds.py` (no recordings used).
 **Levelling up and gaining XP** (`assets/sound-effects/xp/`)  
 Made for this game by `tools/gen_xp_sounds.py` (no recordings used).
 
-**Enchanting and Frost's chill** (`assets/sound-effects/enchant/`)  
+**Enchanting, Frost's chill and Storm's zap** (`assets/sound-effects/enchant/`)  
 Made for this game by `tools/gen_enchant_sounds.py` (no recordings used).
 
 **Mining, placing, footsteps, chests shutting, hits, crits, armor blocking, pickups, crafting and tools snapping** (`assets/sound-effects/impact/`)  

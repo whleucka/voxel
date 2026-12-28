@@ -64,12 +64,23 @@ public:
   std::optional<int> hitTestScreen(float px, float py) const;
 
   // ─── Creative palette (right of the inventory screen) ───────────────
-  // At least this many columns; more, and then smaller cells, when the items
-  // wouldn't otherwise fit between the inventory and the screen's edges.
-  static constexpr int kPaletteCols = 5;
-  Rect palettePanel(int count) const;
-  Rect paletteSlot(int i, int count) const; // 0..count-1, row by row
-  std::optional<int> hitTestPalette(float px, float py, int count) const;
+  // As tall as the crafting panel: a search box, then a grid of full-size
+  // slots, up to kPaletteCols across, with a scroll bar beside it. It
+  // scrolls by whole rows; `first` is the row at the top.
+  static constexpr int kPaletteCols = 7;
+  Rect palettePanel() const;
+  Rect paletteSearch() const;
+  int paletteCols() const;
+  int paletteVisibleRows() const;
+  // The furthest `first` can go with `count` items.
+  int paletteMaxScroll(int count) const;
+  Rect paletteSlot(int cell) const; // cells on screen, row by row
+  // The item (0..count-1) under the point.
+  std::optional<int> hitTestPalette(float px, float py, int first, int count) const;
+  Rect paletteTrack() const;
+  Rect paletteThumb(int first, int count) const;
+  // The row to scroll to with the thumb's middle dragged to `py`.
+  int paletteScrollAt(float py, int count) const;
 
   // ─── Crafting (left of the inventory screen) ────────────────────────
   // The panel holds a title line ("Crafting", how many are still hidden)
@@ -117,8 +128,6 @@ public:
 
 private:
   float w, h;
-  struct PaletteGrid { int cols; float cell; };
-  PaletteGrid paletteGrid(int count) const;
   float slot, gap_;
   float rowWidth() const;
   float barWidth() const;

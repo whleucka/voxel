@@ -30,6 +30,10 @@ bool dropsWith(BlockType block, ItemId held);
 // Coal, copper, iron, gold, ruby, emerald and diamond ore.
 bool isOre(BlockType block);
 
+// What a tree is made of (item/enchant.hpp's Timber).
+bool isTreeLog(BlockType block);
+bool isTreeLeaf(BlockType block);
+
 // Ore won't break for a pickaxe too weak to get its drop, so nothing is
 // wasted: the weakest pickaxe that will, when `held` isn't good enough;
 // NONE when it is, or `block` isn't ore.

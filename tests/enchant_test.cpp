@@ -81,6 +81,19 @@ TEST_CASE("enchant: each goes on exactly the items the spec says, across every i
     CHECK(enchantFits(Enchant::Bounty, id) == (k == ToolKind::Hoe));
     CHECK(enchantFits(Enchant::FeatherFall, id) == (armor && armor->piece == ArmorPiece::Boots));
     CHECK(enchantFits(Enchant::Thorns, id) == (armor && armor->piece == ArmorPiece::Chestplate));
+    const bool axe = k == ToolKind::Axe, shovel = k == ToolKind::Shovel;
+    auto worn = [&](ArmorPiece p) { return armor && armor->piece == p; };
+    CHECK(enchantFits(Enchant::Storm, id) == (sword || bow));
+    CHECK(enchantFits(Enchant::Lucky, id) == (sword || bow));
+    CHECK(enchantFits(Enchant::Gust, id) == sword);
+    CHECK(enchantFits(Enchant::Triple, id) == bow);
+    CHECK(enchantFits(Enchant::Timber, id) == axe);
+    CHECK(enchantFits(Enchant::Molten, id) == pick);
+    CHECK(enchantFits(Enchant::Wide, id) == shovel);
+    CHECK(enchantFits(Enchant::Lure, id) == (id == ItemId::FISHING_ROD));
+    CHECK(enchantFits(Enchant::Gills, id) == worn(ArmorPiece::Helmet));
+    CHECK(enchantFits(Enchant::Speedy, id) == worn(ArmorPiece::Leggings));
+    CHECK(enchantFits(Enchant::Mighty, id) == worn(ArmorPiece::Gloves));
     CHECK_FALSE(enchantFits(Enchant::None, id));
     bool any = false;
     for (Enchant e : allEnchants()) any |= enchantFits(e, id);
@@ -126,10 +139,13 @@ TEST_CASE("enchant: every ingredient can be got, and none can itself be enchante
     const EntityTypeDef &def = entityType(static_cast<EntityKind>(k));
     for (const ItemStack &s : def.drops) got.insert(s.id);
     for (const auto &c : def.chance_drops) got.insert(c.stack.id);
+    if (def.animal) got.insert(def.animal->product.id); // a thank-you
+    if (def.fish) got.insert(def.fish->raw);            // on a rod
   }
   for (ItemId id : allItems())
     if (auto r = smeltResult(id)) got.insert(*r);
   for (const Recipe &r : recipes()) got.insert(r.makes.id);
+  got.insert(ItemId::BERRIES); // picked from the bush (Game::pickBerries)
 
   for (Enchant e : allEnchants())
     for (const Ingredient &in : enchantDef(e).needs) {
@@ -840,7 +856,11 @@ TEST_CASE("enchant: chilled and enchanted entities and held items cross the wire
 }
 
 TEST_CASE("enchant: its sounds and block cross the wire") {
-  for (Cue c : {Cue::Enchanted, Cue::Chill}) {
+  const Lightning bolt{{1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f}};
+  const auto jumped = back(Event{bolt});
+  REQUIRE(jumped);
+  CHECK(std::get<Lightning>(*jumped) == bolt);
+  for (Cue c : {Cue::Enchanted, Cue::Chill, Cue::Zap}) {
     const auto got = back(Event{SoundCue{c, {1.0f, 2.0f, 3.0f}}});
     REQUIRE(got);
     CHECK(std::get<SoundCue>(*got).cue == c);

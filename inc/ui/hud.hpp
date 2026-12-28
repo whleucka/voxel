@@ -69,9 +69,11 @@ public:
                        const std::string &name, double now);
   void drawTitleHeader(float display_w, float display_h, float room, double now);
 
-  // The creative palette beside it: one of every item, with a tooltip.
-  void drawPalette(const HudLayout &layout, const std::vector<ItemId> &items,
-                   glm::vec2 mouse);
+  // The creative palette beside it: a search box (typed into `search`, of
+  // kPaletteSearchBytes), then `items` from row `first` down, with a tooltip.
+  // True when what's typed changed.
+  bool drawPalette(const HudLayout &layout, const std::vector<ItemId> &items, int first,
+                   char *search, glm::vec2 mouse);
 
   // An open furnace, in the crafting panel's place: its slots, the cooking
   // arrow and the flame, plus the stack carried from one of its slots.

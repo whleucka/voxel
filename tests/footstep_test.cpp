@@ -346,8 +346,8 @@ TEST_CASE("audio: every effect recording ships and decodes") {
     files.insert(paths[e].begin(), paths[e].end());
   }
   // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT,
-  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat, 6 enchanting
-  CHECK(files.size() == 147u);
+  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat, 9 enchanting
+  CHECK(files.size() == 150u);
   // Each surface sounds like itself: no two step sets share recordings,
   // except dirt, which is grass's pitched down.
   for (std::size_t a = 0; a < kStepSetCount; ++a)
@@ -725,6 +725,32 @@ TEST_CASE("Frost's chill sounds where the creature is, just after the hit") {
   }
   CHECK(variants.size() == 3u);
   CHECK_FALSE(cues.sound({Cue::Chill, here + glm::vec3(17, 0, 0)}, here)); // out of earshot
+}
+
+TEST_CASE("Storm's zap sounds where the lightning lands, and two aren't one loud crack") {
+  CueSounds cues(15);
+  const glm::vec3 here{0, 64, 0}, at{3, 64, 0};
+  std::set<int> variants;
+  std::set<float> delays;
+  int last = -1;
+  for (int i = 0; i < 40; ++i) {
+    auto e = cues.sound({Cue::Zap, at}, here);
+    REQUIRE(e);
+    CHECK(e->effect == Effect::Zap);
+    CHECK(e->positional);
+    CHECK(e->position == at);
+    CHECK(e->volume == doctest::Approx(CueSounds::kZapVolume));
+    CHECK(e->delay >= CueSounds::kZapDelay);
+    CHECK(e->delay <= CueSounds::kZapDelay + CueSounds::kZapSpread);
+    CHECK(e->pitch >= 0.95f);
+    CHECK(e->pitch <= 1.05f);
+    CHECK(e->variant != last);
+    variants.insert(last = e->variant);
+    delays.insert(e->delay);
+  }
+  CHECK(variants.size() == 3u);
+  CHECK(delays.size() > 10u);
+  CHECK_FALSE(cues.sound({Cue::Zap, here + glm::vec3(17, 0, 0)}, here)); // out of earshot
 }
 
 TEST_CASE("the XP blip is quiet, in your ear, and not quite the same pitch twice") {

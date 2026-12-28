@@ -236,6 +236,15 @@ private:
   void apply(Client &client, const EnchantItem &cmd);
   // What a hit with an enchanted weapon does besides its damage.
   void enchantHit(Entity &e, Enchant enchant);
+  // Lightning from `from` to the nearest monsters but `struck`, credited to `by`.
+  void storm(glm::vec3 from, EntityId struck, PlayerId by);
+  // What Timber takes with the log cut at `cut`: the rest of a tree that grew
+  // there, leaves and all, but nothing anyone built.
+  std::vector<glm::ivec3> treeFrom(glm::ivec3 cut, BlockType log) const;
+  // What Wide digs around `pos`: earth nobody put there, across the way they look.
+  std::vector<glm::ivec3> patchAround(glm::ivec3 pos, const PlayerState &ps) const;
+  void breakWith(PlayerState &ps, glm::ivec3 pos, ItemId held);
+  void refreshBreath(PlayerState &ps);
   void apply(Client &client, const OpenContainer &cmd);
   void apply(Client &client, const CloseContainer &cmd);
   void apply(Client &client, const StartBreak &cmd);

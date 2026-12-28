@@ -166,6 +166,13 @@ std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listen
     e.delay = kChillDelay;
     return e;
   }
+  if (cue.cue == Cue::Zap) {
+    SoundEvent e = pick(Effect::Zap);
+    e.volume = kZapVolume;
+    e.pitch = wobble();
+    e.delay = kZapDelay + std::uniform_real_distribution<float>(0.0f, kZapSpread)(rng);
+    return e;
+  }
   if (personal(cue.cue)) {
     SoundEvent e = pick(cue.cue == Cue::Pickup        ? Effect::Pickup
                         : cue.cue == Cue::PickupShiny ? Effect::PickupShiny

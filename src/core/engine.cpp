@@ -428,6 +428,9 @@ void Engine::shotBeforeFrame() {
     TitleMenu::Choice choice;
     choice.kind = TitleMenu::Choice::Play;
     choice.world = "shot";
+    if (s.plan.search)
+      createWorld(std::filesystem::path(WorldSave::worldDir("shot")).parent_path(), "shot", std::to_string(s.plan.seed),
+                  GameMode::Creative);
     startWorld(choice);
     s.stage = Stage::Load;
     s.since = now;
@@ -489,6 +492,7 @@ void Engine::shotBeforeFrame() {
                                               : CameraView::Front;
       if (!s.plan.screen.empty()) {
         enchanting = s.plan.screen == "enchanting";
+        if (s.plan.search) s.plan.search->copy(palette_search, kPaletteSearchBytes - 1);
         enchant_slot = player->getSelectedHotbarSlot();
         for (int i = 0; i < kHotbarSlots; ++i) // the plain pickaxe, unless something's held
           if (!s.plan.hold && inventory_view[i].id == ItemId::IRON_PICKAXE) enchant_slot = i;
@@ -955,6 +959,9 @@ void Engine::handleEvents() {
       if (auto sound = cue_sounds.boom(boom->position, ear)) audio.play(*sound, g_settings.sfx_volume);
       blast_effects.blast(boom->position, ear);
     }
+    else if (const auto *bolt = std::get_if<Lightning>(&ev)) {
+      bolts.push_back({*bolt, glfwGetTime()});
+    }
     else if (const auto *said = std::get_if<CombatText>(&ev); said && player) {
       const glm::vec3 ear = player->getCamera().position;
       const bool mine = said->player != 0 && said->player == player_id;
@@ -1167,6 +1174,7 @@ void Engine::render() {
   renderCrosshair();
   renderNameTags(proj * view);
   renderCreatureTag(proj * view);
+  renderLightning(proj * view);
   renderCombatText(proj * view);
 
   const ImGuiIO &io = ImGui::GetIO();
@@ -1208,7 +1216,7 @@ void Engine::render() {
     hud.drawInventoryScreen(layout, inventory_view, inventory_screen,
                             {io.MousePos.x, io.MousePos.y});
     if (rulesFor(game_mode).palette)
-      hud.drawPalette(layout, paletteItems(), {io.MousePos.x, io.MousePos.y});
+      renderPalette(layout);
     if (container_view && container_view->kind == ContainerKind::Chest) {
       hud.drawChest(layout, *container_view, inventory_screen, {io.MousePos.x, io.MousePos.y});
     } else if (container_view) {
@@ -1273,6 +1281,17 @@ void Engine::render() {
   pauseAction(action); // after the frame: it may end the game
 }
 
+void Engine::renderPalette(const HudLayout &layout) {
+  const ImGuiIO &io = ImGui::GetIO();
+  const std::vector<ItemId> items = paletteMatches(palette_search);
+  const int count = static_cast<int>(items.size());
+  palette_dragging &= glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+  if (palette_dragging) palette_scroll = layout.paletteScrollAt(io.MousePos.y, count);
+  palette_scroll = std::clamp(palette_scroll, 0, layout.paletteMaxScroll(count));
+  if (hud.drawPalette(layout, items, palette_scroll, palette_search, {io.MousePos.x, io.MousePos.y}))
+    palette_scroll = 0; // a new search starts from the top
+}
+
 void Engine::pauseAction(PauseMenu::Action action) {
   switch (action) {
     case PauseMenu::Action::None: break;
@@ -1297,8 +1316,11 @@ void Engine::applyLevelSpeeds() {
   const int level = ownLevel();
   player->setJumpScale(level >= 0 && hasFeat(feats_view, level, Feat::SpringStep) ? kSpringJump
                                                                                : 1.0f);
-  if (level < 0) return player->setSpeedScale(1.0f, 1.0f);
-  player->setSpeedScale(walkPercent(level) / 100.0f, swimPercent(level) / 100.0f);
+  const bool speedy = inventory_screen.armor()[static_cast<size_t>(ArmorPiece::Leggings)].enchant ==
+                      Enchant::Speedy;
+  const float legs = speedy ? kSpeedyPercent / 100.0f : 1.0f;
+  if (level < 0) return player->setSpeedScale(legs, 1.0f);
+  player->setSpeedScale(legs * walkPercent(level) / 100.0f, swimPercent(level) / 100.0f);
 }
 
 // ─── Creature tag ──────────────────────────────────────────────────────
@@ -1447,6 +1469,41 @@ void Engine::renderNameTags(const glm::mat4 &view_projection) {
 // ─── Combat text ───────────────────────────────────────────────────────
 // A fight's words float up and fade: over a creature where it was hit, or,
 // for a blow at you, just under the crosshair.
+
+void Engine::renderLightning(const glm::mat4 &view_projection) {
+  constexpr double kShown = 0.35;
+  constexpr int kBends = 7;
+  const double now = glfwGetTime();
+  std::erase_if(bolts, [&](const Bolt &b) { return now - b.since >= kShown; });
+  if (paused()) return;
+  ImDrawList *draw = ImGui::GetBackgroundDrawList();
+  for (const Bolt &b : bolts) {
+    const float age = static_cast<float>((now - b.since) / kShown);
+    const int alpha = static_cast<int>(255 * (1.0f - age * age));
+    // A new jagged path every twentieth of a second, the ends held still.
+    uint32_t seed = static_cast<uint32_t>(b.since * 1000.0) + static_cast<uint32_t>((now - b.since) * 20.0) * 7919u;
+    auto jitter = [&] {
+      seed = seed * 1664525u + 1013904223u;
+      return static_cast<float>(seed >> 16) / 65535.0f - 0.5f;
+    };
+    std::array<ImVec2, kBends + 1> path;
+    bool seen = true;
+    for (int i = 0; i <= kBends && seen; ++i) {
+      const float along = static_cast<float>(i) / kBends;
+      glm::vec3 at = glm::mix(b.bolt.from, b.bolt.to, along);
+      if (i > 0 && i < kBends) at += glm::vec3(jitter(), jitter(), jitter()) * 0.8f;
+      const auto p = projectToScreen(at, view_projection, static_cast<float>(win_width),
+                                     static_cast<float>(win_height));
+      seen = p.has_value();
+      if (seen) path[i] = ImVec2(p->x, p->y);
+    }
+    if (!seen) continue; // partly behind the eye
+    const float wide = std::max(2.0f, win_height / 300.0f);
+    draw->AddPolyline(path.data(), kBends + 1, IM_COL32(255, 225, 70, alpha / 3), 0, wide * 4.0f);
+    draw->AddPolyline(path.data(), kBends + 1, IM_COL32(255, 240, 120, alpha), 0, wide * 1.8f);
+    draw->AddPolyline(path.data(), kBends + 1, IM_COL32(255, 255, 240, alpha), 0, wide * 0.8f);
+  }
+}
 
 void Engine::renderCombatText(const glm::mat4 &view_projection) {
   const double now = glfwGetTime();
@@ -1891,6 +1948,11 @@ void Engine::keyCallback(GLFWwindow *window, int key, int, int action, int mods)
     return;
   }
 
+  // Typing in the creative search box: only Esc and the F keys are the game's.
+  if (engine->player->isInventoryOpen() && ImGui::GetIO().WantTextInput &&
+      key != GLFW_KEY_ESCAPE && key < GLFW_KEY_F1)
+    return;
+
   switch (key) {
     // Debug panel toggle (the cursor follows in updateCursor). Wireframe and
     // V-sync are checkboxes in it; V-sync is on the settings page too.
@@ -2089,9 +2151,14 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
 
     // Creative palette: a click gives a full stack of that item.
     if (rulesFor(engine->game_mode).palette && !slot) {
-      const std::vector<ItemId> &items = paletteItems();
-      int count = static_cast<int>(items.size());
-      if (auto pick = layout.hitTestPalette(io.MousePos.x, io.MousePos.y, count)) {
+      const std::vector<ItemId> items = paletteMatches(engine->palette_search);
+      const int count = static_cast<int>(items.size());
+      if (button == GLFW_MOUSE_BUTTON_LEFT && layout.paletteMaxScroll(count) > 0 &&
+          layout.paletteTrack().contains(io.MousePos.x, io.MousePos.y)) {
+        engine->palette_dragging = true;
+        return;
+      }
+      if (auto pick = layout.hitTestPalette(io.MousePos.x, io.MousePos.y, engine->palette_scroll, count)) {
         screen.close(); // drop any pick-up; nothing was moved yet
         ItemId id = items[*pick];
         engine->connection().send(GiveItem{id, itemDef(id).max_stack});
@@ -2287,14 +2354,20 @@ void Engine::scrollCallback(GLFWwindow *window, double, double yoffset) {
   if (!engine->playing() || engine->paused() || engine->chat_open) return; // chat scrolls itself
   auto& player = engine->player;
 
-  // Over the crafting panel the wheel scrolls its list (clamped when drawn).
+  // Over a panel with a list the wheel scrolls it (clamped when drawn).
   if (player->isInventoryOpen()) {
     if (engine->journal_open || engine->feats_open || engine->talking) return; // they scroll themselves
     const ImGuiIO &io = ImGui::GetIO();
     HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
-    if (layout.craftingPanel().contains(io.MousePos.x, io.MousePos.y)) {
-      int &scroll = engine->enchanting ? engine->enchant_scroll : engine->crafting_scroll;
-      scroll -= yoffset > 0 ? 1 : (yoffset < 0 ? -1 : 0);
+    const int rows = yoffset > 0 ? 1 : (yoffset < 0 ? -1 : 0);
+    const Rect list = engine->enchanting ? layout.enchantPanel() : layout.craftingPanel();
+    if (list.contains(io.MousePos.x, io.MousePos.y)) {
+      (engine->enchanting ? engine->enchant_scroll : engine->crafting_scroll) -= rows;
+      return;
+    }
+    if (rulesFor(engine->game_mode).palette &&
+        layout.palettePanel().contains(io.MousePos.x, io.MousePos.y)) {
+      engine->palette_scroll -= rows;
       return;
     }
   }
@@ -2446,6 +2519,9 @@ void Engine::setInventoryOpen(bool open) {
     talking.reset();
     looking_in = false;
     enchanting = false;
+    palette_search[0] = '\0';
+    palette_scroll = 0;
+    palette_dragging = false;
     inventory_screen.close(); // drop any pick-up; nothing was moved yet
     if (container_view) {
       connection().send(CloseContainer{});

@@ -107,6 +107,16 @@ bool dropsWith(BlockType block, ItemId held) {
   return tool.kind == t.best && tool.tier >= t.needs;
 }
 
+bool isTreeLog(BlockType b) {
+  using enum BlockType;
+  return b == OAK_LOG || b == PINE_LOG || b == PALM_LOG || b == CHERRY_LOG;
+}
+
+bool isTreeLeaf(BlockType b) {
+  using enum BlockType;
+  return b == OAK_LEAF || b == PINE_LEAF || b == PALM_LEAF || b == CHERRY_LEAF || b == ACACIA_LEAF;
+}
+
 bool isOre(BlockType b) {
   using enum BlockType;
   switch (b) {

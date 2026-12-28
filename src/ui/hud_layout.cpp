@@ -172,45 +172,77 @@ std::optional<int> HudLayout::hitTestScreen(float px, float py) const {
 
 // ─── Creative palette ──────────────────────────────────────────────────
 
-HudLayout::PaletteGrid HudLayout::paletteGrid(int count) const {
-  Rect inv = screenPanel();
-  float pad = padding(slot);
-  float room_w = w - inv.right() - 3 * pad; // a pad each side of the panel, one inside
-  float room_h = h - 4 * pad;
-  // Full-size cells in as few columns as fit; failing that, shrink them.
-  for (float cell = slot; cell >= slot * 0.5f; cell -= 1.0f) {
-    int max_cols = static_cast<int>((room_w + gap_) / (cell + gap_));
-    int max_rows = static_cast<int>((room_h + gap_) / (cell + gap_));
-    if (max_rows < 1) continue;
-    int cols = std::max(kPaletteCols, (count + max_rows - 1) / max_rows);
-    if (cols <= max_cols) return {cols, cell};
-  }
-  return {kPaletteCols, std::round(slot * 0.5f)};
+namespace {
+float trackWidth(float slot) { return std::max(8.0f, std::round(slot * 0.2f)); }
+} // namespace
+
+int HudLayout::paletteCols() const {
+  const float pad = padding(slot);
+  // A pad each side of the panel and each side inside it, and the scroll bar.
+  const float room = w - screenPanel().right() - 4 * pad - gap_ - trackWidth(slot);
+  return std::clamp(static_cast<int>((room + gap_) / (slot + gap_)), 1, kPaletteCols);
 }
 
-Rect HudLayout::palettePanel(int count) const {
-  Rect inv = screenPanel();
-  float pad = padding(slot);
-  PaletteGrid g = paletteGrid(count);
-  int rows = (count + g.cols - 1) / g.cols;
-  float pw = g.cols * g.cell + (g.cols - 1) * gap_ + 2 * pad;
-  float ph = rows * g.cell + std::max(0, rows - 1) * gap_ + 2 * pad;
-  return {inv.right() + pad, std::round((h - ph) * 0.5f), pw, ph};
+Rect HudLayout::palettePanel() const {
+  const float pad = padding(slot);
+  const Rect left = craftingPanel();
+  const int cols = paletteCols();
+  const float pw = cols * slot + (cols - 1) * gap_ + gap_ + trackWidth(slot) + 2 * pad;
+  return {screenPanel().right() + pad, left.y, pw, left.h};
 }
 
-Rect HudLayout::paletteSlot(int i, int count) const {
-  Rect panel = palettePanel(count);
-  float pad = padding(slot);
-  PaletteGrid g = paletteGrid(count);
-  int row = i / g.cols, col = i % g.cols;
-  return {panel.x + pad + col * (g.cell + gap_), panel.y + pad + row * (g.cell + gap_), g.cell,
-          g.cell};
+Rect HudLayout::paletteSearch() const {
+  const Rect panel = palettePanel();
+  const float pad = padding(slot);
+  return {panel.x + pad, panel.y + pad, panel.w - 2 * pad, std::round(slot * 0.6f)};
 }
 
-std::optional<int> HudLayout::hitTestPalette(float px, float py, int count) const {
-  for (int i = 0; i < count; ++i)
-    if (paletteSlot(i, count).contains(px, py)) return i;
+int HudLayout::paletteVisibleRows() const {
+  const float room = palettePanel().bottom() - padding(slot) - (paletteSearch().bottom() + 2 * gap_);
+  return std::max(1, static_cast<int>((room + gap_) / (slot + gap_)));
+}
+
+int HudLayout::paletteMaxScroll(int count) const {
+  const int cols = paletteCols();
+  return std::max(0, (count + cols - 1) / cols - paletteVisibleRows());
+}
+
+Rect HudLayout::paletteSlot(int cell) const {
+  const Rect search = paletteSearch();
+  const int row = cell / paletteCols(), col = cell % paletteCols();
+  return {search.x + col * (slot + gap_), search.bottom() + 2 * gap_ + row * (slot + gap_), slot, slot};
+}
+
+std::optional<int> HudLayout::hitTestPalette(float px, float py, int first, int count) const {
+  const int skipped = first * paletteCols(), cells = paletteCols() * paletteVisibleRows();
+  for (int i = 0; i < cells && skipped + i < count; ++i)
+    if (paletteSlot(i).contains(px, py)) return skipped + i;
   return std::nullopt;
+}
+
+Rect HudLayout::paletteTrack() const {
+  const Rect search = paletteSearch(), top = paletteSlot(0);
+  const float tw = trackWidth(slot);
+  const int rows = paletteVisibleRows();
+  return {search.right() - tw, top.y, tw, rows * slot + (rows - 1) * gap_};
+}
+
+Rect HudLayout::paletteThumb(int first, int count) const {
+  const Rect track = paletteTrack();
+  const int most = paletteMaxScroll(count);
+  if (most == 0) return track;
+  const float rows = static_cast<float>(paletteVisibleRows());
+  const float th = std::max(track.w * 2, std::round(track.h * rows / (rows + most)));
+  return {track.x, track.y + (track.h - th) * std::clamp(first, 0, most) / most, track.w, th};
+}
+
+int HudLayout::paletteScrollAt(float py, int count) const {
+  const Rect track = paletteTrack();
+  const int most = paletteMaxScroll(count);
+  const float travel = track.h - paletteThumb(0, count).h;
+  if (most == 0 || travel <= 0.0f) return 0;
+  const float at = (py - track.y - paletteThumb(0, count).h * 0.5f) / travel;
+  return static_cast<int>(std::round(std::clamp(at, 0.0f, 1.0f) * most));
 }
 
 // ─── Crafting ──────────────────────────────────────────────────────────

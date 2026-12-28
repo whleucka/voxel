@@ -13,6 +13,7 @@
 #include "core/frame_profile.hpp"
 #include "core/shot.hpp"
 #include "core/session.hpp"
+#include "ui/palette.hpp"
 #include "ui/xp_view.hpp"
 #include "ui/combat_text.hpp"
 #include "ui/chat_view.hpp"
@@ -65,6 +66,8 @@ private:
   LavaBubbles lava_bubbles; // lava popping near you
   UiSounds ui_sounds; // the inventory's and journal's
   BlastEffects blast_effects; // explosions' puffs and camera shake
+  struct Bolt { Lightning bolt; double since; };
+  std::vector<Bolt> bolts;    // Storm's lightning, for a moment
   CombatTextView combat_text; // "Miss", "Crit!", "Blocked" floating up
   LavaEmbers lava_embers;     // sparks off open lava near the camera
   void updateMusic();
@@ -154,6 +157,9 @@ private:
   bool looking_in = false;     // the inventory was opened on a chest or furnace
   bool known_baseline = true;  // the first KnownItems after joining: no popup
   int crafting_scroll = 0;     // first crafting row shown
+  char palette_search[kPaletteSearchBytes] = {}; // creative: typed in the palette's box
+  int palette_scroll = 0;      // and the first row of it shown
+  bool palette_dragging = false; // the scroll bar is held
   bool enchanting = false;     // the inventory was opened at an Enchanting Table
   int enchant_slot = 0;        // the slot whose item is on the table (it stays there)
   int enchant_scroll = 0;      // first enchanting row shown
@@ -245,6 +251,7 @@ private:
   bool playing() const { return session && player; }
   void menuFrame();
   bool paused() const { return pause.isOpen(); }
+  void renderPalette(const HudLayout &layout);
   void pauseAction(PauseMenu::Action action);
   void applyDisplaySettings();
   void startFromMenu(const TitleMenu::Choice &choice);
@@ -261,6 +268,7 @@ private:
   void renderCreatureTag(const glm::mat4 &view_projection);
   void drawCreatureTag(const glm::mat4 &view_projection, const EntityView &creature, int level);
   void renderNameTags(const glm::mat4 &view_projection);
+  void renderLightning(const glm::mat4 &view_projection);
   void renderCombatText(const glm::mat4 &view_projection);
   void debug();
   void debugInventory();

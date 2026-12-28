@@ -6,9 +6,10 @@
 // What's been put on an item at an Enchanting Table (item/enchant.hpp).
 // Append only: the number is kept in saves.
 enum class Enchant : uint8_t {
-  None, Fire, Frost, Paydirt, Swift, Sturdy, Bounty, FeatherFall, Thorns
+  None, Fire, Frost, Paydirt, Swift, Sturdy, Bounty, FeatherFall, Thorns,
+  Storm, Gust, Lucky, Triple, Timber, Molten, Wide, Lure, Gills, Speedy, Mighty
 };
-constexpr Enchant kLastEnchant = Enchant::Thorns;
+constexpr Enchant kLastEnchant = Enchant::Mighty;
 
 // An item and how many of it. An empty stack is always {NONE, 0}; the helpers
 // below keep it that way.
