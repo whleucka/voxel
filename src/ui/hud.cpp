@@ -642,10 +642,10 @@ void Hud::drawCrafting(const HudLayout &layout, const std::vector<CraftRow> &row
   shadowText(dl, title.h, ImVec2(title.x, title.y), rgba(255, 255, 255, 1.0f), 1.0f, "Crafting");
   if (int hidden = hiddenCount(rows)) {
     std::string left = std::to_string(hidden) + " to discover";
-    float size = std::round(title.h * 0.7f);
-    ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, left.c_str());
-    dl->AddText(nullptr, size, ImVec2(title.right() - ext.x, title.bottom() - ext.y),
-                rgba(200, 200, 210, 0.8f), left.c_str());
+    const float size = std::round(title.h * 0.7f), wide = textWidth(size, left);
+    if (textWidth(title.h, "Crafting") + layout.gap() * 2 + wide <= title.w) // where it fits
+      dl->AddText(nullptr, size, ImVec2(std::round(title.right() - wide), title.bottom() - size),
+                  rgba(200, 200, 210, 0.8f), left.c_str());
   }
 
   std::optional<int> hover = layout.hitTestCrafting(mouse.x, mouse.y);
@@ -678,33 +678,60 @@ void Hud::drawCrafting(const HudLayout &layout, const std::vector<CraftRow> &row
     drawIcon(dl, icon, recipe.makes.id, alpha);
     drawCount(dl, icon, recipe.makes.count, alpha);
 
-    std::string name(itemDef(recipe.makes.id).name);
-    shadowText(dl, name_size, ImVec2(text_x, r.y + r.h * 0.08f), rgba(255, 255, 255, alpha), alpha,
-               name.c_str());
-    if (row.needs_table) {
-      const char *note = "needs a table";
-      float size = std::round(name_size * 0.8f);
-      ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, note);
-      dl->AddText(nullptr, size, ImVec2(r.right() - ext.x - 4, r.y + r.h * 0.1f),
-                  rgba(240, 190, 90, 1.0f), note);
-    }
+    const float right = r.right() - 4, room = right - text_x;
+    auto needText = [&](const Ingredient &in) {
+      return std::to_string(std::min(countOf(inventory, in), 999)) + "/" + std::to_string(in.count);
+    };
+    // How wide the ingredients come out at a given icon size. In a small
+    // window they close up, then shrink.
+    float between = layout.gap() * 3;
+    auto needsWidth = [&](float icon_size) {
+      float w = between * (static_cast<float>(recipe.needs.size()) - 1.0f);
+      for (const Ingredient &in : recipe.needs)
+        w += icon_size + 2 + textWidth(std::round(icon_size * 0.6f), needText(in));
+      return w;
+    };
+    float ing = std::round(r.h * 0.42f);
+    if (needsWidth(ing) > room) between = layout.gap();
+    while (ing > 8.0f && needsWidth(ing) > room) ing -= 1.0f;
+    const float ing_y = r.bottom() - std::round(r.h * 0.42f) * 0.5f - r.h * 0.06f; // their middle
+
+    // The note goes right of the name, or of the ingredients after a long
+    // name. A small window gets a shorter one, or none: the tooltip says it too.
+    const std::string name(itemDef(recipe.makes.id).name);
+    const float note_size = std::round(name_size * 0.8f);
+    std::string note;
+    bool below = false;
+    if (row.needs_table)
+      for (const char *words : {"needs a table", "table"}) {
+        const float wide = textWidth(note_size, words) + layout.gap() * 2;
+        const bool beside = textWidth(name_size, name) + wide <= room;
+        below = !beside && needsWidth(ing) + wide <= room;
+        if (!beside && !below) continue;
+        note = words;
+        break;
+      }
+    float fitted = name_size;
+    while (fitted > 8.0f && textWidth(fitted, name) > room) fitted -= 1.0f;
+    shadowText(dl, fitted, ImVec2(text_x, std::round(r.y + r.h * 0.08f + (name_size - fitted) * 0.5f)),
+               rgba(255, 255, 255, alpha), alpha, name.c_str());
+    if (!note.empty())
+      dl->AddText(nullptr, note_size,
+                  ImVec2(std::round(right - textWidth(note_size, note)),
+                         std::round(below ? ing_y - note_size * 0.5f : r.y + r.h * 0.1f)),
+                  rgba(240, 190, 90, 1.0f), note.c_str());
 
     // Ingredients: an icon and have/need each, red when short.
-    float ing = std::round(r.h * 0.42f);
     float x = text_x;
-    float y = r.bottom() - ing - r.h * 0.06f;
     for (const Ingredient &in : recipe.needs) {
-      const ItemId shown = shownIngredient(in, inventory);
-      Rect small{x, y, ing, ing};
-      drawIcon(dl, small, shown, alpha);
-      int have = countOf(inventory, in);
-      std::string text = std::to_string(std::min(have, 999)) + "/" + std::to_string(in.count);
-      float size = std::round(ing * 0.6f);
-      ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
-      ImU32 col = have >= in.count ? rgba(220, 220, 225, alpha) : rgba(255, 110, 100, 1.0f);
-      dl->AddText(nullptr, size, ImVec2(small.right() + 2, y + (ing - ext.y) * 0.5f), col,
-                  text.c_str());
-      x = small.right() + ext.x + layout.gap() * 3;
+      Rect small{x, ing_y - ing * 0.5f, ing, ing};
+      drawIcon(dl, small, shownIngredient(in, inventory), alpha);
+      const std::string text = needText(in);
+      const float size = std::round(ing * 0.6f);
+      ImU32 col = countOf(inventory, in) >= in.count ? rgba(220, 220, 225, alpha)
+                                                     : rgba(255, 110, 100, 1.0f);
+      dl->AddText(nullptr, size, ImVec2(small.right() + 2, ing_y - size * 0.5f), col, text.c_str());
+      x = small.right() + 2 + textWidth(size, text) + between;
     }
   }
 

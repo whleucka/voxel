@@ -913,9 +913,9 @@ glm::vec3 rightShoulder(const ResolvedLook &look) {
 
 glm::vec3 neck() { return {0.0f, 1.40f, 0.0f}; }
 
-glm::mat4 heldItemInHand(const ResolvedLook &look, bool small) {
+glm::mat4 heldItemInHand(const ResolvedLook &look, HandGrip grip) {
   const Build b = buildOf(look);
-  if (small) { // food and the like: a little thing held up in the fingers
+  if (grip == HandGrip::Small) { // food and the like: a little thing held up in the fingers
     glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.84f, -0.13f});
     m = glm::rotate(m, glm::radians(60.0f), {0, 1, 0});
     m = glm::scale(m, glm::vec3(0.32f));
@@ -925,11 +925,12 @@ glm::mat4 heldItemInHand(const ResolvedLook &look, bool small) {
   // out of the hand's front face (-Z in the arm's own space, so it points
   // forward and up with the arm held ready), a touch raised. The guard sits on
   // that face and the handle runs back through the fist. The flat side faces
-  // out (+X), so it shows broadside from the side.
+  // out (+X), so it shows broadside from the side; turned over (-X), what's
+  // drawn on the picture's upper left faces down and forward instead of back.
   constexpr float kRaise = 10.0f; // degrees above straight out of the face
   const glm::vec3 blade = glm::normalize(glm::vec3(0.0f, std::sin(glm::radians(kRaise)),
                                                    -std::cos(glm::radians(kRaise))));
-  const glm::vec3 face(1.0f, 0.0f, 0.0f);
+  const glm::vec3 face(grip == HandGrip::EdgeDown ? -1.0f : 1.0f, 0.0f, 0.0f);
   const glm::vec3 side = glm::cross(blade, face);
   // The picture's x and y run along and across the diagonal its handle and tip
   // lie on; its z is the face's normal (a right-handed turn, so it isn't mirrored).

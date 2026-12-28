@@ -29,7 +29,13 @@ std::vector<ModelBox> firstPersonArm(const ResolvedLook &look, const ArmorLook &
 // Where a held flat item's slab (x and y over 0..1, see item/item_mesh.hpp)
 // goes while the arm hangs at rest, in the standing figure's space: in the
 // right hand. Turn it with the arm to follow the hand.
-glm::mat4 heldItemInHand(const ResolvedLook &look, bool small = false);
+enum class HandGrip {
+  Handle,   // by the handle, the picture's lower right side facing down
+  EdgeDown, // the same turned over: an axe's or hoe's head is drawn on the
+            // upper left, and has to lead when the arm chops down
+  Small,    // food and the like, in the fingers
+};
+glm::mat4 heldItemInHand(const ResolvedLook &look, HandGrip grip = HandGrip::Handle);
 // The same for a held block: its 0..1 cell, a small cube out in front of the
 // right fist.
 glm::mat4 heldBlockInHand(const ResolvedLook &look);

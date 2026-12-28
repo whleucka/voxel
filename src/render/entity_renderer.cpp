@@ -8,6 +8,7 @@
 #include "entity/player_model.hpp"
 #include "item/enchant.hpp"
 #include "item/item_mesh.hpp"
+#include "item/tools.hpp"
 #include "render/viewmodel.hpp"
 #include "render/texture_util.hpp"
 #include "ui/item_icon_geometry.hpp"
@@ -741,7 +742,11 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     pose.block_in_hand = heldBlockInHand(look);
     pose.shoulder = rightShoulder(look);
     pose.neck = neck();
-    pose.item_in_hand = heldItemInHand(look, heldPose(p.held) == HeldPose::Morsel);
+    const ToolKind tool = toolOf(p.held).kind;
+    pose.item_in_hand = heldItemInHand(
+        look, heldPose(p.held) == HeldPose::Morsel                 ? HandGrip::Small
+              : tool == ToolKind::Axe || tool == ToolKind::Hoe ? HandGrip::EdgeDown
+                                                                   : HandGrip::Handle);
     drawModel(playerModel(look, p.armor), p.position, playerModelYaw(p.yaw), p.moving, world, now,
               p.sleeping, 0, 0.0f, false, 1.0f, &pose);
   }

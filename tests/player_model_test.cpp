@@ -435,6 +435,21 @@ TEST_CASE("a held item's handle is in the right fist, its blade out to the side"
   }
 }
 
+TEST_CASE("an axe's edge faces down and forward in the fist, not back at its holder") {
+  const ResolvedLook r = resolveLook({}, "Bea");
+  auto at = [](const glm::mat4 &m, float x, float y) {
+    return glm::vec3(m * glm::vec4(x, y, 0.0f, 1.0f));
+  };
+  const glm::mat4 plain = heldItemInHand(r), turned = heldItemInHand(r, HandGrip::EdgeDown);
+  // Held in the same place, by the same handle.
+  for (float d : {0.2f, 0.9f}) CHECK(glm::distance(at(plain, d, d), at(turned, d, d)) < 1e-4f);
+  // The head is drawn on the picture's upper left.
+  CHECK(at(turned, 0.45f, 0.85f).y < at(turned, 0.65f, 0.65f).y - 0.1f);
+  CHECK(at(plain, 0.45f, 0.85f).y > at(plain, 0.65f, 0.65f).y + 0.1f);
+  // Turned over, not mirrored.
+  CHECK(glm::determinant(glm::mat3(turned)) > 0.0f);
+}
+
 TEST_CASE("the shoulder and neck are where the arm and head turn") {
   const ResolvedLook r = resolveLook({}, "Bea");
   CHECK(rightShoulder(r).y == doctest::Approx(1.40f)); // top of the arm
