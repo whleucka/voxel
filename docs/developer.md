@@ -24,7 +24,20 @@ quits. It's for checking how things look without playing: `--view` is `first`,
 through a swing (0 to 1); `--crouch`; `--spin` turns the figure (degrees) and
 `--pitch` tilts where it looks; `--wait` is the seconds to let the world load
 (default 4); `--size 900x700`; `--seed`; `--draw 0..1` shows a bow drawn that far; `--spawn skeleton` drops a creature three
-blocks ahead (enemies that vanish by day make it an evening shot).
+blocks ahead (enemies that vanish by day make it an evening shot), and `--chill`
+shows that creature slowed by Frost.
+
+`--hold` also takes an enchantment's name before the item's, such as
+`--hold "fire iron sword"` (it must be one that goes on that item).
+
+`--screen inventory|enchanting` opens that screen over the world. It gives a set
+of enchanted items and some ingredients and puts an Enchanting Table beside the
+player. `--mouse X,Y` puts the pointer there, in pixels, to show a tooltip or a
+highlight.
+
+```bash
+./bin/app --shot enchant.png --screen enchanting --size 1600x900 --mouse 560,550
+```
 
 `--title main|worlds|multiplayer|settings|character` takes a picture of the title screen
 instead. It shows the default settings, the scenic seed and two made-up worlds
@@ -73,6 +86,24 @@ overalls over shorts and over a skirt. The rows are as for `hair`.
 ```bash
 ./bin/app --shot outfits.png --gallery outfits --spin 35 --size 3300x2000
 ```
+
+## Adding an enchantment
+
+1. Add it to the end of `Enchant` in `inc/item/item_stack.hpp` and move
+   `kLastEnchant`. The number is kept in saves, so never reorder.
+2. Add its entry to `enchants()` in `src/item/enchant.cpp`, in the same order:
+   name, what it goes on, tooltip line, colour and ingredients.
+3. Say which items take it in `enchantFits`.
+4. Write its effect, usually in `src/sim/game.cpp`, with any number as a
+   constant in `inc/item/enchant.hpp`.
+5. Bump `kProtocolVersion` in `inc/net/wire.hpp`.
+6. Add it to the table in [Enchanting](enchanting.md).
+
+## Block ids are full
+
+A block id is a `uint8_t`, and the Enchanting Table took the last one (255).
+Before another block can be added, ids have to be made wider in chunks, saves
+and the wire format.
 
 ## The engine
 

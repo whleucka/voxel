@@ -16,7 +16,9 @@ it and your character standing on its own patch of turf, name tag and all
 *   **Settings:** difficulty, render distance, field of view, mouse
     sensitivity, fullscreen, vsync, clouds and shadows. Also in the pause menu.
 
-Up to 8 players. Press **T** to chat: messages show bottom-left with the
+Up to 8 players. Everyone needs the same version of the game (otherwise
+joining says **"Different game version"**), so update all the computers
+together. Press **T** to chat: messages show bottom-left with the
 time and who said them, along with news like who joined, who's sleeping
 and who was beaten by a Zombie. Guests keep their inventory in the host's
 world under their name. The host needs TCP port 47800 and UDP port 47801 open. Only the host

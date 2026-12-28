@@ -153,18 +153,21 @@ TEST_CASE("garbage is rejected, not trusted") {
   std::memcpy(move.data() + 1, &nan, 4);
   CHECK_FALSE(wire::decodeCommand(move));
 
-  // An unknown block type.
+  // Every byte is a block type now, up to the last.
   auto changed = enc(Event{BlockChanged{{0, 0, 0}, BlockType::STONE}});
-  changed.back() = static_cast<uint8_t>(kLastBlockType) + 1;
-  CHECK_FALSE(wire::decodeEvent(changed));
+  changed.back() = 255;
+  CHECK(wire::decodeEvent(changed));
+
+  // An unknown enchantment.
+  auto enchant = enc(Command{EnchantItem{3, Enchant::Fire}});
+  CHECK(wire::decodeCommand(enchant));
+  enchant.back() = static_cast<uint8_t>(kLastEnchant) + 1;
+  CHECK_FALSE(wire::decodeCommand(enchant));
 
   // An unknown sound cue (its byte follows the variant index).
   auto cue = enc(Event{SoundCue{}});
   cue[1] = static_cast<uint8_t>(kLastCue) + 1;
   CHECK_FALSE(wire::decodeEvent(cue));
-  auto broke = enc(Event{SoundCue{Cue::BlockBreak, {}, BlockType::STONE}});
-  broke.back() = static_cast<uint8_t>(kLastBlockType) + 1; // an unknown block type
-  CHECK_FALSE(wire::decodeEvent(broke));
 
   // An unknown item and an unknown entity kind.
   auto give = enc(Command{GiveItem{ItemId::COAL, 1}});
@@ -226,7 +229,7 @@ TEST_CASE("an oversized frame marks the stream bad") {
 
 TEST_CASE("the hello frame carries the protocol version") {
   CHECK(wire::readHello(wire::hello()) == wire::kProtocolVersion);
-  CHECK(wire::kProtocolVersion == 60);
+  CHECK(wire::kProtocolVersion == 61);
   auto other = wire::hello();
   other[4] = 99;
   CHECK(wire::readHello(other) == 99);

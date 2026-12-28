@@ -1,5 +1,6 @@
 #include "world/world_save.hpp"
 
+#include "item/enchant.hpp"
 #include "core/constants.hpp"
 #include "item/item.hpp"
 #include <cctype>
@@ -216,6 +217,26 @@ void readWear(std::istream &in, std::vector<ItemStack> &slots) {
   }
 }
 
+// Enchantments, likewise, after the wear.
+void writeEnchants(std::ostream &o, std::span<const ItemStack> slots) {
+  wr(o, static_cast<uint16_t>(slots.size()));
+  for (const ItemStack &s : slots)
+    wr(o, static_cast<uint8_t>(s.empty() ? Enchant::None : s.enchant));
+}
+
+// One this build doesn't know, or that can't be on the item, is dropped.
+void readEnchants(std::istream &in, std::span<ItemStack> slots) {
+  uint16_t n = 0;
+  if (!rd(in, n)) return;
+  for (uint16_t i = 0; i < n; ++i) {
+    uint8_t raw = 0;
+    if (!rd(in, raw)) return;
+    const Enchant e = static_cast<Enchant>(raw);
+    if (i < slots.size() && !slots[i].empty() && isKnownEnchant(e) && enchantFits(e, slots[i].id))
+      slots[i].enchant = e;
+  }
+}
+
 void writeIds(std::ostream &o, std::span<const ItemId> ids) {
   wr(o, static_cast<uint32_t>(ids.size()));
   for (ItemId id : ids) wr(o, static_cast<uint16_t>(id));
@@ -307,8 +328,8 @@ bool loadEdits(const std::string &dir, WorldEdits &out) {
       uint32_t idx;
       uint8_t  block;
       if (!rd(in, idx) || !rd(in, block)) return false;
-      // Blocks from a newer build, or cells outside the chunk, are dropped.
-      if (idx < kChunkVolume && block <= static_cast<uint8_t>(kLastBlockType)) ce[idx] = block;
+      // Cells outside the chunk are dropped. (Every byte is a block now.)
+      if (idx < kChunkVolume) ce[idx] = block;
     }
   }
   return true;
@@ -360,6 +381,7 @@ bool loadInventory(const std::string &dir, std::vector<ItemStack> &out) {
   if (!in || !checkHeader(in, kInvMagic)) return false;
   if (!readSlots(in, out)) return false;
   readWear(in, out);
+  readEnchants(in, out); // from before enchanting: none
   return true;
 }
 
@@ -368,6 +390,7 @@ bool saveInventory(const std::string &dir, std::span<const ItemStack> slots) {
     writeHeader(o, kInvMagic);
     writeSlots(o, slots);
     writeWear(o, slots);
+    writeEnchants(o, slots);
   });
 }
 
@@ -459,6 +482,7 @@ bool loadChests(const std::string &dir, std::vector<ChestRecord> &out) {
     }
     out.push_back(r);
   }
+  for (ChestRecord &r : out) readEnchants(in, r.chest); // from before enchanting: none
   return true;
 }
 
@@ -475,6 +499,8 @@ bool saveChests(const std::string &dir, std::span<const ChestRecord> chests) {
         wr(o, s.wear);
       }
     }
+    // After them all, so files from before enchanting load.
+    for (const ChestRecord &r : chests) writeEnchants(o, r.chest);
   });
 }
 
@@ -524,6 +550,7 @@ bool saveGuest(const std::string &dir, const std::string &name, const GuestRecor
     wr(o, rec.progress.zones);
     wr(o, rec.progress.feats);
     wr(o, rec.progress.coins);
+    writeEnchants(o, rec.inventory);
   });
 }
 
@@ -556,6 +583,7 @@ bool loadGuests(const std::string &dir, std::map<std::string, GuestRecord> &out)
       else if (!rd(in, rec.progress.zones)) rec.progress.zones = 0;
       else if (!rd(in, rec.progress.feats)) rec.progress.feats = 0;
       else if (!rd(in, rec.progress.coins)) rec.progress.coins = 0;
+      else readEnchants(in, rec.inventory); // from before enchanting: none
     }
     out[name] = std::move(rec);
   }

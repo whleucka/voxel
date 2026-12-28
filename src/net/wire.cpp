@@ -92,7 +92,11 @@ struct Reader {
   void get(BlockType &v) {
     uint8_t raw = le<uint8_t>();
     v = static_cast<BlockType>(raw);
-    if (raw > static_cast<uint8_t>(kLastBlockType)) ok = false, v = BlockType::AIR;
+    static_assert(static_cast<int>(kLastBlockType) == 255); // every byte is a block
+  }
+  void get(Enchant &v) {
+    v = static_cast<Enchant>(le<uint8_t>());
+    if (v > kLastEnchant) ok = false, v = Enchant::None;
   }
   void get(Cue &v) {
     uint8_t raw = le<uint8_t>();
@@ -137,12 +141,12 @@ struct Reader {
 // ─── Message fields, in wire order ─────────────────────────────────────
 // A Command or Event alternative without a fields() overload doesn't compile.
 
-template <class IO> void fields(IO &io, ItemStack &m) { io(m.id, m.count, m.wear); }
+template <class IO> void fields(IO &io, ItemStack &m) { io(m.id, m.count, m.wear, m.enchant); }
 template <class IO> void fields(IO &io, BlockEdit &m) { io(m.pos, m.type); }
 template <class IO> void fields(IO &io, EntityView &m) {
   io(m.id, m.kind, m.position, m.yaw, m.item, m.hurt, m.happy, m.burning, m.owner, m.biting,
      m.collar, m.sitting, m.flash, m.level, m.health, m.max_health, m.elite, m.pitch,
-     m.variant);
+     m.variant, m.chilled, m.enchant);
 }
 template <class IO> void fields(IO &io, PlayerLook &m) {
   io(m.figure, m.shirt, m.hair, m.skin, m.eyes, m.hair_style, m.hat, m.glasses, m.earrings, m.top, m.bottom,
@@ -150,7 +154,8 @@ template <class IO> void fields(IO &io, PlayerLook &m) {
 }
 template <class IO> void fields(IO &io, PlayerView &m) {
   io(m.id, m.name, m.position, m.yaw, m.pitch, m.crouch, m.sleeping, m.riding, m.seat, m.look,
-     m.armor, m.level, m.held, m.swings, m.digging, m.draw);
+     m.armor, m.level, m.held, m.swings, m.digging, m.draw,
+     m.held_enchant);
 }
 
 // Commands
@@ -170,7 +175,7 @@ template <class IO> void fields(IO &io, SelectSlot &m) {
 }
 template <class IO> void fields(IO &, Save &) {}
 template <class IO> void fields(IO &io, SetTimeOfDay &m) { io(m.seconds); }
-template <class IO> void fields(IO &io, GiveItem &m) { io(m.id, m.count); }
+template <class IO> void fields(IO &io, GiveItem &m) { io(m.id, m.count, m.enchant); }
 template <class IO> void fields(IO &io, MoveItems &m) {
   int32_t from = m.from, to = m.to;
   io(from, to, m.count);
@@ -182,6 +187,11 @@ template <class IO> void fields(IO &io, SpawnDebugEntity &m) { io(m.kind); }
 template <class IO> void fields(IO &io, InteractEntity &m) { io(m.id); }
 template <class IO> void fields(IO &, EatItem &) {}
 template <class IO> void fields(IO &io, Craft &m) { io(m.recipe, m.all); }
+template <class IO> void fields(IO &io, EnchantItem &m) {
+  int32_t slot = m.slot;
+  io(slot, m.enchant);
+  m.slot = slot;
+}
 template <class IO> void fields(IO &io, OpenContainer &m) { io(m.pos); }
 template <class IO> void fields(IO &, CloseContainer &) {}
 template <class IO> void fields(IO &io, StartBreak &m) { io(m.pos); }

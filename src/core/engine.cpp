@@ -417,6 +417,9 @@ void Engine::shotBeforeFrame() {
     s.snap = true;
     return;
   }
+  if (s.plan.mouse_x >= 0) // no real pointer over a hidden window
+    ImGui::GetIO().AddMousePosEvent(static_cast<float>(s.plan.mouse_x),
+                                    static_cast<float>(s.plan.mouse_y));
   switch (s.stage) {
   case Stage::Start: {
     // Always a fresh world of its own: never a person's save.
@@ -444,11 +447,32 @@ void Engine::shotBeforeFrame() {
       const bool vanishes = s.plan.spawn && entityType(*s.plan.spawn).enemy &&
                             entityType(*s.plan.spawn).enemy->vanish_at_dawn;
       connection().send(SetTimeOfDay{vanishes ? 65800.0f : 43200.0f});
-      if (s.plan.hold) connection().send(GiveItem{*s.plan.hold, 1});
+      if (s.plan.hold) connection().send(GiveItem{*s.plan.hold, 1, s.plan.hold_enchant});
       if (s.plan.spawn && session->game() && player) { // three blocks ahead, dropped from a little above
         const Camera &cam = player->getCamera();
         const glm::vec3 ahead = glm::normalize(glm::vec3(cam.front.x, 0.0f, cam.front.z));
-        session->game()->entities().spawn(*s.plan.spawn, player->getPosition() + ahead * 3.0f + glm::vec3(0.0f, 2.5f, 0.0f));
+        const auto id = session->game()->entities().spawn(*s.plan.spawn, player->getPosition() + ahead * 3.0f + glm::vec3(0.0f, 2.5f, 0.0f));
+        if (Entity *e = id ? session->game()->entities().find(*id) : nullptr; e && s.plan.chill)
+          e->chill_ms = 60000;
+      }
+      if (!s.plan.screen.empty()) { // something of each sort to look at
+        const std::pair<ItemId, Enchant> kit[] = {
+            {ItemId::IRON_SWORD, Enchant::Frost},       {ItemId::RUBY_SWORD, Enchant::Fire},
+            {ItemId::DIAMOND_PICKAXE, Enchant::Paydirt}, {ItemId::STONE_AXE, Enchant::Swift},
+            {ItemId::BOW, Enchant::Sturdy},              {ItemId::IRON_HOE, Enchant::Bounty},
+            {ItemId::IRON_BOOTS, Enchant::FeatherFall},  {ItemId::GOLD_CHESTPLATE, Enchant::Thorns},
+            {ItemId::IRON_PICKAXE, Enchant::None},       {ItemId::BREAD, Enchant::None}};
+        for (const auto &[item, enchant] : kit) connection().send(GiveItem{item, 1, enchant});
+        // Enough for some enchantments, short for others, and others still "???".
+        const std::pair<ItemId, uint16_t> parts[] = {
+            {itemForBlock(BlockType::GLOW_CRYSTAL), 12}, {ItemId::RUBY, 3}, {ItemId::COAL, 20},
+            {ItemId::COPPER_INGOT, 6}, {ItemId::FEATHER, 9}, {ItemId::IRON_INGOT, 5},
+            {itemForBlock(BlockType::OBSIDIAN), 1}};
+        for (const auto &[item, count] : parts) connection().send(GiveItem{item, count});
+        if (session->game() && player)
+          session->game()->world().setBlockAt(
+              glm::ivec3(glm::floor(player->getPosition())) + glm::ivec3(2, 0, 0),
+              BlockType::ENCHANTING_TABLE);
       }
       s.stage = Stage::Equip;
       s.since = now;
@@ -463,6 +487,13 @@ void Engine::shotBeforeFrame() {
       camera_view = s.plan.view == "first"    ? CameraView::First
                     : s.plan.view == "behind" ? CameraView::Behind
                                               : CameraView::Front;
+      if (!s.plan.screen.empty()) {
+        enchanting = s.plan.screen == "enchanting";
+        enchant_slot = player->getSelectedHotbarSlot();
+        for (int i = 0; i < kHotbarSlots; ++i) // the plain pickaxe, unless something's held
+          if (!s.plan.hold && inventory_view[i].id == ItemId::IRON_PICKAXE) enchant_slot = i;
+        setInventoryOpen(true);
+      }
       s.stage = Stage::Settle;
       s.since = now;
     }
@@ -583,7 +614,7 @@ void Engine::startSession(std::unique_ptr<Session> s) {
   xp_view.reset();
   coins = coins_gained = 0;
   feats_view = 0;
-  journal_open = feats_open = looking_in = false;
+  journal_open = feats_open = looking_in = enchanting = false;
   talking.reset();
   vitals_view = fullVitals();
   vitals_seen = false;
@@ -1055,6 +1086,7 @@ void Engine::render() {
     }
     const ItemStack &in_hand = inventory_view[player->getSelectedHotbarSlot()];
     me.held = in_hand.empty() ? ItemId::NONE : in_hand.id;
+    me.held_enchant = in_hand.enchant;
     me.swings = viewmodel.swingCount();
     me.draw = bow_since ? drawByte(bowDraw()) : uint8_t(0);
     me.crouch = player->isCrouching() || (shot && shot->plan.crouch);
@@ -1110,12 +1142,16 @@ void Engine::render() {
       !inBed()) {
     const glm::mat4 hand_proj = glm::perspective(
         glm::radians(g_settings.fov), (float)win_width / (float)win_height, 0.05f, 10.0f);
+    const ItemStack &in_hand_now = inventory_view[player->getSelectedHotbarSlot()];
     entity_renderer.drawViewmodel(viewmodel.shown(), viewmodel.hand(), view, hand_proj, world(),
                                   player->getPosition() + glm::vec3(0.0f, 0.6f, 0.0f), view_pos,
                                   player->viewUnderwater(), session->clock().fractionOfDay(),
                                   resolveLook(g_settings.player_look, g_settings.player_name),
                                   wornBy(inventory_screen.armor()),
-                                  shot && shot->plan.draw > 0.0f ? shot->plan.draw : bowDraw());
+                                  shot && shot->plan.draw > 0.0f ? shot->plan.draw : bowDraw(),
+                                  in_hand_now.id == viewmodel.shown() ? in_hand_now.enchant
+                                                                      : Enchant::None,
+                                  glfwGetTime());
   }
 
   gpu_timer.end(kGpuScene);
@@ -1177,6 +1213,14 @@ void Engine::render() {
       hud.drawChest(layout, *container_view, inventory_screen, {io.MousePos.x, io.MousePos.y});
     } else if (container_view) {
       hud.drawFurnace(layout, *container_view, inventory_screen, {io.MousePos.x, io.MousePos.y});
+    } else if (enchanting) {
+      if (!Game::enchantingTableWithinReach(world(), player->getEyePosition()))
+        enchanting = false; // walked away, or it's gone: back to crafting
+      const std::vector<EnchantRow> rows = enchantRowsNow();
+      const int most = std::max(0, static_cast<int>(rows.size()) - layout.enchantVisibleRows());
+      enchant_scroll = std::clamp(enchant_scroll, 0, most);
+      hud.drawEnchanting(layout, rows, enchant_scroll, enchantItem(), inventoryNow(),
+                         game_mode == GameMode::Creative, {io.MousePos.x, io.MousePos.y});
     } else {
       std::vector<CraftRow> rows = craftingRowsNow();
       int most = std::max(0, static_cast<int>(rows.size()) - layout.craftingVisibleRows());
@@ -1999,9 +2043,40 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
       }
     }
 
+    // At an Enchanting Table: a carried item dropped on its slot, or one
+    // shift-clicked, is the one to enchant (it stays where it is), and a
+    // click on a bright row does it.
+    if (engine->enchanting) {
+      const float mx = io.MousePos.x, my = io.MousePos.y;
+      if (layout.enchantSlot().contains(mx, my)) {
+        if (const auto held = screen.held(); held && Inventory::validSlot(*held)) {
+          engine->enchant_slot = *held;
+          engine->enchant_scroll = 0;
+        }
+        screen.close();
+        return;
+      }
+      if (const auto row = layout.hitTestEnchant(mx, my)) {
+        const std::vector<EnchantRow> rows = engine->enchantRowsNow();
+        const int index = engine->enchant_scroll + *row;
+        screen.close();
+        if (button == GLFW_MOUSE_BUTTON_LEFT && index < static_cast<int>(rows.size()) &&
+            rows[index].canEnchant())
+          engine->connection().send(EnchantItem{engine->enchant_slot, rows[index].enchant});
+        return;
+      }
+      if (slot && button == GLFW_MOUSE_BUTTON_LEFT && (mods & GLFW_MOD_SHIFT) &&
+          enchantable(engine->inventoryNow().slot(*slot).id)) {
+        engine->enchant_slot = *slot;
+        engine->enchant_scroll = 0;
+        screen.close();
+        return;
+      }
+    }
+
     // Crafting: a click makes one, shift-click as many as fit. Rows the Game
     // would refuse do nothing. (Not while a furnace takes its place.)
-    if (auto row = engine->container_view ? std::nullopt
+    if (auto row = engine->container_view || engine->enchanting ? std::nullopt
                                           : layout.hitTestCrafting(io.MousePos.x, io.MousePos.y)) {
       std::vector<CraftRow> rows = engine->craftingRowsNow();
       int index = engine->crafting_scroll + *row;
@@ -2066,7 +2141,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
   // gets eaten.
   if (engine->riding()) {
     if (button != GLFW_MOUSE_BUTTON_RIGHT) return;
-    const ItemStack &held = engine->inventory_view[player->getSelectedHotbarSlot()];
+    const ItemStack held = working(engine->inventory_view[player->getSelectedHotbarSlot()]); // worn out: a bare hand
     if (held.id == ItemId::FISHING_ROD)
       engine->connection().send(engine->myBobber() ? Command{ReelIn{}} : Command{CastLine{cam.front}});
     else if (!held.empty() && itemDef(held.id).food_heal > 0)
@@ -2094,7 +2169,7 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
   } else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
     // Feed an animal, else fish with a rod, else eat held food, else place
     // a block.
-    const ItemStack &held = engine->inventory_view[player->getSelectedHotbarSlot()];
+    const ItemStack held = working(engine->inventory_view[player->getSelectedHotbarSlot()]); // worn out: a bare hand
     auto isBoat = [](EntityKind k) { return k == EntityKind::Boat; };
     auto isVillager = [](EntityKind k) { return k == EntityKind::Villager; };
     if (auto them = aimedEntity(isVillager)) { // whatever's in hand, say hello
@@ -2145,6 +2220,12 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
     // Use a Crafting Table, furnace or chest (crouch to place against it instead).
     else if (ray.hit && ray.block_type == BlockType::CRAFTING_TABLE && !player->isCrouching())
       engine->setInventoryOpen(true);
+    else if (ray.hit && ray.block_type == BlockType::ENCHANTING_TABLE && !player->isCrouching()) {
+      engine->enchanting = true;
+      engine->enchant_slot = player->getSelectedHotbarSlot(); // what's in hand, to start with
+      engine->enchant_scroll = 0;
+      engine->setInventoryOpen(true);
+    }
     else if (ray.hit && !player->isCrouching() &&
              (ray.block_type == BlockType::FURNACE || ray.block_type == BlockType::FURNACE_LIT ||
               ray.block_type == BlockType::CHEST)) {
@@ -2212,7 +2293,8 @@ void Engine::scrollCallback(GLFWwindow *window, double, double yoffset) {
     const ImGuiIO &io = ImGui::GetIO();
     HudLayout layout(io.DisplaySize.x, io.DisplaySize.y);
     if (layout.craftingPanel().contains(io.MousePos.x, io.MousePos.y)) {
-      engine->crafting_scroll -= yoffset > 0 ? 1 : (yoffset < 0 ? -1 : 0);
+      int &scroll = engine->enchanting ? engine->enchant_scroll : engine->crafting_scroll;
+      scroll -= yoffset > 0 ? 1 : (yoffset < 0 ? -1 : 0);
       return;
     }
   }
@@ -2256,7 +2338,8 @@ void Engine::updateMining(float dt) {
   }
   mining->block = ray.block_type;
   mining->breaking = false;
-  const ItemId held = inventory_view[player->getSelectedHotbarSlot()].id;
+  const ItemStack in_hand = working(inventory_view[player->getSelectedHotbarSlot()]);
+  const ItemId held = in_hand.id;
   // Ore a weak pickaxe can't get anything from doesn't budge; say what will.
   if (ItemId pick = pickaxeNeeded(ray.block_type, held); pick != ItemId::NONE) {
     if (mining->seconds == 0.0f) {
@@ -2268,7 +2351,7 @@ void Engine::updateMining(float dt) {
     mining->progress = 0.0f;
     return;
   }
-  int need = breakMs(ray.block_type, held);
+  int need = breakMs(ray.block_type, held, in_hand.enchant);
   if (const int level = ownLevel(); level >= 0) need = minedMs(need, miningPercent(level));
   if (need < 0) { // bedrock and the like: nothing to show
     mining->progress = 0.0f;
@@ -2290,7 +2373,7 @@ float Engine::bowDraw() const {
 
 void Engine::updateBow() {
   if (!bow_since) return;
-  const ItemStack &held = inventory_view[player->getSelectedHotbarSlot()];
+  const ItemStack held = working(inventory_view[player->getSelectedHotbarSlot()]);
   const bool usable = held.id == ItemId::BOW && !player->isInventoryOpen() && !chat_open &&
                       !vitals_view.dead && !inBed() && !riding() && !paused();
   const bool down = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
@@ -2330,6 +2413,22 @@ std::vector<CraftRow> Engine::craftingRowsNow() {
   return craftingRows(known_items, game_mode == GameMode::Creative, inv, table);
 }
 
+Inventory Engine::inventoryNow() const {
+  Inventory inv;
+  for (int i = 0; i < kInventorySlots; ++i) inv.set(i, inventory_view[i]);
+  for (int i = 0; i < kArmorPieces; ++i) inv.set(kArmorSlot0 + i, inventory_screen.armor()[i]);
+  return inv;
+}
+
+ItemStack Engine::enchantItem() const {
+  const ItemStack item = inventoryNow().slot(enchant_slot);
+  return enchantable(item.id) ? item : ItemStack{};
+}
+
+std::vector<EnchantRow> Engine::enchantRowsNow() const {
+  return enchantRows(known_items, game_mode == GameMode::Creative, inventoryNow(), enchantItem());
+}
+
 void Engine::setChatOpen(bool open) {
   if (chat_open == open) return;
   chat_open = open;
@@ -2346,6 +2445,7 @@ void Engine::setInventoryOpen(bool open) {
     feats_open = false;
     talking.reset();
     looking_in = false;
+    enchanting = false;
     inventory_screen.close(); // drop any pick-up; nothing was moved yet
     if (container_view) {
       connection().send(CloseContainer{});

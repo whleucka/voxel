@@ -96,8 +96,20 @@ Rect HudLayout::nameArea() const {
   return {strip.x, strip.y - gap_ - name_h, strip.w, name_h};
 }
 
+Rect HudLayout::effectArea() const {
+  Rect strip = breathStrip();
+  float line = std::round(slot * 0.3f);
+  return {strip.x, strip.y - gap_ - line, strip.w, line};
+}
+
+Rect HudLayout::enchantedNameArea() const {
+  Rect effect = effectArea();
+  float name_h = nameArea().h;
+  return {effect.x, effect.y - gap_ - name_h, effect.w, name_h};
+}
+
 Rect HudLayout::noticeArea() const {
-  Rect name = nameArea();
+  Rect name = enchantedNameArea();
   return {name.x, name.y - gap_ - name.h, name.w, name.h};
 }
 
@@ -327,5 +339,77 @@ Rect HudLayout::chestSlot(int i) const {
 std::optional<int> HudLayout::hitTestChest(float px, float py) const {
   for (int i = 0; i < kChestSlots; ++i)
     if (chestSlot(i).contains(px, py)) return i;
+  return std::nullopt;
+}
+
+// ─── Enchanting ────────────────────────────────────────────────────────
+
+namespace {
+constexpr float kEnchantWide = 8.0f;    // slots across, where there's room
+constexpr float kEnchantOneLine = 6.0f; // and what an effect on one line needs
+} // namespace
+
+// Close to the edges on a small screen, where every pixel is wanted for text.
+float HudLayout::enchantMargin() const {
+  const float pad = padding(slot);
+  const float room = screenPanel().x - 2 * pad;
+  return room >= slot * kEnchantOneLine + 2 * pad ? pad : gap_ * 2;
+}
+
+float HudLayout::enchantPad() const {
+  const float pad = padding(slot);
+  return enchantPanel().w >= slot * kEnchantOneLine + 2 * pad ? pad : gap_ * 3;
+}
+
+bool HudLayout::enchantNarrow() const { return enchantTitle().w < slot * kEnchantOneLine; }
+
+Rect HudLayout::enchantPanel() const {
+  const Rect inv = screenPanel(), left = craftingPanel();
+  const float margin = enchantMargin();
+  const float pw = std::max(0.0f, std::min(std::round(slot * kEnchantWide), inv.x - 2 * margin));
+  return {std::max(margin, inv.x - margin - pw), left.y, pw, left.h};
+}
+
+Rect HudLayout::enchantTitle() const {
+  const Rect panel = enchantPanel();
+  const float pad = enchantPad();
+  return {panel.x + pad, panel.y + pad, std::max(0.0f, panel.w - 2 * pad), std::round(slot * 0.45f)};
+}
+
+Rect HudLayout::enchantSlot() const {
+  const Rect title = enchantTitle();
+  const float cell = std::min(std::round(slot * 1.3f), title.w);
+  return {title.x, title.bottom() + gap_ * 2, cell, cell};
+}
+
+Rect HudLayout::enchantInfo() const {
+  const Rect title = enchantTitle();
+  const Rect cell = enchantSlot();
+  const float x = cell.right() + gap_ * 3;
+  // Names and stats wrap on a narrow panel, so there's room below the slot's line.
+  const float tall = std::round(slot * (enchantNarrow() ? 2.2f : 1.35f));
+  return {x, cell.y, std::max(0.0f, title.right() - x), std::max(cell.h, tall)};
+}
+
+float HudLayout::enchantRowHeight() const {
+  return std::round(slot * (enchantNarrow() ? 1.75f : 1.4f));
+}
+
+int HudLayout::enchantVisibleRows() const {
+  // The crafting panel's padding at the bottom, whatever the sides have: the
+  // "more" hint goes there.
+  const float room = enchantPanel().bottom() - padding(slot) - enchantRow(0).y;
+  return std::max(0, static_cast<int>((room + gap_) / (enchantRowHeight() + gap_)));
+}
+
+Rect HudLayout::enchantRow(int i) const {
+  const Rect title = enchantTitle();
+  const float rh = enchantRowHeight();
+  return {title.x, enchantInfo().bottom() + gap_ * 3 + i * (rh + gap_), title.w, rh};
+}
+
+std::optional<int> HudLayout::hitTestEnchant(float px, float py) const {
+  for (int i = 0; i < enchantVisibleRows(); ++i)
+    if (enchantRow(i).contains(px, py)) return i;
   return std::nullopt;
 }

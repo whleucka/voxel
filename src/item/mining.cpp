@@ -4,6 +4,7 @@
 #include "block/door.hpp"
 #include "block/plant.hpp"
 #include "block/stairs.hpp"
+#include "item/enchant.hpp"
 #include <algorithm>
 
 Toughness toughness(BlockType b) {
@@ -55,6 +56,8 @@ Toughness toughness(BlockType b) {
       return {true, 10000, ToolKind::Pickaxe, ToolKind::None, Tier::Copper};
     case RUBY_ORE: case EMERALD_ORE: case DIAMOND_ORE:
       return {true, 12000, ToolKind::Pickaxe, ToolKind::None, Tier::Iron};
+    case ENCHANTING_TABLE: // slow by hand, but always gives itself back
+      return {true, 7500, ToolKind::Pickaxe};
     case OBSIDIAN: // the hardest thing there is to dig
       return {true, 60000, ToolKind::Pickaxe, ToolKind::None, Tier::Iron};
 
@@ -87,12 +90,13 @@ int untooledMs(const Toughness &t) {
 
 } // namespace
 
-int breakMs(BlockType block, ItemId held) {
+int breakMs(BlockType block, ItemId held, Enchant enchant) {
   Toughness t = toughness(block);
   if (!t.breakable) return -1;
   Tool tool = toolOf(held);
   if (!rightTool(t, tool.kind)) return untooledMs(t);
-  return t.hand_ms / miningSpeed(tool.tier);
+  const int ms = t.hand_ms / miningSpeed(tool.tier);
+  return enchant == Enchant::Swift ? ms * 100 / kSwiftPercent : ms;
 }
 
 bool dropsWith(BlockType block, ItemId held) {

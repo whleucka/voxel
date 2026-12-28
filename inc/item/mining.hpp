@@ -1,6 +1,7 @@
 #pragma once
 
 #include "block/block_type.hpp"
+#include "item/item_stack.hpp"
 #include "item/tools.hpp"
 
 // How long a block takes to break and whether it drops anything, given
@@ -20,7 +21,8 @@ Toughness toughness(BlockType block);
 // Milliseconds to break `block` holding `held` (NONE: bare hands); -1 if it
 // can't be broken at all. Where a block has a preferred tool, bare hands or
 // the wrong one are slower than `hand_ms` (leaves aside).
-int breakMs(BlockType block, ItemId held);
+// A Swift tool is quicker still, at what it's for.
+int breakMs(BlockType block, ItemId held, Enchant enchant = Enchant::None);
 
 // Whether breaking `block` with `held` gives its drop.
 bool dropsWith(BlockType block, ItemId held);

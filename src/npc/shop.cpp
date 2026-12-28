@@ -134,7 +134,7 @@ std::optional<Inventory> sellLot(const Offer &offer, const Inventory &inventory)
   int left = offer.lot.count; // storage first, so what's in hand goes last
   for (int i = kInventorySlots - 1; i >= 0 && left > 0; --i) {
     const ItemStack &s = after.slot(i);
-    if (s.id == offer.lot.id)
+    if (s.id == offer.lot.id && s.enchant == Enchant::None) // countOf leaves them out too
       left -= after.take(i, static_cast<uint16_t>(std::min<int>(left, s.count))).count;
   }
   return after;

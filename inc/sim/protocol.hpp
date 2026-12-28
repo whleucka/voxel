@@ -68,7 +68,7 @@ struct PlaceBlock {
 struct SelectSlot { int slot = 0; };
 struct Save {};
 struct SetTimeOfDay { float seconds = 0.0f; }; // debug panel
-struct GiveItem { ItemId id = ItemId::NONE; uint16_t count = 0; }; // debug panel
+struct GiveItem { ItemId id = ItemId::NONE; uint16_t count = 0; Enchant enchant = Enchant::None; }; // debug panel
 // Right-click on an entity: feed an animal the (held) block it eats.
 struct InteractEntity { EntityId id = 0; };
 // Eat one of the held food item.
@@ -110,6 +110,11 @@ struct CloseContainer {};
 // The Game checks it's discovered, the ingredients, room for the result,
 // and a Crafting Table in reach when the recipe needs one.
 struct Craft { uint16_t recipe = 0; bool all = false; };
+
+// Put `enchant` on what's in inventory (or worn) slot `slot`, at an Enchanting
+// Table in reach. The Game checks it fits, is discovered and can be paid for;
+// creative pays nothing.
+struct EnchantItem { int slot = 0; Enchant enchant = Enchant::None; };
 
 // With a fishing rod held: throw the bobber along `dir` (the aim), replacing
 // any line already out. ReelIn brings it back, with a catch if it was biting.
@@ -155,7 +160,7 @@ using Command = std::variant<Join, MovePlayer, BreakBlock, PlaceBlock,
                              OpenContainer, CloseContainer, StartBreak,
                              CastLine, ReelIn, UseDoor, UseBed, LeaveBed, UseItemOn,
                              Chat, TogglePin, BoardBoat, LeaveBoat, SetLook, ChooseFeat,
-                             StopBreak, DrawBow, FireBow, Trade, Barter>;
+                             StopBreak, DrawBow, FireBow, Trade, Barter, EnchantItem>;
 
 // ─── Events (sim → client) ─────────────────────────────────────────────
 
@@ -316,6 +321,8 @@ struct EntityView {
   bool elite = false;         // a named one (progress/creature_level.hpp)
   float pitch = 0.0f;         // arrows: nose up positive (degrees)
   uint32_t variant = 0;       // villagers: who they are (npc/villager.hpp)
+  bool chilled = false;       // slowed by Frost: tint it icy
+  Enchant enchant = Enchant::None; // on a dropped item, or an arrow in flight
 };
 
 // Another living player, as a client draws them.
@@ -339,6 +346,7 @@ struct PlayerView {
   uint8_t swings = 0;
   bool digging = false; // working on a block now: they keep swinging
   uint8_t draw = 0;     // a bow pulled back: 0 not drawing, else 1..255 (item/bow.hpp)
+  Enchant held_enchant = Enchant::None; // on what's in their hand
 };
 
 // Every entity and other player within range of this player, sent every tick.
@@ -396,8 +404,10 @@ enum class Cue : uint8_t { DoorOpen, DoorClose, GateOpen, GateClose, BlockBreak,
                            LevelUp,  // a player went up a level
                            XpGain,   // the owner's XP ticked up (client-made)
                            BowShot,  // an arrow loosed
-                           ArrowStick }; // an arrow stuck in a block
-inline constexpr Cue kLastCue = Cue::ArrowStick;
+                           ArrowStick, // an arrow stuck in a block
+                           Enchanted,  // the owner enchanted something
+                           Chill };    // Frost taking hold of a creature
+inline constexpr Cue kLastCue = Cue::Chill;
 struct SoundCue {
   Cue cue = Cue::DoorOpen;
   glm::vec3 position{0.0f};

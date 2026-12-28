@@ -208,3 +208,49 @@ TEST_CASE("the minimap sits in the top-left corner, clear of the open chat") {
     CHECK(map.bottom() < l.chatPanel().y);
   }
 }
+
+TEST_CASE("the enchanting panel fits beside the inventory, and clicks land on what's drawn") {
+  auto sizes = kSizes;
+  sizes.push_back({900.0f, 700.0f});
+  for (auto [w, h] : sizes) {
+    CAPTURE(w);
+    HudLayout l(w, h);
+    const Rect panel = l.enchantPanel(), cell = l.enchantSlot(), info = l.enchantInfo();
+    CHECK(inside(panel, w, h));
+    CHECK_FALSE(overlaps(panel, l.screenPanel()));
+    CHECK_FALSE(overlaps(panel, l.armorPanel()));
+    CHECK(cell.y >= l.enchantTitle().bottom());
+    CHECK(cell.w == cell.h);
+    CHECK_FALSE(overlaps(cell, info));
+    CHECK(info.right() <= panel.right());
+    CHECK(info.w >= l.slotSize() * 2.0f); // room for a word or two of the name
+    CHECK_FALSE(l.hitTestEnchant(cell.center().x, cell.center().y));
+
+    const int rows = l.enchantVisibleRows();
+    CHECK(rows >= 4);
+    for (int i = 0; i < rows; ++i) {
+      const Rect r = l.enchantRow(i);
+      CHECK(r.y >= std::max(cell.bottom(), info.bottom()));
+      CHECK(r.x >= panel.x);
+      CHECK(r.right() <= panel.right());
+      CHECK(r.bottom() < panel.bottom());
+      CHECK(l.hitTestEnchant(r.center().x, r.center().y) == i);
+      if (i > 0) CHECK(r.y >= l.enchantRow(i - 1).bottom());
+    }
+    const Rect below = l.enchantRow(rows);
+    CHECK_FALSE(l.hitTestEnchant(below.center().x, below.center().y));
+  }
+}
+
+TEST_CASE("an enchanted item's popup has two lines, clear of the bars and the notice") {
+  for (auto [w, h] : kSizes) {
+    CAPTURE(w);
+    HudLayout l(w, h);
+    const Rect effect = l.effectArea(), name = l.enchantedNameArea(), notice = l.noticeArea();
+    CHECK(effect.bottom() <= l.breathStrip().y);
+    CHECK(name.bottom() <= effect.y);
+    CHECK(notice.bottom() <= name.y);
+    CHECK(notice.bottom() <= l.nameArea().y); // and of a plain one's
+    CHECK(l.bitePromptArea().y > h * 0.5f);   // the crosshair stays clear
+  }
+}

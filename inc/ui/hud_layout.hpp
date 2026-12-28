@@ -43,7 +43,10 @@ public:
   Rect coinArea() const;         // the wallet, just right of the hotbar
   Rect breathStrip() const;      // breath bubbles, above the bar strip
   Rect nameArea() const;         // held-item name popup, above the breath strip
-  Rect noticeArea() const;       // "New recipe!" popup, above the name popup
+  // An enchanted item's popup: what the enchantment does, with the name above it.
+  Rect effectArea() const;
+  Rect enchantedNameArea() const;
+  Rect noticeArea() const;       // "New recipe!" popup, above either name popup
   Rect bitePromptArea() const;   // "Bite! Right-click!", above the notice
   // Chat, bottom-left beside the hotbar: recent lines while closed, and
   // the taller panel with the text box while open.
@@ -97,6 +100,21 @@ public:
   Rect chestSlot(int i) const;
   std::optional<int> hitTestChest(float px, float py) const;
 
+  // ─── Enchanting (in the crafting panel's place at its table) ────────
+  // A wider panel than crafting's where there's room: a title, the slot for
+  // the item with its name and stats beside it, then rows with an
+  // enchantment's name, what it does and what it costs.
+  Rect enchantPanel() const;
+  Rect enchantTitle() const;
+  Rect enchantSlot() const;
+  Rect enchantInfo() const; // beside the slot
+  // Too narrow for a row's effect on one line: rows are taller, for two.
+  bool enchantNarrow() const;
+  float enchantRowHeight() const;
+  int enchantVisibleRows() const;
+  Rect enchantRow(int i) const;
+  std::optional<int> hitTestEnchant(float px, float py) const;
+
 private:
   float w, h;
   struct PaletteGrid { int cols; float cell; };
@@ -104,5 +122,7 @@ private:
   float slot, gap_;
   float rowWidth() const;
   float barWidth() const;
+  float enchantMargin() const; // each side of its panel
+  float enchantPad() const;    // and inside it
   float barHeight() const;
 };

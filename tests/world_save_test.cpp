@@ -207,7 +207,7 @@ TEST_CASE("guest discoveries round-trip; a record from before crafting has none"
 
   // Drop the trailing section, as an older build wrote it.
   auto file = dir.path / "players" / "Bea.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 26); // and the journal (2 + 4 + 2) and level (4 + 4 + 4 + 1 + 1 + 4)
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (4 + 2 * 3) - 26 - 3); // and the journal (2 + 4 + 2), level (4 + 4 + 4 + 1 + 1 + 4) and enchantments (2 + 1)
   loaded.clear();
   REQUIRE(WorldSave::loadGuests(dir.path.string(), loaded));
   CHECK(loaded.at("Bea").inventory == bea.inventory);
@@ -257,7 +257,7 @@ TEST_CASE("wear is saved with inventories and guests; older files load unworn") 
   REQUIRE(WorldSave::loadInventory(dir.path.string(), back));
   CHECK(back == slots);
   auto file = dir.path / "inventory.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (2 + 2 * 3));
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - (2 + 2 * 3) - (2 + 3)); // and the enchantments
   REQUIRE(WorldSave::loadInventory(dir.path.string(), back));
   CHECK(back[0] == ItemStack{ItemId::COAL, 1, 0});
 
@@ -341,19 +341,20 @@ TEST_CASE("a successful save leaves no temp files behind") {
     CHECK(e.path().extension() != ".tmp");
 }
 
-TEST_CASE("edits to blocks this build doesn't know, or outside the chunk, are dropped") {
+TEST_CASE("edits outside the chunk are dropped") {
   TempDir dir;
   const uint32_t outside = kChunkWidth * kChunkDepth * kChunkHeight;
   writeRawEdits(dir.path, 2, -3, 3,
                 {{17, static_cast<uint8_t>(BlockType::STONE)},
-                 {18, static_cast<uint8_t>(kLastBlockType) + 1},
+                 {18, static_cast<uint8_t>(kLastBlockType)},
                  {outside, static_cast<uint8_t>(BlockType::STONE)}});
   WorldEdits loaded;
   REQUIRE(WorldSave::loadEdits(dir.path.string(), loaded));
   REQUIRE(loaded.count({2, -3}) == 1);
   const ChunkEdits &ce = loaded[{2, -3}];
-  CHECK(ce.size() == 1);
+  CHECK(ce.size() == 2);
   CHECK(ce.at(17) == static_cast<uint8_t>(BlockType::STONE));
+  CHECK(ce.at(18) == static_cast<uint8_t>(kLastBlockType)); // 255: every byte is a block
 }
 
 TEST_CASE("an edits.dat claiming more edits than a chunk holds fails without throwing") {
@@ -464,7 +465,7 @@ TEST_CASE("progress and guest records from before HP was saved keep their XP") {
   REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
   CHECK(out.at("Sam").progress.health == 41);
   file = dir.path / "players" / "Sam.dat";
-  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 10);
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) - 10 - 2); // and no enchantments
   out.clear();
   REQUIRE(WorldSave::loadGuests(dir.path.string(), out));
   CHECK(out.at("Sam").progress.xp == 1234);
@@ -486,7 +487,7 @@ TEST_CASE("found zones and feats round-trip; older records have neither, or no f
     REQUIRE(WorldSave::saveProgress(dir.path.string(), p));
     REQUIRE(WorldSave::saveGuest(dir.path.string(), "Sam", rec));
     std::filesystem::resize_file(host, std::filesystem::file_size(host) - age.cut);
-    std::filesystem::resize_file(guest, std::filesystem::file_size(guest) - age.cut);
+    std::filesystem::resize_file(guest, std::filesystem::file_size(guest) - age.cut - 2); // and no enchantments
     WorldSave::Progress back;
     REQUIRE(WorldSave::loadProgress(dir.path.string(), back));
     std::map<std::string, WorldSave::GuestRecord> out;

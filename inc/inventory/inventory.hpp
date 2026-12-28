@@ -16,6 +16,9 @@ constexpr int kArmorSlot0 = 100;
 // back half the piece's points (rounded up). False, changing nothing, if
 // that isn't what these two are. Wherever the two stacks are.
 bool repairArmor(ItemStack &material, ItemStack &armor);
+// Armor as above, or an enchanted tool with one of its toolMenders()
+// (item/enchant.hpp). Either keeps its enchantment.
+bool repairItem(ItemStack &material, ItemStack &item);
 
 // A player's items. Slots 0..kHotbarSlots-1 are the hotbar, the rest are
 // storage, and the armor slots (kArmorSlot0..) hold what they're wearing;

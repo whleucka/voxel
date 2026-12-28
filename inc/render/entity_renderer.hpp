@@ -54,7 +54,8 @@ public:
   void drawViewmodel(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
                      const glm::mat4 &projection, const World &world, glm::vec3 light_at,
                      glm::vec3 camera_pos, bool underwater, float time_of_day,
-                     const ResolvedLook &look, const ArmorLook &armor, float draw);
+                     const ResolvedLook &look, const ArmorLook &armor, float draw,
+                     Enchant enchant, double now);
 
   // A screenshot sheet: each entry in its own cell of the current framebuffer,
   // `columns` across, turned `yaw` degrees from facing the camera. Needs no world.
@@ -103,6 +104,7 @@ private:
     float swing_progress = 0.0f;  // 0 when not swinging
     bool aiming = false;          // a bow drawn: the arm out straight, along the look
     ItemId item = ItemId::NONE;
+    Enchant enchant = Enchant::None; // on that item
     glm::vec3 shoulder{0.0f}, neck{0.0f};
     glm::mat4 item_in_hand{1.0f}; // the slab's place while the arm hangs
     glm::mat4 block_in_hand{1.0f}; // a held block's cell, the same
@@ -132,9 +134,15 @@ private:
   // The first-person hand: what it holds, or the bare arm, placed by `hand` (view
   // space). Uses the light set already.
   void drawHand(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
-                const ResolvedLook &look, const ArmorLook &armor, float draw) const;
-  // Whatever's in the hand, as a slab or a block, each with its own placing.
-  void drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block) const;
+                const ResolvedLook &look, const ArmorLook &armor, float draw,
+                Enchant enchant, double now) const;
+  // Whatever's in the hand, as a slab or a block, each with its own placing,
+  // and glinting if it's enchanted.
+  void drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block, Enchant enchant,
+                double now) const;
+  // The glint for the item pictures drawn next: switch it off (None) straight
+  // after, so nothing else catches it.
+  void setGlint(Enchant enchant, double now) const;
   void setLight(const World &world, glm::vec3 position) const;
   mutable glm::vec3 sun_dir{0.0f, 1.0f, 0.0f}; // from the last setScene, for cloud shade
   // `local` is applied before the box is placed (e.g. a leg's swing).

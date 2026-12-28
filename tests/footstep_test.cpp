@@ -346,8 +346,8 @@ TEST_CASE("audio: every effect recording ships and decodes") {
     files.insert(paths[e].begin(), paths[e].end());
   }
   // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT,
-  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat
-  CHECK(files.size() == 141u);
+  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat, 6 enchanting
+  CHECK(files.size() == 147u);
   // Each surface sounds like itself: no two step sets share recordings,
   // except dirt, which is grass's pitched down.
   for (std::size_t a = 0; a < kStepSetCount; ++a)
@@ -686,6 +686,45 @@ TEST_CASE("a level-up is in your own ears, and others hear it from further off")
   CHECK(other->position == there);
   CHECK(other->hearing == CueSounds::kLevelUpHearing);
   CHECK_FALSE(cues.sound({Cue::LevelUp, here + glm::vec3(CueSounds::kLevelUpHearing + 1, 0, 0)}, here));
+}
+
+TEST_CASE("enchanting shimmers in your own ear, in tune, under a level-up") {
+  CueSounds cues(13);
+  const glm::vec3 here{0, 64, 0};
+  std::set<int> variants;
+  int last = -1;
+  for (int i = 0; i < 40; ++i) {
+    auto e = cues.sound({Cue::Enchanted, here + glm::vec3(100, 0, 0)}, here);
+    REQUIRE(e);
+    CHECK(e->effect == Effect::Enchanted);
+    CHECK_FALSE(e->positional);
+    CHECK(e->position == here);
+    CHECK(e->volume == doctest::Approx(CueSounds::kEnchantedVolume));
+    CHECK(e->pitch == doctest::Approx(1.0f)); // no wobble
+    CHECK(e->variant != last);
+    variants.insert(last = e->variant);
+  }
+  CHECK(variants.size() == 3u);
+}
+
+TEST_CASE("Frost's chill sounds where the creature is, just after the hit") {
+  CueSounds cues(14);
+  const glm::vec3 here{0, 64, 0}, at{3, 64, 0};
+  std::set<int> variants;
+  for (int i = 0; i < 40; ++i) {
+    auto e = cues.sound({Cue::Chill, at}, here);
+    REQUIRE(e);
+    CHECK(e->effect == Effect::Chill);
+    CHECK(e->positional);
+    CHECK(e->position == at);
+    CHECK(e->volume == doctest::Approx(CueSounds::kChillVolume));
+    CHECK(e->delay == doctest::Approx(CueSounds::kChillDelay));
+    CHECK(e->pitch >= 0.95f);
+    CHECK(e->pitch <= 1.05f);
+    variants.insert(e->variant);
+  }
+  CHECK(variants.size() == 3u);
+  CHECK_FALSE(cues.sound({Cue::Chill, here + glm::vec3(17, 0, 0)}, here)); // out of earshot
 }
 
 TEST_CASE("the XP blip is quiet, in your ear, and not quite the same pitch twice") {

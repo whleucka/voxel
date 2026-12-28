@@ -10,6 +10,7 @@
 #include "ui/portrait.hpp"
 #include "vitals/vitals.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 
@@ -28,6 +29,146 @@ void shadowText(ImDrawList *dl, float size, ImVec2 pos, ImU32 col, float alpha,
   dl->AddText(nullptr, size, pos, col, text);
 }
 
+float textWidth(float size, const std::string &text) {
+  return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x;
+}
+
+// Broken at spaces into lines no wider than `room` (a longer word sticks out).
+std::vector<std::string> wrapText(const std::string &text, float size, float room) {
+  std::vector<std::string> lines;
+  for (size_t at = 0; at < text.size();) {
+    const size_t end = std::min(text.find(' ', at), text.size());
+    const std::string word = text.substr(at, end - at);
+    if (!lines.empty() && textWidth(size, lines.back() + " " + word) <= room)
+      lines.back() += " " + word;
+    else
+      lines.push_back(word);
+    at = end + 1;
+  }
+  return lines;
+}
+
+// The enchantment on a stack, or null.
+const EnchantDef *enchantOn(const ItemStack &s) {
+  if (s.empty() || s.enchant == Enchant::None || !isKnownEnchant(s.enchant)) return nullptr;
+  return &enchantDef(s.enchant);
+}
+
+// Through menuColor, so it's as deep on screen as the enchantment says: plain
+// ImGui colours come out pale.
+ImU32 enchantColour(const EnchantDef &def, float alpha) { return menuColor(def.r, def.g, def.b, alpha); }
+
+// For a stack's name: its enchantment's colour, or white.
+ImU32 stackColour(const ItemStack &s, float alpha) {
+  const EnchantDef *def = enchantOn(s);
+  return def ? enchantColour(*def, alpha) : rgba(255, 255, 255, alpha);
+}
+
+// ─── Enchantment signs ─────────────────────────────────────────────────
+
+// A little picture for each, so they can be told apart without the colour:
+// # in its colour, + lighter, - darker.
+constexpr int kSignSize = 7;
+using Sign = const char *[kSignSize];
+constexpr Sign kSigns[] = {
+    {"...#...", "..##...", "..###.#", ".##+###", "##+++##", "##+++#-", ".####-."}, // Fire: a flame
+    {"#..#..#", ".#.#.#.", "..#+#..", "##+++##", "..#+#..", ".#.#.#.", "#..#..#"}, // Frost: a snowflake
+    {".......", ".+++##.", "++###--", "#######", ".-###-.", "..-#-..", "...-..."}, // Paydirt: a gem
+    {"##.##..", ".##.##.", "..##.##", "...##.#", "..##.##", ".##.##.", "##.##.."}, // Swift: arrows
+    {"+++#---", "+###---", "+###---", "+###---", ".###--.", "..##-..", "...#..."}, // Sturdy: a shield
+    {"##...##", "#+#.#+#", ".##.##.", "...-...", "...-...", "...-...", "..---.."}, // Bounty: a sprout
+    {"....+++", "..+++-+", ".+++-++", ".++-++.", ".+-++..", ".-++...", "-......"}, // Featherlight
+    {"..##-..", "#.+#-..", "#.+#-.#", "###+-.#", "..+#-##", "..+#-..", "..##-.."}, // Thorny: a cactus
+};
+static_assert(std::size(kSigns) == static_cast<size_t>(kLastEnchant));
+
+// `at` is its top left corner and `c` how big each of its pixels is.
+void drawSign(ImDrawList *dl, ImVec2 at, float c, const EnchantDef &def, float alpha) {
+  const Sign &sign = kSigns[static_cast<size_t>(def.id) - 1];
+  auto each = [&](auto draw) {
+    for (int y = 0; y < kSignSize; ++y)
+      for (int x = 0; x < kSignSize; ++x)
+        if (sign[y][x] != '.') draw(ImVec2(at.x + x * c, at.y + y * c), sign[y][x]);
+  };
+  // A dark edge, to stand out on any item.
+  each([&](ImVec2 p, char) {
+    dl->AddRectFilled(ImVec2(p.x - 1, p.y - 1), ImVec2(p.x + c + 1, p.y + c + 1), menuColor(18, 16, 26, alpha));
+  });
+  auto shade = [&](char k, int v) { return k == '+' ? v + (255 - v) * 3 / 5 : k == '-' ? v * 3 / 5 : v; };
+  each([&](ImVec2 p, char k) {
+    dl->AddRectFilled(p, ImVec2(p.x + c, p.y + c),
+                      menuColor(shade(k, def.r), shade(k, def.g), shade(k, def.b), alpha));
+  });
+}
+
+// ─── Tooltips ──────────────────────────────────────────────────────────
+
+struct TipLine {
+  std::string text;
+  ImU32 colour = IM_COL32(255, 255, 255, 255);
+  bool small = false;
+};
+
+constexpr ImU32 kTipSoft = IM_COL32(200, 200, 212, 255);
+constexpr ImU32 kTipBad = IM_COL32(255, 150, 140, 255);
+
+// The line that says it's worn out, and how to mend it.
+bool wornOutFact(const ItemStack &s, const ItemFact &f) {
+  return wornOut(s) && f.text.starts_with("Worn out");
+}
+
+// A stack's name, then its facts.
+std::vector<TipLine> stackTip(const ItemStack &s) {
+  std::vector<TipLine> lines = {TipLine{stackName(s), stackColour(s, 1.0f)}};
+  for (const ItemFact &f : itemFacts(s))
+    lines.push_back({f.text,
+                     f.enchant != Enchant::None ? stackColour(s, 1.0f)
+                     : wornOutFact(s, f)        ? kTipBad
+                                                : kTipSoft,
+                     true});
+  return lines;
+}
+
+// Beside the mouse (to its left if asked), and always wholly on the screen.
+void drawTip(ImDrawList *dl, const HudLayout &layout, const std::vector<TipLine> &lines,
+             glm::vec2 mouse, bool to_left = false) {
+  if (lines.empty()) return;
+  const float big = std::round(layout.slotSize() * 0.3f);
+  const float small = std::max(11.0f, std::round(big * 0.85f));
+  const float px = std::round(big * 0.45f), py = std::round(big * 0.3f), lead = std::round(big * 0.2f);
+  auto sizeOf = [&](const TipLine &l) { return l.small ? small : big; };
+  float w = 0.0f, h = 0.0f;
+  for (const TipLine &l : lines) {
+    w = std::max(w, textWidth(sizeOf(l), l.text));
+    h += sizeOf(l) + lead;
+  }
+  w = std::ceil(w) + 2 * px;
+  h += 2 * py - lead;
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  constexpr float kEdge = 4.0f;
+  float x = to_left ? mouse.x - 10 - w : mouse.x + 10;
+  if (x + w > display.x - kEdge) x = mouse.x - 10 - w; // no room: the other side
+  x = std::round(std::max(kEdge, std::min(x, display.x - kEdge - w)));
+  const float y = std::round(std::max(kEdge, std::min(mouse.y - 4 - h, display.y - kEdge - h)));
+  // Solid: what's under it would show through the words.
+  dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), rgba(12, 12, 17, 1.0f), 3.0f);
+  dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), rgba(255, 255, 255, 0.2f), 3.0f);
+  float at = y + py;
+  for (const TipLine &l : lines) {
+    dl->AddText(nullptr, sizeOf(l), ImVec2(x + px, at), l.colour, l.text.c_str());
+    at += sizeOf(l) + lead;
+  }
+}
+
+// What to show for an "any of" ingredient: one the player has, if any.
+ItemId shownIngredient(const Ingredient &in, const Inventory &inventory) {
+  ItemId shown = in.any_of.front();
+  for (ItemId id : in.any_of)
+    for (const ItemStack &s : inventory.slots())
+      if (s.id == id) shown = id;
+  return shown;
+}
+
 } // namespace
 
 Hud::~Hud() { shutdown(); }
@@ -41,6 +182,7 @@ void Hud::shutdown() {
 bool Hud::init(const std::string &block_atlas, const std::string &item_atlas) {
   block_tex = loadSrgbTexture(block_atlas);
   item_tex = loadSrgbTexture(item_atlas);
+  item_shapes = loadAlphaImage(item_atlas);
   return block_tex && item_tex;
 }
 
@@ -92,6 +234,90 @@ void Hud::drawPortrait(ImDrawList *dl, const Rect &r, EntityKind kind, float alp
   }
 }
 
+void Hud::drawStackIcon(ImDrawList *dl, const Rect &r, const ItemStack &s, float alpha) const {
+  const EnchantDef *def = enchantOn(s);
+  const bool spent = wornOut(s); // dim and still, but its sign stays bright
+  drawIcon(dl, r, s.id, spent ? alpha * 0.6f : alpha, spent ? 0.4f : 1.0f);
+  if (!def) return;
+  if (!spent) drawGlow(dl, r, s, alpha);
+  // The top right corner: the slot's number, the count and the wear bar have
+  // the others.
+  const float c = r.w >= 34.0f ? std::max(2.0f, std::round(r.w * 0.036f)) : 1.0f;
+  drawSign(dl, ImVec2(std::round(r.right() - kSignSize * c - 3), std::round(r.y + 3)), c, *def, alpha);
+}
+
+void Hud::drawGlow(ImDrawList *dl, const Rect &r, const ItemStack &s, float alpha) const {
+  const ItemDef &item = itemDef(s.id);
+  if (item.places || item.icon.atlas != ItemIcon::Atlas::Item || item_shapes.alpha.empty()) return;
+  const EnchantDef &def = enchantDef(s.enchant);
+
+  // The item's shape, a bit a pixel, with two empty ones all round it.
+  constexpr int kEdge = 2, kMost = 32;
+  const int tile = item_shapes.width / kItemAtlasTiles;
+  if (tile > kMost) return;
+  std::array<uint64_t, kMost + 2 * kEdge> shape{};
+  for (int y = 0; y < tile; ++y)
+    for (int x = 0; x < tile; ++x) {
+      const size_t at = static_cast<size_t>(item.icon.tile.y * tile + y) * item_shapes.width +
+                        item.icon.tile.x * tile + x;
+      if (item_shapes.alpha[at] > 127) shape[y + kEdge] |= uint64_t{1} << (x + kEdge);
+    }
+
+  const float pad = std::round(r.w * 0.14f); // as drawIcon's
+  const float px = (r.w - 2 * pad) / tile;
+  const int side = tile + 2 * kEdge;
+  // Fills the set pixels of a row, each run as one rectangle.
+  auto fillRow = [&](int y, uint64_t bits, ImU32 col) {
+    for (int x = 0; x < side; ++x) {
+      if (!(bits >> x & 1)) continue;
+      const int from = x;
+      while (x < side && (bits >> x & 1)) ++x;
+      dl->AddRectFilled(ImVec2(r.x + pad + (from - kEdge) * px, r.y + pad + (y - kEdge) * px),
+                        ImVec2(r.x + pad + (x - kEdge) * px, r.y + pad + (y + 1 - kEdge) * px), col);
+    }
+  };
+
+  // The rim: whatever is within two pixels of the item but not on it.
+  auto grown = [&](const auto &from) {
+    auto out = from;
+    for (int y = 0; y < side; ++y) {
+      out[y] |= from[y] << 1 | from[y] >> 1;
+      if (y > 0) out[y] |= from[y - 1];
+      if (y + 1 < side) out[y] |= from[y + 1];
+    }
+    return out;
+  };
+  const auto rim = grown(grown(shape));
+  for (int y = 0; y < side; ++y) fillRow(y, rim[y] & ~shape[y], enchantColour(def, alpha * 0.8f));
+
+  // The glint: a slanting band that crosses in about a second, then rests. It
+  // starts later further right, so a row of items catches the light in turn.
+  constexpr double kEvery = 5.0, kCross = 1.1;
+  const double t = std::fmod(ImGui::GetTime() - r.x / ImGui::GetIO().DisplaySize.x * 1.5 + kEvery, kEvery);
+  if (t > kCross) return;
+  constexpr int kBand = 9;
+  const int head = static_cast<int>(t / kCross * (2 * side + kBand));
+  for (int y = 0; y < side; ++y) {
+    uint64_t bright = 0, soft = 0;
+    for (int k = 0; k < kBand; ++k) {
+      const int x = head - k - y;
+      if (x < 0 || x >= side) continue;
+      (k >= 3 && k < 6 ? bright : soft) |= uint64_t{1} << x;
+    }
+    fillRow(y, soft & shape[y], enchantColour(def, alpha * 0.4f));
+    fillRow(y, bright & shape[y], rgba(255, 255, 255, alpha * 0.6f));
+  }
+}
+
+void Hud::drawCarried(const HudLayout &layout, const ItemStack &s, glm::vec2 mouse) const {
+  if (s.empty()) return;
+  const float size = layout.slotSize();
+  const Rect r{mouse.x - size * 0.5f, mouse.y - size * 0.5f, size, size};
+  ImDrawList *fg = ImGui::GetForegroundDrawList();
+  drawStackIcon(fg, r, s, 1.0f);
+  drawCount(fg, r, s.count, 1.0f);
+}
+
 void Hud::drawCount(ImDrawList *dl, const Rect &r, uint16_t count, float alpha) const {
   if (count <= 1) return;
   std::string text = std::to_string(count);
@@ -116,7 +342,7 @@ void Hud::drawSlot(ImDrawList *dl, const Rect &r, const ItemStack &s,
                rgba(255, 255, 255, 0.45f), 0.6f, n.c_str());
   }
   if (!s.empty()) {
-    drawIcon(dl, r, s.id, alpha);
+    drawStackIcon(dl, r, s, alpha);
     drawCount(dl, r, s.count, alpha);
     // A worn tool: a bar along the bottom, shrinking from green to red.
     int uses = usesOf(s.id);
@@ -126,6 +352,9 @@ void Hud::drawSlot(ImDrawList *dl, const Rect &r, const ItemStack &s,
       ImVec2 a0(r.x + r.w * 0.12f, r.bottom() - h - r.h * 0.06f);
       float full = r.w * 0.76f;
       dl->AddRectFilled(a0, ImVec2(a0.x + full, a0.y + h), rgba(0, 0, 0, alpha));
+      if (wornOut(s)) // empty, and edged in red
+        dl->AddRect(ImVec2(a0.x - 1, a0.y - 1), ImVec2(a0.x + full + 1, a0.y + h + 1),
+                    menuColor(235, 60, 50, alpha), 0.0f, 0, std::max(1.0f, std::round(r.h * 0.03f)));
       int red = static_cast<int>(255 * (1.0f - left)), green = static_cast<int>(255 * left);
       dl->AddRectFilled(a0, ImVec2(a0.x + full * left, a0.y + h), rgba(red, green, 40, alpha));
     }
@@ -142,24 +371,27 @@ void Hud::drawHotbar(const HudLayout &layout, const Inventory::Slots &inv,
              (i + 1) % kHotbarSlots);
 
   // Name popup: restart whenever the selected slot or what's in it changes.
-  ItemId held = inv[selected].empty() ? ItemId::NONE : inv[selected].id;
-  if (selected != popup_slot || held != popup_item) {
+  const ItemStack held = inv[selected].empty() ? ItemStack{} : inv[selected];
+  if (selected != popup_slot || held.id != popup_item || held.enchant != popup_enchant) {
     popup_slot = selected;
-    popup_item = held;
+    popup_item = held.id;
+    popup_enchant = held.enchant;
     popup_since = now;
   }
-  double age = now - popup_since;
-  if (held == ItemId::NONE || age > kNameShowSeconds) return;
+  const EnchantDef *def = enchantOn(held);
+  const double shows = def ? kEffectShowSeconds : kNameShowSeconds;
+  const double age = now - popup_since;
+  if (held.empty() || age > shows) return;
 
-  float alpha = age < kNameShowSeconds - kNameFadeSeconds
-                    ? 1.0f
-                    : static_cast<float>((kNameShowSeconds - age) / kNameFadeSeconds);
-  Rect area = layout.nameArea();
-  std::string name(itemDef(held).name);
-  float size = area.h;
-  ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
-  shadowText(dl, size, ImVec2(area.center().x - ext.x * 0.5f, area.y),
-             rgba(255, 255, 255, alpha), alpha, name.c_str());
+  const float alpha =
+      age < shows - kNameFadeSeconds ? 1.0f : static_cast<float>((shows - age) / kNameFadeSeconds);
+  auto centred = [&](const Rect &area, const std::string &text, ImU32 col) {
+    shadowText(dl, area.h, ImVec2(std::round(area.center().x - textWidth(area.h, text) * 0.5f), area.y),
+               col, alpha, text.c_str());
+  };
+  centred(def ? layout.enchantedNameArea() : layout.nameArea(), stackName(held),
+          stackColour(held, alpha));
+  if (def) centred(layout.effectArea(), std::string(def->effect), rgba(225, 225, 232, alpha));
 }
 
 void Hud::drawCoins(const HudLayout &layout, uint32_t coins, uint32_t gained) {
@@ -223,29 +455,11 @@ void Hud::drawInventoryScreen(const HudLayout &layout, const Inventory::Slots &i
   // Draw on the foreground list so the carried stack and tooltip sit above
   // everything, including the panel.
   ImDrawList *fg = ImGui::GetForegroundDrawList();
-  if (held && !stackAt(*held).empty()) {
-    float s = layout.slotSize();
-    Rect carried{mouse.x - s * 0.5f, mouse.y - s * 0.5f, s, s};
-    drawIcon(fg, carried, stackAt(*held).id, 1.0f);
-    drawCount(fg, carried, stackAt(*held).count, 1.0f);
-  } else if (hover && !stackAt(*hover).empty()) {
-    const ItemStack &over = stackAt(*hover);
-    std::string name(itemDef(over.id).name);
-    if (const std::optional<Armor> a = armorOf(over.id)) {
-      name += "  " + std::to_string(std::max(0, armorPoints(over.id) - over.wear)) + "/" +
-              std::to_string(armorPoints(over.id)) + " AP";
-      if (over.wear > 0)
-        name += "  (repair: drop " + std::string(itemDef(armorIngredient(a->material)).name) +
-                " on it)";
-    }
-    float size = std::round(layout.slotSize() * 0.3f);
-    ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
-    ImVec2 pos(mouse.x + 14, mouse.y - ext.y - 6);
-    fg->AddRectFilled(ImVec2(pos.x - 5, pos.y - 3),
-                      ImVec2(pos.x + ext.x + 5, pos.y + ext.y + 3),
-                      rgba(15, 15, 20, 0.92f), 3.0f);
-    fg->AddText(nullptr, size, pos, rgba(255, 255, 255, 1.0f), name.c_str());
-  }
+  carrying = held && !stackAt(*held).empty();
+  if (carrying)
+    drawCarried(layout, stackAt(*held), mouse);
+  else if (hover && !stackAt(*hover).empty())
+    drawTip(fg, layout, stackTip(stackAt(*hover)), mouse);
 }
 
 void Hud::drawPalette(const HudLayout &layout, const std::vector<ItemId> &items,
@@ -260,14 +474,8 @@ void Hud::drawPalette(const HudLayout &layout, const std::vector<ItemId> &items,
     drawSlot(dl, layout.paletteSlot(i, count), {items[i], 1}, hover && *hover == i, 1.0f, -1);
 
   if (!hover) return;
-  std::string name(itemDef(items[*hover]).name);
-  float size = std::round(layout.slotSize() * 0.3f);
-  ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
-  ImVec2 pos(mouse.x - ext.x - 14, mouse.y - ext.y - 6); // left: the panel is at the edge
-  ImDrawList *fg = ImGui::GetForegroundDrawList();
-  fg->AddRectFilled(ImVec2(pos.x - 5, pos.y - 3), ImVec2(pos.x + ext.x + 5, pos.y + ext.y + 3),
-                    rgba(15, 15, 20, 0.92f), 3.0f);
-  fg->AddText(nullptr, size, pos, rgba(255, 255, 255, 1.0f), name.c_str());
+  const std::vector<TipLine> tip = {TipLine{stackName({items[*hover], 1})}};
+  drawTip(ImGui::GetForegroundDrawList(), layout, tip, mouse, true); // left: the panel is at the edge
 }
 
 // ─── Furnace ───────────────────────────────────────────────────────────
@@ -317,25 +525,19 @@ void Hud::drawFurnace(const HudLayout &layout, const ContainerView &view,
 
   ImDrawList *fg = ImGui::GetForegroundDrawList();
   if (held && *held >= kFurnaceInput && *held <= kFurnaceOutput) {
-    const ItemStack &carried = stacks[*held - kFurnaceInput];
-    if (!carried.empty()) {
-      float s = layout.slotSize();
-      Rect r{mouse.x - s * 0.5f, mouse.y - s * 0.5f, s, s};
-      drawIcon(fg, r, carried.id, 1.0f);
-      drawCount(fg, r, carried.count, 1.0f);
-    }
+    drawCarried(layout, stacks[*held - kFurnaceInput], mouse);
     return;
   }
   if (!hover) return;
   static const char *const kEmpty[3] = {"Something to smelt", "Fuel: coal, charcoal or wood",
                                         "What comes out"};
-  std::string tip = stacks[*hover].empty() ? kEmpty[*hover] : std::string(itemDef(stacks[*hover].id).name);
-  float size = std::round(layout.slotSize() * 0.3f);
-  ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, tip.c_str());
-  ImVec2 pos(mouse.x + 14, mouse.y - ext.y - 6);
-  fg->AddRectFilled(ImVec2(pos.x - 5, pos.y - 3), ImVec2(pos.x + ext.x + 5, pos.y + ext.y + 3),
-                    rgba(15, 15, 20, 0.92f), 3.0f);
-  fg->AddText(nullptr, size, pos, rgba(255, 255, 255, 1.0f), tip.c_str());
+  const ItemStack &over = stacks[*hover];
+  std::vector<TipLine> tip;
+  if (over.empty())
+    tip.push_back({kEmpty[*hover]});
+  else
+    tip = stackTip(over);
+  drawTip(fg, layout, tip, mouse);
 }
 
 // ─── Chest ─────────────────────────────────────────────────────────────
@@ -362,23 +564,11 @@ void Hud::drawChest(const HudLayout &layout, const ContainerView &view,
 
   ImDrawList *fg = ImGui::GetForegroundDrawList();
   if (held && *held >= kContainerSlot0 && *held < kContainerSlot0 + kChestSlots) {
-    ItemStack carried = stack(*held - kContainerSlot0);
-    if (!carried.empty()) {
-      float s = layout.slotSize();
-      Rect r{mouse.x - s * 0.5f, mouse.y - s * 0.5f, s, s};
-      drawIcon(fg, r, carried.id, 1.0f);
-      drawCount(fg, r, carried.count, 1.0f);
-    }
+    drawCarried(layout, stack(*held - kContainerSlot0), mouse);
     return;
   }
   if (!hover || stack(*hover).empty()) return;
-  std::string tip(itemDef(stack(*hover).id).name);
-  float size = std::round(layout.slotSize() * 0.3f);
-  ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, tip.c_str());
-  ImVec2 pos(mouse.x + 14, mouse.y - ext.y - 6);
-  fg->AddRectFilled(ImVec2(pos.x - 5, pos.y - 3), ImVec2(pos.x + ext.x + 5, pos.y + ext.y + 3),
-                    rgba(15, 15, 20, 0.92f), 3.0f);
-  fg->AddText(nullptr, size, pos, rgba(255, 255, 255, 1.0f), tip.c_str());
+  drawTip(fg, layout, stackTip(stack(*hover)), mouse);
 }
 
 // ─── Crafting ──────────────────────────────────────────────────────────
@@ -447,10 +637,7 @@ void Hud::drawCrafting(const HudLayout &layout, const std::vector<CraftRow> &row
     float x = text_x;
     float y = r.bottom() - ing - r.h * 0.06f;
     for (const Ingredient &in : recipe.needs) {
-      ItemId shown = in.any_of.front();
-      for (ItemId id : in.any_of)
-        for (const ItemStack &s : inventory.slots())
-          if (s.id == id) shown = id;
+      const ItemId shown = shownIngredient(in, inventory);
       Rect small{x, y, ing, ing};
       drawIcon(dl, small, shown, alpha);
       int have = countOf(inventory, in);
@@ -480,13 +667,7 @@ void Hud::drawCrafting(const HudLayout &layout, const std::vector<CraftRow> &row
                     : row.needs_table ? "Stand near a Crafting Table"
                     : row.affordable == 0 ? "Missing ingredients"
                                           : "Click: make one  -  Shift-click: make all";
-  float size = std::round(layout.slotSize() * 0.3f);
-  ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, tip.c_str());
-  ImVec2 pos(mouse.x + 14, mouse.y - ext.y - 6);
-  ImDrawList *fg = ImGui::GetForegroundDrawList();
-  fg->AddRectFilled(ImVec2(pos.x - 5, pos.y - 3), ImVec2(pos.x + ext.x + 5, pos.y + ext.y + 3),
-                    rgba(15, 15, 20, 0.92f), 3.0f);
-  fg->AddText(nullptr, size, pos, rgba(255, 255, 255, 1.0f), tip.c_str());
+  drawTip(ImGui::GetForegroundDrawList(), layout, std::vector<TipLine>{TipLine{tip}}, mouse);
 }
 
 void Hud::drawMiningRing(float progress) {
@@ -1075,4 +1256,211 @@ void Hud::drawMinimap(const HudLayout &layout, const Minimap &map, glm::vec3 fee
   dl->AddTriangleFilled(tip, notch, l, IM_COL32(255, 255, 255, 255));
   const ImVec2 outline[] = {tip, r, notch, l};
   dl->AddPolyline(outline, 4, IM_COL32(0, 0, 0, 230), ImDrawFlags_Closed, 1.5f);
+}
+
+// ─── Enchanting ────────────────────────────────────────────────────────
+
+void Hud::drawEnchanting(const HudLayout &layout, const std::vector<EnchantRow> &rows, int first,
+                         const ItemStack &item, const Inventory &inventory, bool creative,
+                         glm::vec2 mouse) {
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const Rect panel = layout.enchantPanel();
+  if (panel.w <= 0) return;
+  dl->AddRectFilled(ImVec2(panel.x, panel.y), ImVec2(panel.right(), panel.bottom()),
+                    rgba(30, 30, 36, 0.92f), layout.slotSize() * 0.12f);
+
+  const float slot = layout.slotSize(), gap = layout.gap();
+  const float name_size = std::round(slot * 0.31f);
+  const float text_size = std::max(11.0f, std::round(slot * 0.25f));
+  const ImU32 soft = rgba(200, 200, 210, 0.8f);
+
+  // The title, and how many are still hidden (where it fits).
+  const Rect title = layout.enchantTitle();
+  shadowText(dl, title.h, ImVec2(title.x, title.y), rgba(255, 255, 255, 1.0f), 1.0f, "Enchanting");
+  if (const auto hidden = std::ranges::count_if(rows, [](const EnchantRow &r) { return !r.known && !r.on; })) {
+    const std::string left = std::to_string(hidden) + " to discover";
+    const float size = std::round(title.h * 0.7f), wide = textWidth(size, left);
+    if (textWidth(title.h, "Enchanting") + gap * 2 + wide <= title.w)
+      dl->AddText(nullptr, size, ImVec2(std::round(title.right() - wide), title.bottom() - size), soft,
+                  left.c_str());
+  }
+
+  // The item on the table, its name and its stats.
+  const Rect cell = layout.enchantSlot(), info = layout.enchantInfo();
+  const bool on_slot = cell.contains(mouse.x, mouse.y);
+  drawSlot(dl, cell, item, on_slot, 1.0f, -1);
+  if (item.empty()) drawIcon(dl, cell, ItemId::IRON_SWORD, 0.2f); // what sort of thing goes here
+  float y = info.y;
+  auto infoLines = [&](const std::string &text, float size, ImU32 col, float keep) {
+    for (const std::string &line : wrapText(text, size, info.w)) {
+      if (y + size > info.bottom() - keep) return;
+      shadowText(dl, size, ImVec2(info.x, y), col, 1.0f, line.c_str());
+      y += std::round(size * 1.15f);
+    }
+  };
+  if (item.empty()) {
+    infoLines("Nothing on the table", name_size, rgba(255, 255, 255, 1.0f), 0.0f);
+    infoLines("Shift-click a tool, weapon or armor", text_size, soft, 0.0f);
+  } else {
+    infoLines(stackName(item), name_size, stackColour(item, 1.0f), 0.0f);
+    // The stats run on, to save room; the enchantment always gets its own.
+    const EnchantDef *def = enchantOn(item);
+    const std::string effect = def ? std::string(def->effect) : "";
+    const float keep = std::round(text_size * 1.15f) * wrapText(effect, text_size, info.w).size();
+    const std::vector<ItemFact> facts = itemFacts(item);
+    for (const ItemFact &f : facts) // first, in case there isn't room for them all
+      if (wornOutFact(item, f)) infoLines(f.text, text_size, kTipBad, keep);
+    std::string line;
+    for (const ItemFact &f : facts) {
+      if (f.enchant != Enchant::None || wornOutFact(item, f)) continue;
+      const std::string longer = line.empty() ? f.text : line + ", " + f.text;
+      if (!line.empty() && textWidth(text_size, longer) > info.w) {
+        infoLines(line, text_size, rgba(215, 215, 225, 1.0f), keep);
+        line = f.text;
+      } else {
+        line = longer;
+      }
+    }
+    infoLines(line, text_size, rgba(215, 215, 225, 1.0f), keep);
+    if (def) infoLines(effect, text_size, enchantColour(*def, 1.0f), 0.0f);
+  }
+
+  const bool narrow = layout.enchantNarrow();
+  std::optional<int> hover = layout.hitTestEnchant(mouse.x, mouse.y);
+  const int visible = layout.enchantVisibleRows();
+  for (int i = 0; i < visible && first + i < static_cast<int>(rows.size()); ++i) {
+    const EnchantRow &row = rows[first + i];
+    const EnchantDef &def = enchantDef(row.enchant);
+    const Rect r = layout.enchantRow(i);
+    const ImVec2 a(r.x, r.y), b(r.right(), r.bottom());
+    const bool lit = row.canEnchant();
+    dl->AddRectFilled(a, b, lit ? rgba(64, 64, 76, 0.95f) : rgba(42, 42, 50, 0.8f), 3.0f);
+    if (row.on) { // washed and edged in its own colour
+      dl->AddRectFilled(a, b, enchantColour(def, 0.14f), 3.0f);
+      dl->AddRect(a, b, enchantColour(def, 0.9f), 3.0f, 0, 2.0f);
+    }
+    if (lit && hover && *hover == i)
+      dl->AddRect(a, b, rgba(255, 235, 140, 1.0f), 3.0f, 0, std::max(2.0f, r.h * 0.03f));
+
+    // Its sign on the left: a column of its own where there's room, else
+    // just before the name.
+    const float inset = std::round(slot * 0.12f);
+    const float c = narrow ? 2.0f : std::max(3.0f, std::round(slot * 0.075f));
+    const float sign = kSignSize * c;
+    const float name_y = r.y + std::round(slot * 0.08f);
+    const float name_x = r.x + inset + sign + std::round(slot * 0.16f);
+    const float text_x = narrow ? r.x + inset : name_x;
+    const float alpha = lit || row.on ? 1.0f : row.fits ? 0.75f : 0.55f;
+    const ImVec2 sign_at(r.x + inset, narrow ? name_y - 1 : std::round(r.center().y - sign * 0.5f));
+    if (!row.known && !row.on) { // what's on the item is no secret
+      const float q = narrow ? name_size : std::round(sign);
+      shadowText(dl, q, ImVec2(std::round(sign_at.x + (sign - textWidth(q, "?")) * 0.5f),
+                               narrow ? name_y : std::round(r.center().y - q * 0.5f)),
+                 rgba(160, 160, 170, 1.0f), 1.0f, "?");
+      shadowText(dl, name_size, ImVec2(name_x, narrow ? name_y : std::round(r.center().y - name_size * 0.5f)),
+                 rgba(150, 150, 160, 1.0f), 1.0f, "???");
+      continue;
+    }
+    drawSign(dl, sign_at, c, def, alpha);
+    const std::string name(def.name);
+    shadowText(dl, name_size, ImVec2(name_x, name_y), enchantColour(def, alpha), alpha, name.c_str());
+
+    // On the right of the name: that it's on, or what it goes on when that
+    // isn't what's on the table.
+    const float right = r.right() - inset;
+    const float room = right - (name_x + textWidth(name_size, name) + gap * 2);
+    const std::string goes_on(def.goes_on);
+    const bool beside = textWidth(text_size, goes_on) <= room;
+    if (row.on) {
+      const std::string on = "On it";
+      const float wide = textWidth(text_size, on), tick = std::round(text_size * 0.5f);
+      const float x = std::round(right - wide), mid = std::round(name_y + name_size * 0.5f);
+      shadowText(dl, text_size, ImVec2(x, std::round(mid - text_size * 0.5f)), rgba(255, 255, 255, 1.0f),
+                 1.0f, on.c_str());
+      const ImVec2 check[] = {ImVec2(x - tick * 2.2f, mid), ImVec2(x - tick * 1.6f, mid + tick * 0.6f),
+                              ImVec2(x - tick * 0.6f, mid - tick * 0.7f)};
+      dl->AddPolyline(check, 3, enchantColour(def, 1.0f), 0, 2.0f);
+    } else if (!row.fits && beside) {
+      dl->AddText(nullptr, text_size, ImVec2(std::round(right - textWidth(text_size, goes_on)),
+                                             std::round(name_y + (name_size - text_size) * 0.5f)),
+                  rgba(240, 190, 90, 0.9f), goes_on.c_str());
+    }
+
+    // What it does (or, with no room for both, what it goes on; the tooltip
+    // has the rest).
+    const bool instead = !row.fits && !beside;
+    float line_y = name_y + std::round(name_size * 1.2f);
+    for (const std::string &line :
+         wrapText(instead ? goes_on : std::string(def.effect), text_size, right - text_x)) {
+      dl->AddText(nullptr, text_size, ImVec2(text_x, line_y),
+                  instead ? rgba(240, 190, 90, 0.9f) : rgba(225, 225, 232, alpha), line.c_str());
+      line_y += std::round(text_size * 1.1f);
+    }
+
+    // Ingredients in even columns: an icon and have/need each, red when short.
+    if (row.on) continue;
+    const float ing = std::round(slot * 0.42f);
+    const float ing_y = r.bottom() - ing - std::round(slot * 0.06f);
+    const float num = std::max(10.0f, std::round(ing * 0.6f));
+    if (creative) {
+      dl->AddText(nullptr, text_size, ImVec2(text_x, std::round(ing_y + (ing - text_size) * 0.5f)),
+                  rgba(170, 225, 150, alpha), "Free");
+      continue;
+    }
+    const float column = std::floor((right - text_x) / def.needs.size());
+    float x = text_x;
+    for (const Ingredient &in : def.needs) {
+      drawIcon(dl, {x, ing_y, ing, ing}, shownIngredient(in, inventory), alpha);
+      const int have = countOf(inventory, in);
+      const std::string text =
+          (have > 99 ? "99+" : std::to_string(have)) + "/" + std::to_string(in.count);
+      dl->AddText(nullptr, num, ImVec2(x + ing + 2, std::round(ing_y + (ing - num) * 0.5f)),
+                  have >= in.count ? rgba(220, 220, 225, alpha) : rgba(255, 110, 100, 1.0f), text.c_str());
+      x += column;
+    }
+  }
+
+  // More above or below: a hint that the list scrolls.
+  const float hint = std::round(slot * 0.3f);
+  auto more = [&](float at, const char *text) {
+    dl->AddText(nullptr, hint, ImVec2(std::round(title.center().x - textWidth(hint, text) * 0.5f), at), soft,
+                text);
+  };
+  if (first > 0) more(layout.enchantRow(0).y - hint, "^");
+  if (first + visible < static_cast<int>(rows.size()))
+    more(layout.enchantRow(visible - 1).bottom() + 2, "more...");
+
+  // Tooltips: the item's, or what a row will do or is waiting for.
+  if (carrying) return; // what's being carried is there
+  ImDrawList *fg = ImGui::GetForegroundDrawList();
+  if (on_slot) {
+    if (!item.empty()) drawTip(fg, layout, stackTip(item), mouse);
+    return;
+  }
+  if (!hover || first + *hover >= static_cast<int>(rows.size())) return;
+  const EnchantRow &row = rows[first + *hover];
+  const EnchantDef &def = enchantDef(row.enchant);
+  const std::string name(def.name);
+  std::vector<TipLine> tip;
+  if (!row.known && !row.on) {
+    tip = {TipLine{"Find all of its ingredients to discover it"}};
+  } else if (row.on) {
+    tip = {TipLine{"This is already " + name}};
+  } else if (!row.fits) {
+    tip = {{item.empty() ? "Put an item on the table first" : "It doesn't go on this"},
+           {"Goes on: " + std::string(def.goes_on), kTipSoft, true},
+           {std::string(def.effect), enchantColour(def, 1.0f), true}};
+  } else if (!row.affordable) {
+    tip = {TipLine{"Missing ingredients"}};
+    for (const Ingredient &in : def.needs)
+      if (const int lack = in.count - countOf(inventory, in); lack > 0)
+        tip.push_back({"Find " + std::to_string(lack) + " more: " +
+                           std::string(itemDef(shownIngredient(in, inventory)).name),
+                       kTipBad, true});
+  } else {
+    tip = {TipLine{"Click: enchant"}};
+    if (const EnchantDef *old = enchantOn(item))
+      tip.push_back({name + " replaces " + std::string(old->name), rgba(255, 205, 110, 1.0f), true});
+  }
+  drawTip(fg, layout, tip, mouse);
 }

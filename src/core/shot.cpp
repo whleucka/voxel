@@ -1,4 +1,7 @@
 #include "core/shot.hpp"
+#include "item/enchant.hpp"
+#include <algorithm>
+#include <cctype>
 #include "entity/player_look.hpp"
 #include "entity/player_model.hpp"
 #include "item/armor.hpp"
@@ -249,10 +252,14 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
       plan.crouch = true;
       continue;
     }
+    if (a == "--chill") {
+      plan.chill = true;
+      continue;
+    }
     const bool known = a == "--shot" || a == "--view" || a == "--hold" || a == "--swing" ||
                        a == "--spin" || a == "--pitch" || a == "--wait" || a == "--size" ||
                        a == "--seed" || a == "--spawn" || a == "--draw" || a == "--gallery" ||
-                       a == "--title";
+                       a == "--title" || a == "--screen" || a == "--mouse";
     if (!known) return bad("unknown argument " + a);
     const std::string *v = value();
     if (!v) return bad(a + " needs a value");
@@ -271,8 +278,28 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
           *v != "character")
         return bad("--title is main, worlds, multiplayer, settings or character");
       plan.title = *v;
+    } else if (a == "--screen") {
+      if (*v != "inventory" && *v != "enchanting") return bad("--screen is inventory or enchanting");
+      plan.screen = *v;
+    } else if (a == "--mouse") {
+      uint32_t x = 0, y = 0;
+      const size_t comma = v->find(',');
+      if (comma == std::string::npos || !number(v->substr(0, comma), x) ||
+          !number(v->substr(comma + 1), y) || x > 4096 || y > 4096)
+        return bad("--mouse is X,Y in pixels");
+      plan.mouse_x = static_cast<int>(x), plan.mouse_y = static_cast<int>(y);
     } else if (a == "--hold") {
       plan.hold = itemByName(*v);
+      for (const EnchantDef &def : enchants()) { // "fire iron sword"
+        if (plan.hold || v->size() <= def.name.size() + 1 || (*v)[def.name.size()] != ' ') continue;
+        const bool named = std::equal(def.name.begin(), def.name.end(), v->begin(), [](char a, char b) {
+          return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        });
+        if (!named) continue;
+        plan.hold = itemByName(v->substr(def.name.size() + 1));
+        if (plan.hold && enchantFits(def.id, *plan.hold)) plan.hold_enchant = def.id;
+        else plan.hold.reset();
+      }
       if (!plan.hold) return bad("no item called " + *v);
     } else if (a == "--draw") {
       if (!floatNumber(*v, plan.draw) || plan.draw < 0.0f || plan.draw > 1.0f)

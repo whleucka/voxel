@@ -1,4 +1,5 @@
 #include "inventory/inventory.hpp"
+#include "item/enchant.hpp"
 #include <algorithm>
 #include <utility>
 
@@ -32,7 +33,7 @@ bool Inventory::move(int from, int to, uint16_t count) {
   ItemStack &dst = ref(to);
   if (src.empty()) return false;
 
-  if (repairArmor(src, dst)) return true;
+  if (repairItem(src, dst)) return true;
 
   // Armor slots take only their own piece, coming or going in a swap.
   if (!accepts(to, src.id) || (!dst.empty() && !accepts(from, dst.id))) return false;
@@ -44,6 +45,16 @@ bool repairArmor(ItemStack &material, ItemStack &armor) {
   if (!a || armor.wear == 0 || material.empty() || material.id != armorIngredient(a->material))
     return false;
   armor.wear = 0; // good as new
+  split(material, 1);
+  return true;
+}
+
+bool repairItem(ItemStack &material, ItemStack &item) {
+  if (repairArmor(material, item)) return true;
+  if (material.empty() || item.wear == 0 ||
+      std::ranges::count(toolMenders(item), material.id) == 0)
+    return false;
+  item.wear = 0;
   split(material, 1);
   return true;
 }

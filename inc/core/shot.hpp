@@ -16,6 +16,12 @@ struct ShotPlan {
   std::string path;              // where the PNG goes
   std::string view = "front";    // first, behind or front
   std::optional<ItemId> hold;    // given and held (a name or an id)
+  Enchant hold_enchant = Enchant::None; // "fire iron sword": what's on it
+  // The inventory opened over the world: inventory or enchanting (a table is put
+  // beside the player and some enchanted things are given). Empty: not opened.
+  std::string screen;
+  int mouse_x = -1, mouse_y = -1; // where the pointer hovers on it (< 0: nowhere)
+  bool chill = false;            // the --spawn creature is slowed by Frost
   float swing = -1.0f;           // 0..1 through a swing at the moment of the shot; < 0: none
   std::optional<EntityKind> spawn; // a creature dropped three blocks ahead (by name, any case)
   float draw = 0.0f;             // a bow drawn this far, 0..1

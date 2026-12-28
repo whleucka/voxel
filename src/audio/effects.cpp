@@ -50,7 +50,8 @@ bool quietBreak(BlockType b) { return isPlant(b) || isCrop(b) || isTorch(b) || i
 namespace {
 // Played as if at the listener: only the player who did it gets these.
 bool personal(Cue c) {
-  return c == Cue::Pickup || c == Cue::PickupShiny || c == Cue::Craft || c == Cue::XpGain;
+  return c == Cue::Pickup || c == Cue::PickupShiny || c == Cue::Craft || c == Cue::XpGain ||
+         c == Cue::Enchanted;
 }
 } // namespace
 
@@ -149,6 +150,20 @@ std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listen
     e.position = listener;
     e.volume = kXpGainVolume;
     e.pitch = std::uniform_real_distribution<float>(0.92f, 1.08f)(rng);
+    return e;
+  }
+  if (cue.cue == Cue::Enchanted) {
+    SoundEvent e = pick(Effect::Enchanted); // no wobble: in tune with the level-up
+    e.positional = false;
+    e.position = listener;
+    e.volume = kEnchantedVolume;
+    return e;
+  }
+  if (cue.cue == Cue::Chill) {
+    SoundEvent e = pick(Effect::Chill);
+    e.volume = kChillVolume;
+    e.pitch = wobble();
+    e.delay = kChillDelay;
     return e;
   }
   if (personal(cue.cue)) {

@@ -29,8 +29,9 @@ enum class Effect : uint8_t {
   LevelUp, XpGain,   // tools/gen_xp_sounds.py
   // Combat dice: armor blocking a blow, a critical, a swing that misses.
   ArmorBlock, CritHit, Whoosh,
+  Enchanted, Chill, // tools/gen_enchant_sounds.py
 };
-inline constexpr std::size_t kEffectCount = 42;
+inline constexpr std::size_t kEffectCount = 44;
 
 // How many recordings each effect has. Dirt shares grass's, a little lower
 // (see effectPaths and FootstepDirector).
@@ -41,7 +42,8 @@ inline constexpr std::array<int, kEffectCount> kEffectVariants = {5, 5, 5, 5, 5,
                                                                   1,  1,  5,  1,  1,  1, 1, 3,
                                                                   5,  3,
                                                                   1,  1,
-                                                                  5,  5,  3};
+                                                                  5,  5,  3,
+                                                                  3,  3};
 
 inline Effect stepEffect(StepSet s) { return static_cast<Effect>(s); }
 
@@ -93,6 +95,11 @@ public:
   static constexpr float kLevelUpHearing = 32.0f;
   static constexpr float kLevelUpOwn = 6.0f;
   static constexpr float kXpGainVolume = 0.35f;
+  // Enchanting: well over crafting's knock, well under a level-up.
+  static constexpr float kEnchantedVolume = 0.8f;
+  // Frost comes with a hit: it starts just after, and quieter.
+  static constexpr float kChillVolume = 0.6f;
+  static constexpr float kChillDelay = 0.05f;
 
   explicit CueSounds(uint32_t seed = std::random_device{}()) : rng(seed) {}
 

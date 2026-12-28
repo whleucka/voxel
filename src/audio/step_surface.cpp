@@ -62,6 +62,7 @@ std::optional<StepSet> listedStepSurface(BlockType b) {
   case BlockType::GLOW_CRYSTAL:
   case BlockType::FURNACE:
   case BlockType::FURNACE_LIT:
+  case BlockType::ENCHANTING_TABLE:
   case BlockType::PINK_CORAL:
   case BlockType::BLUE_CORAL:
   case BlockType::YELLOW_CORAL:

@@ -154,6 +154,9 @@ private:
   bool looking_in = false;     // the inventory was opened on a chest or furnace
   bool known_baseline = true;  // the first KnownItems after joining: no popup
   int crafting_scroll = 0;     // first crafting row shown
+  bool enchanting = false;     // the inventory was opened at an Enchanting Table
+  int enchant_slot = 0;        // the slot whose item is on the table (it stays there)
+  int enchant_scroll = 0;      // first enchanting row shown
   std::optional<ContainerView> container_view; // the furnace being looked into
   // Chat: what's been said, whether the panel is open (keys type into it),
   // whether it opened this frame, and what's typed so far.
@@ -182,6 +185,10 @@ private:
   float bowDraw() const;
   // The crafting panel's rows right now (inventory, discoveries, a table near).
   std::vector<CraftRow> craftingRowsNow();
+  // The item on the Enchanting Table (empty if it can't be enchanted).
+  ItemStack enchantItem() const;
+  Inventory inventoryNow() const; // as last sent, armor and all
+  std::vector<EnchantRow> enchantRowsNow() const;
   TitleMenu menu;
   MenuScene scene; // the live world behind the menu
   double join_started = 0.0; // a guest waiting for Joined since then

@@ -360,6 +360,7 @@ inline uint8_t blockLightEmission(BlockType type) {
     case BlockType::GLOWSTONE:    return 15;
     case BlockType::GLOW_CRYSTAL: return 10; // softer than the lamp
     case BlockType::FURNACE_LIT:  return 13;
+    case BlockType::ENCHANTING_TABLE: return 7; // a glimmer
     case BlockType::LAVA: case BlockType::LAVA_FALL: case BlockType::LAVA_FLOW_1:
     case BlockType::LAVA_FLOW_2: case BlockType::LAVA_FLOW_3: return 15;
     default:                   return isTorch(type) ? 13 : 0;
@@ -385,6 +386,7 @@ inline std::string_view blockName(BlockType type) {
     case BlockType::ACACIA_LEAF:  return "Acacia Leaf";
     case BlockType::BAMBOO:       return "Bamboo";
     case BlockType::LILY_PAD:     return "Lily Pad";
+    case BlockType::ENCHANTING_TABLE: return "Enchanting Table";
     case BlockType::SNOW_STONE:   return "Snow Stone";
     case BlockType::STONE:        return "Stone";
     case BlockType::OAK_LOG:      return "Oak Log";
@@ -528,6 +530,8 @@ inline const glm::ivec2 kDryGrassSideTile = tileAfterCrops(34);
 inline const glm::ivec2 kAcaciaLeafTile = tileAfterCrops(35);
 inline const glm::ivec2 kBambooTile = tileAfterCrops(36);
 inline const glm::ivec2 kLilyPadTile = tileAfterCrops(37);
+inline const glm::ivec2 kEnchantTopTile = tileAfterCrops(38);
+inline const glm::ivec2 kEnchantSideTile = tileAfterCrops(39);
 
 // Shown flat in a slot (the plant's own picture), not as a little cube.
 inline bool hasFlatIcon(BlockType type) {
@@ -646,6 +650,7 @@ static robin_hood::unordered_map<BlockType, BlockTexture> block_data = [] {
   d[BlockType::ACACIA_LEAF] = {kAcaciaLeafTile, kAcaciaLeafTile, kAcaciaLeafTile};
   d[BlockType::BAMBOO] = {kCropTopTile, kCropTopTile, kBambooTile};
   d[BlockType::LILY_PAD] = {kLilyPadTile, kLilyPadTile, kLilyPadTile};
+  d[BlockType::ENCHANTING_TABLE] = {kEnchantTopTile, kObsidianTile, kEnchantSideTile};
   // Slabs and stairs wear their material's tiles.
   for (int v = static_cast<int>(BlockType::OAK_SLAB);
        v <= static_cast<int>(BlockType::SNOW_BRICK_STAIRS_W); ++v) {

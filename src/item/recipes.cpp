@@ -168,6 +168,11 @@ const std::vector<Recipe> &recipes() {
     list.push_back(atTable({ItemId::ARROW, 4}, {{{ItemId::COAL, ItemId::CHARCOAL}, 1},
                                                 {{ItemId::STICKS}, 1},
                                                 {{ItemId::FEATHER}, 1}}));
+    // The Enchanting Table (item/enchant.hpp).
+    list.push_back(atTable({block(BlockType::ENCHANTING_TABLE), 1},
+                           {{{block(BlockType::OBSIDIAN)}, 4},
+                            {{ItemId::RUBY, ItemId::EMERALD, ItemId::DIAMOND}, 2},
+                            {{block(BlockType::GLOW_CRYSTAL)}, 4}}));
     return list;
   }();
   return all;
@@ -185,7 +190,8 @@ bool knows(const Recipe &recipe, const SeenItems &seen) {
 int countOf(const Inventory &inventory, const Ingredient &ingredient) {
   int n = 0;
   for (const ItemStack &s : inventory.slots())
-    if (std::find(ingredient.any_of.begin(), ingredient.any_of.end(), s.id) !=
+    if (s.enchant == Enchant::None && // never used up by mistake
+        std::find(ingredient.any_of.begin(), ingredient.any_of.end(), s.id) !=
         ingredient.any_of.end())
       n += s.count;
   return n;
@@ -205,7 +211,9 @@ std::optional<Inventory> craftOnce(const Recipe &recipe, const Inventory &invent
     int left = in.count;
     for (int i = kInventorySlots - 1; i >= 0 && left > 0; --i) {
       const ItemStack &s = after.slot(i);
-      if (std::find(in.any_of.begin(), in.any_of.end(), s.id) == in.any_of.end()) continue;
+      if (s.enchant != Enchant::None ||
+          std::find(in.any_of.begin(), in.any_of.end(), s.id) == in.any_of.end())
+        continue;
       left -= after.take(i, static_cast<uint16_t>(std::min<int>(left, s.count))).count;
     }
   }

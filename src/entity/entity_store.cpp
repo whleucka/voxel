@@ -1,4 +1,5 @@
 #include "entity/entity_store.hpp"
+#include "item/enchant.hpp"
 #include "core/constants.hpp"
 #include "entity/horse.hpp"
 #include "world/world.hpp"
@@ -74,6 +75,7 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
     e.product_delay_ms = std::max(0, e.product_delay_ms - kTickMs);
     e.attack_cooldown_ms = std::max(0, e.attack_cooldown_ms - kTickMs);
     e.shoved_ms = std::max(0, e.shoved_ms - kTickMs);
+    e.chill_ms = std::max(0, e.chill_ms - kTickMs);
 
     // Boats stay where they were left, and only the Game moves them (and
     // ridden horses: their riders steer).
@@ -136,7 +138,8 @@ void EntityStore::tick(const World &world, Rng &rng, std::span<const glm::vec3> 
       e.hunting = def.enemy || def.aggressive ? in.hunting : 0;
       e.shooting = in.shoot;
       e.aim_at = in.aim_at;
-      float speed = def.walk_speed * (def.enemy ? hostile_speed : 1.0f) * in.speed;
+      float speed = def.walk_speed * (def.enemy ? hostile_speed : 1.0f) * in.speed *
+                    (e.chill_ms > 0 ? kChillSpeed : 1.0f);
       if (glm::length(in.move_dir) > 0.0f) {
         e.body.velocity.x = in.move_dir.x * speed;
         e.body.velocity.z = in.move_dir.y * speed;

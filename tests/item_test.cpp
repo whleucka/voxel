@@ -24,7 +24,7 @@ std::vector<ItemId> materials() {
 
 TEST_CASE("kLastBlockType is the last named block type") {
   CHECK(blockName(kLastBlockType) != "Unknown");
-  CHECK(blockName(static_cast<BlockType>(kLastBlock + 1)) == "Unknown");
+  CHECK(kLastBlock == 255); // no id left for another: see BlockType
 }
 
 TEST_CASE("every placeable block has an item that places it") {
@@ -101,8 +101,7 @@ TEST_CASE("material item ids are stable") {
 TEST_CASE("isValidItem rejects the empty item, water and unknown ids") {
   CHECK_FALSE(isValidItem(ItemId::NONE));
   CHECK_FALSE(isValidItem(itemForBlock(BlockType::WATER)));
-  CHECK_FALSE(isValidItem(static_cast<ItemId>(kLastBlock + 1)));
-  CHECK_FALSE(isValidItem(static_cast<ItemId>(255)));
+  CHECK(isValidItem(itemForBlock(BlockType::ENCHANTING_TABLE))); // 255, next to COAL
   CHECK_FALSE(isValidItem(
       static_cast<ItemId>(static_cast<uint16_t>(kLastMaterialItem) + 1)));
   CHECK(itemDef(static_cast<ItemId>(9999)).name == "Unknown");

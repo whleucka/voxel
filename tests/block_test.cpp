@@ -48,6 +48,8 @@ TEST_CASE("no two blocks share a tile, apart from snow, dirt bottoms, furnace to
                                     BlockType::SNOW_DIRT};
   const std::set<BlockType> dirt = {BlockType::GRASS, BlockType::DIRT, BlockType::FARMLAND_DRY,
                                     BlockType::FARMLAND_WET, BlockType::DRY_GRASS};
+  // The Enchanting Table stands on an obsidian slab.
+  const std::set<BlockType> obsidian = {BlockType::OBSIDIAN, BlockType::ENCHANTING_TABLE};
   const std::set<BlockType> furnace = {BlockType::FURNACE, BlockType::FURNACE_LIT};
   // And a door's, a bed's, a torch's or a cake's states all wear the same
   // few tiles, as crops, plants and torches share their clear top, and
@@ -73,7 +75,7 @@ TEST_CASE("no two blocks share a tile, apart from snow, dirt bottoms, furnace to
     CAPTURE(tile.first);
     CAPTURE(tile.second);
     if (types.size() > 1)
-      CHECK((types == snow || types == dirt || types == furnace || doors(types)));
+      CHECK((types == snow || types == dirt || types == furnace || types == obsidian || doors(types)));
   }
 }
 

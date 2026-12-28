@@ -918,6 +918,113 @@ def water_fall(rng):
     return img
 
 
+# ─── Enchanting table ────────────────────────────────────────────────────
+# Obsidian underneath, a purple cloth with a gold hem on top, and the glow
+# crystal's own colours set into both.
+
+CLOTH = (112, 54, 166)
+CRYSTAL_CYAN, CRYSTAL_VIOLET = (120, 235, 250), (150, 110, 240)
+CRYSTAL_PINK, CRYSTAL_GLINT = (200, 150, 250), (235, 250, 255)
+
+
+def glow(px, cx, cy, radius, colour, strength):
+    """Tint the pixels round (cx, cy) towards `colour`, fading with distance."""
+    for y in range(TILE):
+        for x in range(TILE):
+            k = strength * (1.0 - (abs(x - cx) + abs(y - cy)) / radius)
+            if k > 0:
+                r, g, b, a = px[x, y]
+                px[x, y] = tuple(clamp(c + (t - c) * k) for c, t in zip((r, g, b), colour)) + (a,)
+
+
+def gem(px, cx, cy, r, light, dark):
+    """A cut diamond centred between pixels: (cx, cy) is its top left middle one.
+
+    Lit from the top left, so the four facets step from `light` to `dark`."""
+    for y in range(cy - r + 1, cy + r + 1):
+        for x in range(cx - r + 1, cx + r + 1):
+            dx = cx - x if x <= cx else x - cx - 1
+            dy = cy - y if y <= cy else y - cy - 1
+            if dx + dy > r - 1:
+                continue
+            left, top = x <= cx, y <= cy
+            c = light if left and top else dark if not (left or top) else shade(light, -30)
+            if dx + dy == r - 1:
+                c = shade(c, -38)  # the cut edge
+            px[x, y] = c + (255,)
+
+
+def enchanting_top(rng):
+    """A purple cloth on an obsidian slab, a glowing crystal set in the middle."""
+    img = obsidian(rng)
+    px = pixels(img)
+    for y in range(TILE):
+        for x in range(TILE):
+            edge = min(x, y, TILE - 1 - x, TILE - 1 - y)  # distance in from the rim
+            if edge == 0:
+                px[x, y] = shade((62, 38, 96), 22 if x == 0 or y == 0 else 0) + (255,)
+            elif edge == 3:
+                px[x, y] = shade(GOLD, rng.randint(-8, 8) + (26 if x == 3 or y == 3 else -18)) + (255,)
+            elif edge > 3:
+                px[x, y] = shade(CLOTH, rng.randint(-5, 5) - (22 if edge == 4 else 0)) + (255,)
+    for y in range(TILE):  # a diamond of crystal thread inlaid round it
+        for x in range(TILE):
+            if abs(x - 15.5) + abs(y - 15.5) == 11:
+                px[x, y] = shade(CRYSTAL_PINK, -8) + (255,)
+    glow(px, 15.5, 15.5, 15.0, (170, 190, 255), 0.85)
+    gem(px, 15, 15, 7, CRYSTAL_CYAN, CRYSTAL_VIOLET)
+    for x, y in ((13, 12), (13, 13), (14, 12)):
+        px[x, y] = CRYSTAL_GLINT + (255,)
+    # A little stone at each corner of the cloth.
+    for cx, cy in ((7, 7), (23, 7), (7, 23), (23, 23)):
+        gem(px, cx, cy, 2, CRYSTAL_PINK, CRYSTAL_VIOLET)
+        px[cx, cy] = CRYSTAL_GLINT + (255,)
+    return img
+
+
+def enchanting_side(rng):
+    """The cloth hanging over an obsidian body, a small crystal in a niche.
+
+    The cloth's points repeat every 16 px, so it runs on round the corners."""
+    img = obsidian(rng)
+    px = pixels(img)
+    # The two legs and the foot: lighter glass, standing proud of the middle.
+    for y in range(TILE):
+        for x in range(TILE):
+            leg = x < 5 or x > TILE - 6
+            if leg or y > TILE - 5:
+                d = rng.randint(-4, 4)
+                c = shade((44, 30, 68), d)
+                if x in (0, TILE - 5) or y == TILE - 4:
+                    c = shade((96, 70, 142), d)  # lit edge
+                elif x in (4, TILE - 1) or y == TILE - 1:
+                    c = shade((14, 10, 24), d)
+                px[x, y] = c + (255,)
+    for y in range(TILE - 4):  # a plain carved recess between them
+        for x in range(5, TILE - 5):
+            px[x, y] = shade((18, 12, 28), rng.randint(-3, 3)) + (255,)
+    # The cloth: a band with two points hanging from it, hemmed in gold.
+    for x in range(TILE):
+        drop = 9 + max(0, 5 - abs(x % 16 - 7.5) // 1)
+        drop = int(drop)
+        for y in range(drop + 3):
+            if y < 2:
+                c = shade(CLOTH, 42 if y == 0 else 20)  # the fold over the edge
+            elif y < drop:
+                c = shade(CLOTH, rng.randint(-5, 5))
+            elif y < drop + 2:
+                c = shade(GOLD, 24 if y == drop else -30)
+            else:
+                c = (12, 8, 22)  # its shadow on the stone
+            px[x, y] = c + (255,)
+    for cx in (7, 23):
+        gem(px, cx, 6, 2, CRYSTAL_CYAN, CRYSTAL_VIOLET)
+    glow(px, 15.5, 21.5, 11.0, (130, 120, 255), 0.75)
+    gem(px, 15, 21, 5, CRYSTAL_CYAN, CRYSTAL_VIOLET)
+    px[14, 19] = px[13, 20] = px[14, 20] = CRYSTAL_GLINT + (255,)
+    return img
+
+
 # (file name, drawing) in row-2 order, matching block_data.hpp.
 def bamboo(rng):
     """A stalk of bamboo up the middle, ringed at its nodes, a leaf off one.
@@ -1076,6 +1183,8 @@ TILES = [
     # The bamboo forest and the swamp.
     ("bamboo",              bamboo),
     ("lily_pad",            lily_pad),
+    ("enchanting_table_top",  enchanting_top),
+    ("enchanting_table_side", enchanting_side),
 ]
 
 

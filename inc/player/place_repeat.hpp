@@ -34,7 +34,7 @@ inline PlaceBlock placementFor(const RaycastResult &ray) {
 // never uses them: sweeping past a door shouldn't swing it.
 inline bool usedOnClick(BlockType b) {
   return isBed(b) || isDoor(b) || isGate(b) || isBerryBush(b) || isCake(b) ||
-         b == BlockType::CRAFTING_TABLE || b == BlockType::FURNACE ||
+         b == BlockType::CRAFTING_TABLE || b == BlockType::ENCHANTING_TABLE || b == BlockType::FURNACE ||
          b == BlockType::FURNACE_LIT || b == BlockType::CHEST || b == BlockType::TREASURE_CHEST;
 }
 

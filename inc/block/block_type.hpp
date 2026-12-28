@@ -135,8 +135,12 @@ enum class BlockType : uint8_t {
   // Bamboo stalks (a plant that stacks, in the bamboo forest), and lily pads
   // lying on the still water of a swamp (worldgen v11).
   BAMBOO, LILY_PAD,
+  // Where items are enchanted (item/enchant.hpp). This is 255, the last id a
+  // uint8_t can hold: another block needs wider ids in chunks, saves and the
+  // wire first.
+  ENCHANTING_TABLE,
 };
 
 // The highest BlockType value. Update it when appending a type; a test in
 // tests/item_test.cpp fails if a named type exists past it.
-constexpr BlockType kLastBlockType = BlockType::LILY_PAD;
+constexpr BlockType kLastBlockType = BlockType::ENCHANTING_TABLE;

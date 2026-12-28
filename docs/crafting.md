@@ -57,11 +57,14 @@ Materials, worst to best: **wood** (planks), **stone** (cobblestone),
 and **diamond**. Coal and copper ore need a stone pickaxe, iron and gold a
 copper one, and gems an iron one: until you have it, ore won't budge, and
 the game tells you which pickaxe you need. Tools wear out (watch the bar under the
-icon). Gem tools have a trick each: a ruby sword sets enemies alight and an
+icon) and break, except [enchanted ones](enchanting.md#mending-enchanted-tools),
+which stay until you mend them. Gem tools have a trick each: a ruby sword sets enemies alight and an
 emerald pickaxe sometimes doubles ore. **Diamond** is in a league of its own:
 it digs six times as fast as stone, its sword hits four times as hard, its
 tools last twelve times as long, and its pickaxe doubles ore half the time.
 Creative breaks everything in one hit, as before.
+
+Tools, weapons and some armor can also be [enchanted](enchanting.md).
 
 In first person you see what you're holding in your right hand (a tool, food,
 or a little block): it

@@ -5,6 +5,7 @@ How the game works, one page a topic. The [README](../README.md) has the install
 - [The world](world.md): the map, caves, wild plants and farming
 - [Game modes](game-modes.md): survival and creative, difficulty and food, your character, building blocks
 - [Crafting and items](crafting.md): recipes, smelting, tools, weapons and armor
+- [Enchanting](enchanting.md): the Enchanting Table and the eight enchantments
 - [Combat and levels](combat.md): dice, levels and feats, bows and arrows, skeletons
   - [Player levels](levels.md) and [creature levels](enemy-levels.md): the design notes
 - [Building](building.md): chests, doors, stairs, fences, beds, boats and TNT

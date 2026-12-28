@@ -28,7 +28,8 @@ Headers are in `inc/<area>/`, sources in `src/<area>/`.
 ## Rules that are easy to break
 
 - **Saves:** only edits are saved; terrain is regenerated from the seed. A change to generation needs a new version in `inc/world/worldgen_version.hpp`, with old versions unchanged. Golden hashes in the tests guard this; do not update them to make a test pass.
-- **Block IDs** are a `uint8_t` stored in saves. Append only, and there is very little room left.
+- **Block IDs** are a `uint8_t` stored in saves, and all of them are used (255 is the Enchanting Table). A new block needs wider IDs in chunks, saves and the wire format first.
+- **Enchantments** (`Enchant` in `inc/item/item_stack.hpp`) are stored in saves by number: add new ones at the end.
 - **Recipes** are indexed over the network: add new ones at the end.
 - **Protocol:** bump `kProtocolVersion` in `inc/net/wire.hpp` when the wire format or anything guests must agree on changes. Everyone then has to update together.
 - **Tests** must never open a window or touch GL.

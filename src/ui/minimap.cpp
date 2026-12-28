@@ -80,6 +80,7 @@ glm::u8vec4 mapColour(BlockType type) {
     case B::WATER_FLOW_3: case B::WATER_FLOW_4: return rgb(58, 104, 196);
     case B::LAVA: case B::LAVA_FALL: case B::LAVA_FLOW_1: case B::LAVA_FLOW_2:
     case B::LAVA_FLOW_3: return rgb(236, 96, 24);
+    case B::ENCHANTING_TABLE: return rgb(96, 62, 150);
     case B::OBSIDIAN: return rgb(34, 24, 52);
     case B::OAK_LEAF: return rgb(56, 120, 40);
     case B::PINE_LEAF: return rgb(40, 92, 52);

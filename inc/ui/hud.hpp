@@ -2,8 +2,10 @@
 
 #include "ui/logo.hpp"
 #include "inventory/inventory.hpp"
+#include "render/texture_util.hpp"
 #include "sim/protocol.hpp"
 #include "ui/crafting_panel.hpp"
+#include "ui/enchant_panel.hpp"
 #include "ui/hud_layout.hpp"
 #include "ui/inventory_screen.hpp"
 #include "ui/minimap.hpp"
@@ -85,6 +87,13 @@ public:
   void drawCrafting(const HudLayout &layout, const std::vector<CraftRow> &rows, int first,
                     const Inventory &inventory, glm::vec2 mouse);
 
+  // The Enchanting Table's panel, in the crafting panel's place: the item on
+  // the table (`item`, empty for none), its stats, and the enchantments from
+  // row `first` down. In `creative` they cost nothing.
+  void drawEnchanting(const HudLayout &layout, const std::vector<EnchantRow> &rows, int first,
+                      const ItemStack &item, const Inventory &inventory, bool creative,
+                      glm::vec2 mouse);
+
   // A short message above the hotbar ("New recipe: ..."), shown for a few
   // seconds from `now`; drawNotice draws it while it lasts.
   void notice(std::string text, double now) {
@@ -121,13 +130,17 @@ private:
 
   static constexpr double kNameShowSeconds = 1.5;
   static constexpr double kNameFadeSeconds = 0.5;
+  static constexpr double kEffectShowSeconds = 3.0; // with an enchantment to read
 
   GLuint block_tex = 0;
   GLuint item_tex = 0;
+  AlphaImage item_shapes; // the item atlas's outlines, for the enchanted glow
+  bool carrying = false;  // the inventory screen drew a stack at the mouse
 
   // What the name popup last showed, to notice selection/item changes.
   int popup_slot = -1;
   ItemId popup_item = ItemId::NONE;
+  Enchant popup_enchant = Enchant::None;
   double popup_since = -100.0;
   double damage_since = -100.0;
   std::string notice_text;
@@ -137,6 +150,13 @@ private:
   void drawSlot(ImDrawList *dl, const Rect &r, const ItemStack &s,
                 bool highlighted, float alpha, int number_label) const;
   void drawIcon(ImDrawList *dl, const Rect &r, ItemId id, float alpha, float tint = 1.0f) const;
+  // A stack's icon; with an enchantment, a rim round the item in its colour, a
+  // glint that crosses it now and then, and its sign in the top right corner.
+  // Worn out, it's dim, with only the sign.
+  void drawStackIcon(ImDrawList *dl, const Rect &r, const ItemStack &s, float alpha) const;
+  void drawGlow(ImDrawList *dl, const Rect &r, const ItemStack &s, float alpha) const;
+  // The stack picked up, at the mouse.
+  void drawCarried(const HudLayout &layout, const ItemStack &s, glm::vec2 mouse) const;
   void drawCount(ImDrawList *dl, const Rect &r, uint16_t count, float alpha) const;
   // A labelled bar ("HP 14/20"), and the row of breath bubbles. `colour` is
   // an ImGui packed colour (ImU32).

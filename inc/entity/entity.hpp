@@ -34,6 +34,7 @@ struct Entity {
   int hurt_ms = 0;  // red flash time left
   int burning_ms = 0;   // set alight (a ruby sword): time left
   int burn_tick_ms = 0; // toward the next point of burn damage
+  int chill_ms = 0;     // slowed by Frost: time left
   int age_ms = 0;
   int attack_cooldown_ms = 0; // enemies: until the next contact hit
   std::unique_ptr<Brain> brain;
@@ -84,6 +85,7 @@ struct Entity {
   bool stuck = false;    // in a block, going nowhere
   int stuck_ms = 0;
   int arrow_points = 0;  // hit points it carries, before the shooter's power
+  Enchant arrow_enchant = Enchant::None; // the bow's
 
   // Lit TNT only: until it explodes
   int fuse_ms = 0;

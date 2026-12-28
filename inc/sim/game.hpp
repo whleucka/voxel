@@ -200,6 +200,8 @@ public:
   // A Crafting Table close enough to an eye at `eye` to use: the rule the
   // Game checks crafts with, shared with the client's crafting panel.
   static bool craftingTableWithinReach(const World &world, glm::vec3 eye);
+  // The same for an Enchanting Table.
+  static bool enchantingTableWithinReach(const World &world, glm::vec3 eye);
   // A guest's saved state, if they've played here before.
   const WorldSave::GuestRecord *guestRecord(const std::string &name) const;
 
@@ -231,6 +233,9 @@ private:
   void apply(Client &client, const Barter &cmd);
   void apply(Client &client, const EatItem &cmd);
   void apply(Client &client, const Craft &cmd);
+  void apply(Client &client, const EnchantItem &cmd);
+  // What a hit with an enchanted weapon does besides its damage.
+  void enchantHit(Entity &e, Enchant enchant);
   void apply(Client &client, const OpenContainer &cmd);
   void apply(Client &client, const CloseContainer &cmd);
   void apply(Client &client, const StartBreak &cmd);

@@ -6,6 +6,7 @@
 #include "entity/entity_type.hpp"
 #include "entity/entity_interp.hpp"
 #include "entity/player_model.hpp"
+#include "item/enchant.hpp"
 #include "item/item_mesh.hpp"
 #include "render/viewmodel.hpp"
 #include "render/texture_util.hpp"
@@ -39,6 +40,42 @@ std::vector<float> unitCube() {
     put(f.tl, f.n, {0, 0}); put(f.br, f.n, {1, 1}); put(f.tr, f.n, {1, 0});
   }
   return v;
+}
+
+glm::vec3 enchantColour(Enchant e) {
+  const EnchantDef &def = enchantDef(e);
+  return glm::vec3(def.r, def.g, def.b) / 255.0f;
+}
+
+// An arrow from an enchanted bow: head and feathers alight in the
+// enchantment's colour, and in flight a tail of shrinking cubes behind it.
+std::vector<ModelBox> makeArrow(Enchant e, bool flying) {
+  const glm::vec3 colour = enchantColour(e);
+  const glm::vec3 bright = glm::min(colour * 1.43f, glm::vec3(1.0f)); // as the glint's band
+  std::vector<ModelBox> model = entityType(EntityKind::Arrow).model;
+  for (ModelBox &b : model) b.color = glm::mix(b.color, colour, 0.9f), b.glow = true;
+  // A chunky ember, or ice, round the head.
+  model.push_back({.offset = {-0.04f, -0.04f, -0.39f}, .size = {0.08f, 0.08f, 0.12f},
+                   .color = bright, .glow = true});
+  if (!flying) return model;
+  constexpr int kTail = 4;
+  for (int i = 0; i < kTail; ++i) {
+    const float s = 0.085f - 0.017f * static_cast<float>(i);
+    const float z = 0.38f + 0.15f * static_cast<float>(i);
+    const float side = i % 2 ? 0.02f : -0.02f; // not quite in line, like sparks
+    model.push_back({.offset = {side - s / 2, -side - s / 2, z}, .size = glm::vec3(s),
+                     .color = glm::mix(bright, colour, static_cast<float>(i) / (kTail - 1)),
+                     .glow = true});
+  }
+  return model;
+}
+
+const std::vector<ModelBox> &arrowModel(Enchant e, bool flying) {
+  if (e != Enchant::Fire && e != Enchant::Frost) return entityType(EntityKind::Arrow).model;
+  static const std::vector<ModelBox> models[2][2] = {
+      {makeArrow(Enchant::Fire, false), makeArrow(Enchant::Fire, true)},
+      {makeArrow(Enchant::Frost, false), makeArrow(Enchant::Frost, true)}};
+  return models[e == Enchant::Frost][flying];
 }
 
 } // namespace
@@ -136,7 +173,8 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
                                    const glm::mat4 &projection, const World &world,
                                    glm::vec3 light_at, glm::vec3 camera_pos, bool underwater,
                                    float time_of_day, const ResolvedLook &look,
-                                   const ArmorLook &armor, float draw) {
+                                   const ArmorLook &armor, float draw,
+                                   Enchant enchant, double now) {
   if (!shader) return;
 
   // Whatever the world left in the depth buffer must not hide it.
@@ -148,17 +186,17 @@ void EntityRenderer::drawViewmodel(ItemId item, const glm::mat4 &hand, const glm
   shader->setFloat("uBurn", 0.0f);
 
   glBindVertexArray(vao);
-  drawHand(item, hand, view, look, armor, draw);
+  drawHand(item, hand, view, look, armor, draw, enchant, now);
   glBindVertexArray(0);
   glEnable(GL_CULL_FACE);
 }
 
 void EntityRenderer::drawHand(ItemId item, const glm::mat4 &hand, const glm::mat4 &view,
                               const ResolvedLook &look, const ArmorLook &armor,
-                              float draw) const {
+                              float draw, Enchant enchant, double now) const {
   // The hand is placed in view space; the shader lights in world space.
   const glm::mat4 at = glm::inverse(view) * hand;
-  drawHeld(item, at * handheldDisplayFor(item), at * blockDisplay());
+  drawHeld(item, at * handheldDisplayFor(item), at * blockDisplay(), enchant, now);
   glBindVertexArray(vao);
   shader->setInt("uMode", 0);
   // Only an empty hand shows the arm: anything held is seen by itself.
@@ -172,10 +210,12 @@ void EntityRenderer::drawHand(ItemId item, const glm::mat4 &hand, const glm::mat
   // An arrow on the string, coming back as the bow is drawn, toward the aim.
   if (item == ItemId::BOW && draw > 0.0f) {
     const glm::mat4 nocked = glm::translate(at, {-0.012f, 0.012f, -0.30f + 0.10f * draw});
-    for (const ModelBox &b : entityType(EntityKind::Arrow).model) {
+    for (const ModelBox &b : arrowModel(enchant, false)) {
       shader->setVec3("uColor", b.color);
+      shader->setBool("uGlow", b.glow);
       drawBox(nocked, b.offset * 0.6f, b.size * 0.6f);
     }
+    shader->setBool("uGlow", false);
   }
 }
 
@@ -221,12 +261,27 @@ void EntityRenderer::drawHeldBlock(BlockType type, const glm::mat4 &model) const
   shader->setInt("uMode", 0);
 }
 
-void EntityRenderer::drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block) const {
+void EntityRenderer::setGlint(Enchant enchant, double now) const {
+  const bool on = enchant != Enchant::None && isKnownEnchant(enchant);
+  shader->setBool("uGlint", on);
+  if (!on) return;
+  shader->setVec3("uGlintColor", enchantColour(enchant));
+  // A slow sweep that starts and ends clear of the picture, with a rest
+  // between, so it never blinks.
+  constexpr double kPeriod = 3.5;
+  const float t = static_cast<float>(std::fmod(now, kPeriod) / kPeriod);
+  shader->setFloat("uGlintAt", -0.2f + 1.9f * t);
+}
+
+void EntityRenderer::drawHeld(ItemId item, const glm::mat4 &flat, const glm::mat4 &block,
+                              Enchant enchant, double now) const {
+  setGlint(enchant, now);
   switch (heldShape(item)) {
   case HeldShape::Flat: drawSlab(item, flat); break;
   case HeldShape::Block: drawHeldBlock(*itemDef(item).places, block); break;
   case HeldShape::None: break;
   }
+  setGlint(Enchant::None, now);
 }
 
 void EntityRenderer::drawLine(glm::vec3 from, glm::vec3 to, const World &world) const {
@@ -337,7 +392,8 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
   // What's in the hand goes with the arm.
   if (figure && figure->holding) {
     const glm::mat4 hand = m * lean * arm_local;
-    drawHeld(figure->item, hand * figure->item_in_hand, hand * figure->block_in_hand);
+    drawHeld(figure->item, hand * figure->item_in_hand, hand * figure->block_in_hand,
+             figure->enchant, now);
   }
 }
 
@@ -362,6 +418,8 @@ void EntityRenderer::setScene(const glm::mat4 &view, const glm::mat4 &projection
   shader->setInt("uAtlas", 0);
   shader->setBool("uGlow", false);
   shader->setFloat("uFlash", 0.0f);
+  shader->setFloat("uChill", 0.0f);
+  shader->setBool("uGlint", false);
 }
 
 void EntityRenderer::drawPuff(const std::vector<BlastEffects::Cube> &cubes, const World &world,
@@ -496,7 +554,8 @@ void EntityRenderer::drawGallery(const std::vector<GalleryEntry> &entries, int c
     shader->setFloat("uBurn", 0.0f);
     glBindVertexArray(vao);
     if (e.model.empty()) {
-      drawHand(e.held, armTransform(swing, 1.0f), glm::mat4(1.0f), resolveLook({}, "Alder"), {}, 0.0f);
+      drawHand(e.held, armTransform(swing, 1.0f), glm::mat4(1.0f), resolveLook({}, "Alder"), {}, 0.0f,
+               Enchant::None, 0.0);
     } else {
       // Turned about the model's own middle, so a long one stays in its cell.
       const float turn = glm::radians(yaw);
@@ -531,6 +590,8 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     shader->setFloat("uHurt", e.hurt ? 0.55f : 0.0f);
     shader->setFloat("uBurn", e.burning ? 0.45f : 0.0f);
     shader->setFloat("uFlash", e.flash ? 0.7f : 0.0f);
+    // Fire hides the ice, and it thins for a hurt flash so that still reads red.
+    shader->setFloat("uChill", !e.chilled || e.burning ? 0.0f : e.hurt ? 0.25f : 0.8f);
 
     if (e.kind == EntityKind::DroppedItem) {
       if (!isValidItem(e.item)) continue;
@@ -541,6 +602,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
       glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), e.position),
                                 glm::radians(spin), glm::vec3(0, 1, 0));
       const ItemDef &def = itemDef(e.item);
+      setGlint(e.enchant, now + phase * 0.37); // not all in step
       if (def.places && hasFlatIcon(*def.places)) {
         // A flat picture, like the item icons, cut from the block atlas.
         glBindTexture(GL_TEXTURE_2D, block_tex);
@@ -577,6 +639,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
         glUniform2fv(glGetUniformLocation(shader->ID, "uTileSide"), 1, &t[0]);
         drawBox(m, {-0.175f, bob, -0.015f}, {0.35f, 0.35f, 0.03f});
       }
+      setGlint(Enchant::None, now);
       continue;
     }
 
@@ -628,6 +691,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
       if (fresh) it->second = villagerModel(e.variant);
       model = &it->second;
     }
+    if (e.kind == EntityKind::Arrow) model = &arrowModel(e.enchant, e.moving);
     drawModel(*model, e.position, e.yaw, e.moving, world, now, false, e.collar,
               e.sitting ? def.sit_drop : 0.0f,
               petWags(e, players, self != 0 ? std::optional(self_hand) : std::nullopt),
@@ -641,6 +705,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
                                    e.position + glm::vec3(0.0f, def.height + 0.35f + bob, 0.0f));
       shader->setFloat("uHurt", 0.0f);
       shader->setFloat("uBurn", 0.0f);
+      shader->setFloat("uChill", 0.0f);
       shader->setVec3("uColor", {0.92f, 0.15f, 0.25f});
       drawBox(h, {-0.12f, 0.05f, -0.03f}, {0.10f, 0.10f, 0.06f}); // lobes
       drawBox(h, {0.02f, 0.05f, -0.03f}, {0.10f, 0.10f, 0.06f});
@@ -652,6 +717,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
   // Other players: blocky figures in the colours they chose.
   shader->setFloat("uHurt", 0.0f);
   shader->setFloat("uBurn", 0.0f);
+  shader->setFloat("uChill", 0.0f);
   for (const PlayerView &p : players) {
     const ResolvedLook look = resolveLook(p.look, p.name);
     if (p.riding) {
@@ -664,6 +730,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     pose.head_tilt = headTilt(p.pitch);
     pose.holding = heldInHand(p.held);
     pose.item = p.held;
+    pose.enchant = p.held_enchant;
     pose.swing_progress = swings.progress(now);
     pose.aiming = p.draw > 0;
     pose.arm_posed = pose.holding || pose.swing_progress > 0.0f || pose.aiming;

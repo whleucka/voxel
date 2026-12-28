@@ -27,6 +27,10 @@ uniform float uHurt;        // 0..1 red tint
 uniform float uBurn;        // 0..1 orange glow (set alight)
 uniform float uFlash;       // 0..1 white (lit TNT blinking)
 uniform bool  uGlow;        // shine at full brightness, ignoring the light
+uniform float uChill;       // 0..1 icy tint (slowed by Frost)
+uniform bool  uGlint;       // an enchanted item's picture (uMode 2 and 3 only)
+uniform vec3  uGlintColor;  // sRGB, the enchantment's
+uniform float uGlintAt;     // where the band of light is, along the picture's diagonal
 
 uniform vec3  uSunDir;
 uniform float uCloudShade;  // share of direct sun past the clouds, at the entity
@@ -40,8 +44,18 @@ uniform float uFogEnd;
 uniform vec3  uWaterFogColor;
 uniform float uWaterFogDensity;
 
+const float ITEM_PIXELS = 32.0; // an item picture's width
+
+// 1 where the picture in `tile` has no pixel at `px` (or it's past the edge).
+float clearAt(vec2 tile, vec2 px) {
+    if (min(px.x, px.y) < 0.0 || max(px.x, px.y) >= ITEM_PIXELS) return 1.0;
+    return textureLod(uAtlas, tile + (px + 0.5) / ITEM_PIXELS * uTileSpan, 0.0).a < 0.5 ? 1.0 : 0.0;
+}
+
 void main() {
     vec3 base;
+    vec3 glint = vec3(0.0);
+    float band = 0.0, rim = 0.0;
     if (uMode == 0) {
         base = pow(uColor, vec3(2.2)); // sRGB in, linear for lighting
     } else {
@@ -68,6 +82,20 @@ void main() {
         vec4 tex = texture(uAtlas, tile + clamp(uv, 0.001, 0.999) * uTileSpan);
         if (tex.a < 0.5) discard;
         base = tex.rgb;
+        if (uGlint && uMode >= 2) {
+            // The picture keeps its own colours under a faint wash. What
+            // glows is its rim (the pixels at its outline, and so a slab's
+            // sides), and a band that runs from the bottom left (handles) to
+            // the top right (blades), whole pixels at a time.
+            glint = pow(uGlintColor, vec3(2.2));
+            float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
+            base = mix(base, glint * (0.10 + 1.5 * luma), 0.18);
+            vec2 px = floor(clamp(uv, 0.001, 0.999) * ITEM_PIXELS);
+            rim = max(max(clearAt(tile, px + vec2(1.0, 0.0)), clearAt(tile, px - vec2(1.0, 0.0))),
+                      max(clearAt(tile, px + vec2(0.0, 1.0)), clearAt(tile, px - vec2(0.0, 1.0))));
+            float along = (px.x + ITEM_PIXELS - 1.0 - px.y) / (2.0 * ITEM_PIXELS - 2.0);
+            band = 1.0 - smoothstep(0.0, 0.17, abs(along - uGlintAt));
+        }
     }
 
     float faceShade;
@@ -83,6 +111,18 @@ void main() {
     vec3  lightLevel = max(skyLit, BLOCK_LIGHT_COLOR * bl);
 
     vec3 color = base * lightLevel * faceShade;
+    if (uGlint && uMode >= 2) { // lights itself a little, so it shows at night
+        vec3 lit = max(lightLevel, vec3(0.45));
+        color = mix(color, glint * lit, 0.6 * rim);
+        color = mix(color, min(glint * 2.2, vec3(1.0)) * lit, 0.75 * band); // hotter, not whiter
+    }
+    if (uChill > 0.0) {
+        // Iced over: its own light and dark in blue, with frost settled on top.
+        float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
+        vec3 ice = mix(vec3(0.13, 0.45, 0.88), vec3(0.65, 0.93, 1.0), sqrt(luma));
+        if (vNormal.y > 0.5) ice = vec3(0.80, 0.94, 1.0);
+        color = mix(color, ice * max(lightLevel, vec3(0.16)) * faceShade, uChill);
+    }
     color = mix(color, vec3(0.75, 0.04, 0.04) * max(lightLevel, vec3(0.25)), uHurt);
     color = mix(color, vec3(1.0, 0.55, 0.12), uBurn); // fire lights itself
     color = mix(color, vec3(1.0), uFlash);

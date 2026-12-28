@@ -1,4 +1,5 @@
 #include "sim/game.hpp"
+#include "item/enchant.hpp"
 #include "biome/caves.hpp"
 #include "entity/horse.hpp"
 #include "block/block_data.hpp"
@@ -456,7 +457,8 @@ bool Game::tableInReach(const PlayerState &ps) const {
   return craftingTableWithinReach(world_, ps.eyePosition());
 }
 
-bool Game::craftingTableWithinReach(const World &world, glm::vec3 eye) {
+namespace {
+bool blockWithinReach(const World &world, glm::vec3 eye, BlockType wanted) {
   constexpr float kHalfBlockDiagonal = 0.8660254f; // as in inReach()
   const glm::ivec3 at = glm::floor(eye);
   const int r = static_cast<int>(std::ceil(kPlayerReach + 1.0f));
@@ -464,11 +466,20 @@ bool Game::craftingTableWithinReach(const World &world, glm::vec3 eye) {
     for (int dz = -r; dz <= r; ++dz)
       for (int dx = -r; dx <= r; ++dx) {
         glm::ivec3 p = at + glm::ivec3(dx, dy, dz);
-        if (world.getBlockAt(glm::vec3(p) + 0.5f) == BlockType::CRAFTING_TABLE &&
+        if (world.getBlockAt(glm::vec3(p) + 0.5f) == wanted &&
             glm::distance(eye, glm::vec3(p) + 0.5f) <= kPlayerReach + kHalfBlockDiagonal)
           return true;
       }
   return false;
+}
+} // namespace
+
+bool Game::craftingTableWithinReach(const World &world, glm::vec3 eye) {
+  return blockWithinReach(world, eye, BlockType::CRAFTING_TABLE);
+}
+
+bool Game::enchantingTableWithinReach(const World &world, glm::vec3 eye) {
+  return blockWithinReach(world, eye, BlockType::ENCHANTING_TABLE);
 }
 
 // The client's raycast measures reach to the face it hit; the block's centre
@@ -673,7 +684,8 @@ void Game::sendEntitySnapshots() {
                                tntFlash(e), e.level,
                                static_cast<uint16_t>(std::clamp(e.health, 0, 65535)),
                                static_cast<uint16_t>(std::clamp(e.max_health, 0, 65535)), e.elite,
-                               e.pitch, e.variant});
+                               e.pitch, e.variant, e.chill_ms > 0,
+                               e.kind == EntityKind::Arrow ? e.arrow_enchant : e.item.enchant});
     }
     for (const auto &[pid, other] : players) {
       if (pid == ps->id || other.vitals.dead()) continue;
@@ -689,7 +701,8 @@ void Game::sendEntitySnapshots() {
                               other.drawing_since_ms
                                   ? drawByte(drawFraction(
                                         static_cast<float>(nowMs() - *other.drawing_since_ms) / 1000.0f))
-                                  : uint8_t(0)});
+                                  : uint8_t(0),
+                              other.inventory.slot(other.selected_slot).enchant});
     }
     client.link->deliver(std::move(snap));
   }
@@ -1126,7 +1139,9 @@ void Game::apply(Client &client, const MovePlayer &cmd) {
   const bool on_ladder = body.onLadder(&world_);
   int fall = ps->fall.update(cmd.position.y, cmd.on_ground, cmd.in_water || on_ladder, cmd.fly);
   if (fall > 0 && rules().damage) {
-    hurt(*ps, fall * Vitals::kHpScale, Harm::Plain);
+    const bool light = ps->inventory.slot(kArmorSlot0 + static_cast<int>(ArmorPiece::Boots))
+                           .enchant == Enchant::FeatherFall;
+    hurt(*ps, fall * Vitals::kHpScale / (light ? 2 : 1), Harm::Plain);
     ps->hurt_by = "fell too far";
   }
 }
@@ -1157,14 +1172,16 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
     return reject(client, "break: unbreakable block");
 
   // Survival: ore holds until there's a pickaxe good enough to get its drop.
-  const ItemId held = ps->inventory.slot(ps->selected_slot).id;
+  const ItemStack in_hand = working(ps->inventory.slot(ps->selected_slot)); // worn out: a bare hand
+  const ItemId held = in_hand.id;
+  const Enchant enchant = in_hand.enchant;
   if (rules().block_drops && pickaxeNeeded(target, held) != ItemId::NONE)
     return reject(client, "break: needs a better pickaxe");
 
   // Survival: it takes as long as the block and the tool in hand say, from
   // the StartBreak on this block (judged by what's held now).
   if (rules().timed_mining) {
-    int need = breakMs(target, held);
+    int need = breakMs(target, held, enchant);
     if (rules().xp) need = minedMs(need, miningPercent(levelFor(ps->xp)));
     bool started = ps->breaking && ps->breaking->pos == cmd.pos;
     if (!started || nowMs() - ps->breaking->since_ms + kBreakSlackMs < static_cast<uint64_t>(need))
@@ -1214,6 +1231,7 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
   if (isCrop(target)) {
     std::vector<ItemStack> crop = harvest(target, rng_);
     if (ripe && !crop.empty() && lucky(Feat::GreenThumb)) ++crop.front().count;
+    if (ripe && !crop.empty() && enchant == Enchant::Bounty) ++crop.front().count;
     for (const ItemStack &got : crop) giveOrDrop(*ps, got, cmd.pos);
   } else if (auto drop = dropOf(target); drop && dropsWith(target, held)) {
     ItemStack got{*drop, 1};
@@ -1226,6 +1244,9 @@ void Game::apply(Client &client, const BreakBlock &cmd) {
       got.count = 2;
     // Only the world's own ore: one put back gives nothing more.
     if (natural && isOre(target) && lucky(Feat::Prospector)) ++got.count;
+    if (natural && isOre(target) && enchant == Enchant::Paydirt &&
+        std::uniform_int_distribution<int>(1, kPaydirtOdds)(rng_) == 1)
+      ++got.count;
     giveOrDrop(*ps, got, cmd.pos);
   }
   // What's picked at once (crops, plants, torches) doesn't wear the tool.
@@ -1254,8 +1275,13 @@ bool Game::wearHeldTool(Client &client, PlayerState &ps) {
 bool Game::spendUse(Client &client, PlayerState &ps) {
   ItemStack held = ps.inventory.slot(ps.selected_slot);
   int uses = usesOf(held.id);
-  if (uses <= 0) return false;
-  if (++held.wear >= uses) {
+  if (uses <= 0 || wornOut(held)) return false;
+  if (held.enchant == Enchant::Sturdy && dice_.oneIn(kSturdyOdds)) return false; // cost nothing
+  if (++held.wear >= uses && held.enchant != Enchant::None) { // kept, to be mended
+    ps.inventory.set(ps.selected_slot, held);
+    client.link->deliver(Notice{"Your " + stackName(held) + " is worn out! Repair it to use it again."});
+    broadcast(SoundCue{Cue::ToolSnap, ps.position + glm::vec3(0.0f, ps.height() / 2, 0.0f)});
+  } else if (held.wear >= uses) {
     ps.inventory.set(ps.selected_slot, {});
     client.link->deliver(ToolBroke{held.id});
     broadcast(SoundCue{Cue::ToolSnap, ps.position + glm::vec3(0.0f, ps.height() / 2, 0.0f)});
@@ -1907,7 +1933,7 @@ void Game::apply(Client &client, const UseItemOn &cmd) {
 
   // A ripe bush is picked and a cake eaten, whatever's in hand.
   const BlockType target = world_.getBlockAt(glm::vec3(cmd.pos) + 0.5f);
-  const ItemId held = ps->inventory.slot(ps->selected_slot).id;
+  const ItemId held = working(ps->inventory.slot(ps->selected_slot)).id;
   if (target == BlockType::TNT && held == itemForBlock(BlockType::TORCH)) {
     if (!lightTnt(cmd.pos, kTntFuseMs)) reject(client, "use: too many things about");
     return;
@@ -2334,7 +2360,7 @@ void Game::giveOrDrop(PlayerState &ps, ItemStack stack, glm::ivec3 pos) {
 void Game::apply(Client &client, const DrawBow &) {
   PlayerState *ps = playerFor(client);
   if (!ps || ps->vitals.dead() || ps->riding || ps->sleeping_in) return;
-  if (ps->inventory.slot(ps->selected_slot).id != ItemId::BOW)
+  if (working(ps->inventory.slot(ps->selected_slot)).id != ItemId::BOW)
     return reject(client, "draw: no bow held");
   if (rules().timed_mining) {
     const auto &slots = ps->inventory.slots();
@@ -2352,7 +2378,7 @@ void Game::apply(Client &client, const FireBow &cmd) {
   const float seconds = static_cast<float>(nowMs() - *ps->drawing_since_ms) / 1000.0f;
   ps->drawing_since_ms.reset();
   if (!cmd.loose || ps->vitals.dead()) return; // let down, or in no state to shoot
-  if (ps->inventory.slot(ps->selected_slot).id != ItemId::BOW)
+  if (working(ps->inventory.slot(ps->selected_slot)).id != ItemId::BOW)
     return reject(client, "fire: no bow held");
   const float draw = drawFraction(seconds);
   if (draw < kBowMinDraw) return; // let go too soon: nothing's loosed, nothing's spent
@@ -2376,7 +2402,9 @@ void Game::apply(Client &client, const FireBow &cmd) {
   arrow.body.velocity = dir * arrowSpeed(draw);
   arrow.yaw = arrowYaw(dir);
   arrow.pitch = arrowPitch(dir);
-  arrow.arrow_points = arrowPoints(draw);
+  arrow.arrow_enchant = ps->inventory.slot(ps->selected_slot).enchant;
+  arrow.arrow_points = arrowPoints(draw) +
+                       (arrow.arrow_enchant == Enchant::Frost ? kFrostPoints : 0);
   if (survival) {
     ps->inventory.take(arrow_slot, 1);
     spendUse(client, *ps); // the bow wears
@@ -2407,7 +2435,7 @@ void Game::tickArrows() {
   constexpr float dt = kTickMs / 1000.0f;
   // A bow isn't drawn once it's out of the hand.
   for (auto &[pid, ps] : players)
-    if (ps.drawing_since_ms && ps.inventory.slot(ps.selected_slot).id != ItemId::BOW)
+    if (ps.drawing_since_ms && working(ps.inventory.slot(ps.selected_slot)).id != ItemId::BOW)
       ps.drawing_since_ms.reset();
 
   std::vector<EntityId> gone;
@@ -2567,6 +2595,7 @@ void Game::arrowHits(EntityId arrow_id, EntityId victim_id) {
   const glm::vec3 heading = arrow->body.velocity;
   const int points = arrow->arrow_points;
   const uint32_t owner = arrow->owner;
+  const Enchant enchant = arrow->arrow_enchant;
   entities_.remove(arrow_id);
 
   int power = shooter && rules().xp ? meleePercent(levelFor(shooter->xp)) : 100;
@@ -2585,6 +2614,7 @@ void Game::arrowHits(EntityId arrow_id, EntityId victim_id) {
   e->last_hit_by = owner;
   e->last_hit_age_ms = e->age_ms;
   e->hurt_ms = kHurtFlashMs;
+  enchantHit(*e, enchant);
 
   glm::vec2 away(heading.x, heading.z);
   if (glm::length(away) > 1e-3f) {
@@ -2619,7 +2649,10 @@ void Game::apply(Client &client, const GiveItem &cmd) {
   if (!isValidItem(cmd.id) || cmd.count == 0)
     return reject(client, "give: unknown item");
   // Same as collecting a drop: whatever doesn't fit lands at your feet.
-  ItemStack left = ps->inventory.add({cmd.id, cmd.count});
+  const bool plain = cmd.enchant == Enchant::None;
+  if (!plain && !enchantFits(cmd.enchant, cmd.id))
+    return reject(client, "give: that enchantment doesn't go on that");
+  ItemStack left = ps->inventory.add({cmd.id, cmd.count, 0, cmd.enchant});
   sendInventory(client, *ps);
   while (!left.empty()) {
     ItemStack stack = split(left, itemDef(left.id).max_stack);
@@ -2683,7 +2716,7 @@ void Game::apply(Client &client, const MoveItems &cmd) {
   // Mending works across a chest and the inventory too; anything else is a
   // move, which both ends must allow.
   if (src.empty() ||
-      !(repairArmor(src, dst) ||
+      !(repairItem(src, dst) ||
         (takes(cmd.to, src.id) && (!swapping || takes(cmd.from, dst.id)) &&
          Inventory::accepts(cmd.to, src.id) &&
          (!swapping || Inventory::accepts(cmd.from, dst.id)) && moveStack(src, dst, cmd.count))))
@@ -2889,7 +2922,9 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
 
   ps->attack_cooldown_ms = kAttackCooldownMs;
   ++ps->swings;
-  const ItemId held = ps->inventory.slot(ps->selected_slot).id;
+  const ItemStack in_hand = working(ps->inventory.slot(ps->selected_slot)); // worn out: a bare hand
+  const ItemId held = in_hand.id;
+  const Enchant enchant = in_hand.enchant;
   int power = rules().xp ? meleePercent(levelFor(ps->xp)) : 100;
   if (hasFeat(*ps, Feat::MonsterHunter) && (isEnemy(e->kind) || isAggressive(e->kind)))
     power = power * kHunterPercent / 100;
@@ -2908,13 +2943,16 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
     power = power * kSwingCritPercent / 100;
     combatText(CombatWord::Crit, middle);
   }
-  e->damage_carry += attackDamage(held) * power;
+  e->damage_carry += (attackDamage(held) + (enchant == Enchant::Frost ? kFrostPoints : 0)) * power;
   e->health -= std::max(1, e->damage_carry / 100); // a hit always tells
   e->damage_carry %= 100;
   e->last_hit_by = ps->id;
   e->last_hit_age_ms = e->age_ms;
   e->hurt_ms = kHurtFlashMs;
   if (held == ItemId::RUBY_SWORD) e->burning_ms = kBurnMs; // and it catches fire
+  enchantHit(*e, enchant);
+  if (held == ItemId::RUBY_SWORD && enchant == Enchant::Fire) // both burn, for longer
+    e->burning_ms = kBurnMs + kEnchantBurnMs;
   if (rules().timed_mining && wearHeldTool(client, *ps)) sendInventory(client, *ps);
 
   // Knock it away from the attacker (straight back if they overlap).
@@ -2939,6 +2977,14 @@ void Game::apply(Client &client, const AttackEntity &cmd) {
                                                           : Cue::Punch;
   broadcast(SoundCue{hit, e->body.position + glm::vec3(0.0f, e->body.height / 2, 0.0f)});
   if (e->health <= 0) killEntity(cmd.id);
+}
+
+void Game::enchantHit(Entity &e, Enchant enchant) {
+  if (enchant == Enchant::Fire) e.burning_ms = std::max(e.burning_ms, kEnchantBurnMs);
+  if (enchant == Enchant::Frost) {
+    if (e.chill_ms == 0) broadcast(SoundCue{Cue::Chill, e.body.position});
+    e.chill_ms = kChillMs;
+  }
 }
 
 void Game::apply(Client &client, const SpawnDebugEntity &cmd) {
@@ -3180,6 +3226,24 @@ void Game::apply(Client &client, const Craft &cmd) {
   }
 }
 
+void Game::apply(Client &client, const EnchantItem &cmd) {
+  PlayerState *ps = playerFor(client);
+  if (!ps || ps->vitals.dead()) return;
+  if (cmd.enchant == Enchant::None || !isKnownEnchant(cmd.enchant))
+    return reject(client, "enchant: no such enchantment");
+  const bool creative = mode_ == GameMode::Creative;
+  if (!creative && !knowsEnchant(cmd.enchant, ps->seen))
+    return reject(client, "enchant: you haven't discovered that yet");
+  if (!enchantingTableWithinReach(world_, ps->eyePosition()))
+    return reject(client, "enchant: needs an Enchanting Table nearby");
+  const auto after = enchantOnce(cmd.enchant, cmd.slot, ps->inventory, creative);
+  if (!after) return reject(client, "enchant: that won't work");
+  ps->inventory = *after;
+  sendInventory(client, *ps);
+  client.link->deliver(SoundCue{Cue::Enchanted, ps->eyePosition()});
+  if (rules().xp) awardXp(*ps, kXpNewCraft, XpSource::Crafting);
+}
+
 void Game::apply(Client &client, const EatItem &) {
   PlayerState *ps = playerFor(client);
   if (!ps || ps->vitals.dead()) return;
@@ -3208,7 +3272,7 @@ bool inWaterAt(const World &world, glm::vec3 p) { return isWater(world.getBlockA
 void Game::apply(Client &client, const CastLine &cmd) {
   PlayerState *ps = playerFor(client);
   if (!ps || ps->vitals.dead()) return;
-  if (ps->inventory.slot(ps->selected_slot).id != ItemId::FISHING_ROD)
+  if (working(ps->inventory.slot(ps->selected_slot)).id != ItemId::FISHING_ROD)
     return reject(client, "cast: no fishing rod held");
   glm::vec3 dir = cmd.dir;
   if (!std::isfinite(dir.x) || !std::isfinite(dir.y) || !std::isfinite(dir.z) ||
@@ -3246,7 +3310,7 @@ void Game::apply(Client &client, const ReelIn &) {
   client.link->deliver(Caught{got.id});
   awardXp(*ps, kXpFish, XpSource::Fishing);
   // Only the rod wears, even if they've switched since the line's last check.
-  if (rules().timed_mining && ps->inventory.slot(ps->selected_slot).id == ItemId::FISHING_ROD)
+  if (rules().timed_mining && working(ps->inventory.slot(ps->selected_slot)).id == ItemId::FISHING_ROD)
     spendUse(client, *ps);
   sendInventory(client, *ps);
 }
@@ -3265,7 +3329,7 @@ void Game::tickFishing() {
     Entity *bobber = entities_.find(line.bobber);
     // The line breaks: switching away from the rod, walking off, dying.
     if (!bobber || ps.vitals.dead() ||
-        ps.inventory.slot(ps.selected_slot).id != ItemId::FISHING_ROD ||
+        working(ps.inventory.slot(ps.selected_slot)).id != ItemId::FISHING_ROD ||
         glm::distance(ps.position, bobber->body.position) > kLineBreakDistance) {
       endLine(ps);
       continue;
@@ -3544,7 +3608,14 @@ void Game::enemyAttacks() {
       p_hi = glm::max(p_hi, mount->body.position + half + glm::vec3(0.0f, mount->body.height, 0.0f));
     }
 
+    // Thorns prick back, for as long as the chestplate has points left.
+    const ItemStack &chest =
+        ps->inventory.slot(kArmorSlot0 + static_cast<int>(ArmorPiece::Chestplate));
+    const bool thorns = chest.enchant == Enchant::Thorns && chest.wear < armorPoints(chest.id);
+    std::vector<EntityId> pricked_to_death; // not while going through them
+
     for (auto &[id, e] : entities_.all()) {
+      if (e.health <= 0) continue;
       // Enemies hurt on contact; aggressive animals only while on the attack.
       const bool fights = isEnemy(e.kind) || (isAggressive(e.kind) && e.attacking && e.calm_ms == 0);
       if (!fights || e.attack_cooldown_ms > 0) continue;
@@ -3570,7 +3641,14 @@ void Game::enemyAttacks() {
         blow = blow * kBlowCritPercent / 100;
         combatText(CombatWord::Ouch, head, ps->id);
       }
-      hurt(*ps, blow, Harm::Armored);
+      if (thorns) {
+        e.health -= kThornsDamage;
+        e.last_hit_by = ps->id;
+        e.last_hit_age_ms = e.age_ms;
+        e.hurt_ms = kHurtFlashMs;
+        if (e.health <= 0) pricked_to_death.push_back(id);
+      }
+      hurt(*ps, blow, Harm::Armored); // may move the inventory: `chest` is done with
       ps->hurt_by = def.enemy ? "was beaten by a " + std::string(def.name)
                               : "was " + std::string(def.aggressive->verb) + " by a " +
                                     std::string(def.name);
@@ -3586,6 +3664,7 @@ void Game::enemyAttacks() {
       broadcast(SoundCue{Cue::Hurt, ps->position + glm::vec3(0.0f, ps->height() / 2, 0.0f)});
       if (ps->vitals.dead()) break;
     }
+    for (EntityId id : pricked_to_death) killEntity(id);
   }
 }
 
