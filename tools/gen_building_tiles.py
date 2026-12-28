@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Draw the building-block tiles into rows 2 and up of res/block_atlas.png.
 
+A few cells of the hand-painted rows 0 and 1 are drawn here too (PAINTED_ROWS).
+
 The atlas is 512x512 with 32 px tiles (16x16). The tiles listed in TILES
 below fill it in order from row 2, sixteen to a row (see cell());
 inc/block/block_data.hpp points each block at its cell. Every tile is drawn from a fixed seed, so running this again
@@ -17,10 +19,14 @@ Requires Pillow. Usage: python3 tools/gen_building_tiles.py [--force] [--only NA
 """
 
 import argparse
+import math
 import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+
+from pixel_art import (blank, curve, cut, dots, flat, inside, join, mixed, oval, poly, ramp, rect,
+                       sculpt, stack, stroke)
 
 TILE = 32
 ROW = 2
@@ -188,38 +194,32 @@ def crystal_end(rng):
 
 
 def table_top(rng):
-    """A worktop: oak boards inside a darker frame, with a square marked out."""
-    img = planks((150, 116, 74), rng)
-    px = pixels(img)
-    frame = (92, 64, 36)
-    for y in range(TILE):
-        for x in range(TILE):
-            if x < 3 or y < 3 or x > TILE - 4 or y > TILE - 4:
-                px[x, y] = shade(frame, rng.randint(-8, 8) + (14 if x == 0 or y == 0 else 0)) + (255,)
-    for i in range(9, 23):  # a marked-out square, scored into the wood
-        for x, y in ((i, 9), (i, 22), (9, i), (22, i)):
-            px[x, y] = (110, 80, 48, 255)
+    """A worktop: oak boards inside a darker frame, scored with a three-by-three grid."""
+    img = planks((166, 128, 82), rng)
+    frame = cut(rect(0, 0, 31, 31), rect(4, 4, 27, 27))
+    img = stack(img, sculpt(frame, (112, 76, 42), 2))
+    for i in (8, 13, 18, 23):
+        img = stack(img, flat(join(rect(i, 8, i, 23), rect(8, i, 23, i)), (92, 60, 34)))
+    for i in (9, 14, 19):
+        img = stack(img, flat(rect(9, i, 22, i), (196, 156, 104)))
+        for x in (13, 18):
+            img = dots(img, (92, 60, 34), (x, i))
     return img
 
 
 def table_side(rng):
-    """Boards with legs at the corners and a hammer and saw on a rack."""
-    img = planks((150, 116, 74), rng)
-    px = pixels(img)
-    frame = (92, 64, 36)
-    for y in range(TILE):
-        for x in range(TILE):
-            if y < 4 or x < 4 or x > TILE - 5:
-                px[x, y] = shade(frame, rng.randint(-8, 8)) + (255,)
-    draw = ImageDraw.Draw(img)
-    draw.rectangle([8, 9, 9, 24], fill=(110, 76, 44, 255))      # hammer handle
-    draw.rectangle([5, 8, 13, 11], fill=(150, 150, 158, 255))   # hammer head
-    draw.rectangle([5, 8, 13, 8], fill=(200, 200, 208, 255))
-    draw.polygon([(17, 10), (26, 10), (26, 24), (17, 20)], fill=(180, 182, 190, 255))  # saw blade
-    for y in range(12, 22, 2):
-        draw.point((26, y), fill=(120, 122, 130, 255))
-    draw.rectangle([15, 9, 18, 13], fill=(110, 76, 44, 255))    # saw grip
-    return img
+    """Boards with legs at the corners, and a hammer and a saw hung on them."""
+    img = planks((150, 114, 72), rng)
+    frame = cut(rect(0, 0, 31, 31), rect(4, 6, 27, 31))
+    img = stack(img, sculpt(frame, (112, 76, 42), 2), flat(rect(4, 6, 27, 6), (70, 46, 30)))
+    steel = (188, 194, 206)
+    img = stack(img, sculpt(rect(8, 12, 11, 28), (176, 120, 64), 2),       # hammer
+                sculpt(poly((5, 9), (13, 9), (15, 11), (13, 13), (5, 13)), (150, 156, 170), 2))
+    blade = sculpt(poly((18, 14), (25, 14), (25, 28), (22, 28)), steel, 1.5)
+    for i, y in enumerate(range(16, 28, 2)):                                # its teeth
+        blade.putpixel((18 + (i * 2 + 1) // 3, y), (0, 0, 0, 0))
+    grip = cut(rect(17, 8, 26, 14), rect(20, 10, 23, 11))
+    return stack(img, blade, sculpt(grip, (164, 74, 50), 2))
 
 
 def furnace_body(rng):
@@ -341,40 +341,44 @@ DOOR_WOOD = (150, 116, 74)  # oak planks
 
 
 def door_face(rng, top):
-    """Upright boards in a frame: a window up top, a handle lower down.
+    """Upright boards in a frame, strapped with iron: a window up top, a handle lower down.
 
     The window is alpha 0 (like glass, the cutout test drops it), so you can
     see out of a closed door."""
     img = new_tile()
     px = pixels(img)
     for x in range(TILE):
-        board = x // 8
-        tone = shade(DOOR_WOOD, (board % 2) * 8 - 4)
+        tone = shade(DOOR_WOOD, (x // 8 % 2) * 8 - 4)
         for y in range(TILE):
             c = shade(tone, rng.randint(-5, 5))
-            if x % 8 == 0 and 2 < x < TILE - 3:
-                c = shade(DOOR_WOOD, -38)  # seam between boards
+            if x % 8 == 0:
+                c = shade(DOOR_WOOD, -40)  # seam between boards
+            elif x % 8 == 1:
+                c = shade(tone, 16)        # and the next board's lit edge
             if x < 3 or x > TILE - 4 or (y < 3 and top) or (y > TILE - 4 and not top):
-                c = shade(DOOR_WOOD, -22 + rng.randint(-4, 4))  # the frame
+                c = shade(DOOR_WOOD, -24 + rng.randint(-4, 4))  # the frame
+                if x in (0, TILE - 3) or (y == 0 and top):
+                    c = shade(DOOR_WOOD, -4)
+                elif x in (2, TILE - 1) or (y == 2 and top):
+                    c = shade(DOOR_WOOD, -48)
             px[x, y] = c + (255,)
+    iron = (104, 108, 122)
+    strap = 26 if top else 20
+    img = stack(img, sculpt(rect(1, strap, 30, strap + 3), iron, 2))
+    img = dots(img, (206, 212, 224), *[(x, strap + 1) for x in (4, 12, 20, 27)])
+    px = pixels(img)
     if top:
-        for y in range(7, 23):
-            for x in range(7, 25):
-                edge = x in (7, 24) or y in (7, 22)
-                mullion = x in (15, 16) or y == 15
-                if edge or mullion:
-                    px[x, y] = shade(DOOR_WOOD, -50) + (255,)
+        img = stack(img, sculpt(rect(6, 6, 25, 23), shade(DOOR_WOOD, -30), 2))
+        px = pixels(img)
+        for y in range(8, 22):
+            for x in range(8, 24):
+                if x in (15, 16) or y in (14, 15):  # the bars
+                    px[x, y] = shade(DOOR_WOOD, -58 if x == 16 or y == 15 else -30) + (255,)
                 else:
                     px[x, y] = (0, 0, 0, 0)
     else:
-        # A brass handle on a dark plate, on the side away from the hinge.
-        for y in range(2, 9):
-            for x in range(22, 27):
-                px[x, y] = shade(DOOR_WOOD, -55) + (255,)
-        for y in range(4, 7):
-            for x in range(19, 25):
-                px[x, y] = (226, 182, 70, 255)
-        px[20, 4] = (255, 236, 150, 255)
+        # A brass handle on an iron plate, on the side away from the hinge.
+        img = stack(img, sculpt(rect(21, 1, 27, 12), iron, 2), sculpt(rect(19, 4, 25, 7), (240, 190, 62), 2))
     return img
 
 
@@ -441,31 +445,30 @@ FARMLAND_WET = (92, 62, 40)
 
 
 def farmland_top(base):
-    """Tilled soil: ridges and furrows running across, darker once wet."""
+    """Tilled soil: rounded ridges and furrows running across, darker once wet."""
     def draw(rng):
         img = new_tile()
         px = pixels(img)
+        rise = (12, 24, 14, 4, -6, -20, -38, -22)
         for y in range(TILE):
-            furrow = y % 8 in (6, 7)
             for x in range(TILE):
-                c = shade(base, (-30 if furrow else 6) + rng.randint(-8, 8))
-                px[x, y] = c + (255,)
+                crumb = rng.choice((-16, 14)) if rng.random() < 0.09 else 0
+                px[x, y] = shade(base, rise[y % 8] + crumb + rng.randint(-4, 4)) + (255,)
         return img
     return draw
 
 
 def farmland_side(base):
-    """Soil seen from the side: the tilled crust over plain dirt."""
+    """The hand-painted dirt, under a tilled crust that hangs over it a little."""
     def draw(rng):
-        img = new_tile()
+        img = tile_at(2, 0)
         px = pixels(img)
-        dirt = (134, 96, 66)
-        for y in range(TILE):
-            for x in range(TILE):
-                c = shade(base if y < 5 else dirt, rng.randint(-9, 9))
-                if y == 5:
-                    c = shade(base, -24)
-                px[x, y] = c + (255,)
+        hang = [rng.choice((4, 5, 5, 6, 7)) for _ in range(12)]
+        for x in range(TILE):
+            depth = hang[x // 3]
+            for y in range(depth + 1):
+                c = shade(base, (20 if y == 0 else 4) + rng.randint(-8, 8))
+                px[x, y] = (shade(base, -42) if y == depth else c) + (255,)
         return img
     return draw
 
@@ -475,43 +478,73 @@ def crop_top(rng):
     return new_tile()
 
 
-def stalk(draw, x, height, colour, lean=0):
-    top = (x + lean, TILE - 1 - height)
-    draw.line([(x, TILE - 1), top], fill=colour + (255,), width=2)
-    return top
+def soft(colour):
+    """A ramp whose outline is only a deep shade of the colour itself: a plant
+    is many thin parts, and black round each would read as soot."""
+    t = ramp(colour)
+    return [mixed(colour, (16, 26, 30), 0.52), mixed(colour, (16, 30, 34), 0.34)] + t[2:]
+
+
+def blade(points, width, colour, tip=1.0):
+    """A blade of grass or a stem: lit down its left side, no outline."""
+    t = soft(colour)
+    pts = curve(points, 6)
+    lit = [(x - 0.5, y) for x, y in pts]
+    return stack(flat(stroke(pts, width, tip), t[1]), flat(stroke(lit, width - 1, 0.8), t[4 if width > 2 else 3]))
+
+
+def frond(x, y, dx, dy, colour, fat=3.4):
+    """A pointed leaf from (x, y) out to (x + dx, y + dy)."""
+    n = math.hypot(dx, dy)
+    ox, oy = -dy / n * fat / 2, dx / n * fat / 2
+    mx, my = x + dx * 0.45, y + dy * 0.45
+    return sculpt(poly((x, y), (mx + ox, my + oy), (x + dx, y + dy), (mx - ox, my - oy)), soft(colour), 2, shine=False)
 
 
 def wheat(stage):
     """Wheat: thin green shoots that grow tall and turn gold with ears of grain."""
     def draw_tile(rng):
         img = new_tile()
-        d = ImageDraw.Draw(img)
-        height = [7, 13, 21, 27][stage]
-        green, gold = (88, 168, 56), (222, 186, 74)
-        for x in range(3, TILE - 2, 4):
-            h = height - rng.randint(0, 4)
-            top = stalk(d, x, h, gold if stage == 3 else shade(green, rng.randint(-14, 8)),
-                        rng.randint(-1, 1))
-            if stage >= 2:  # an ear of grain on top, green until ripe
-                ear = shade(gold, -20) if stage == 3 else (150, 190, 80)
-                d.ellipse([top[0] - 2, top[1] - 1, top[0] + 2, top[1] + 6], fill=ear + (255,))
+        height = [7, 13, 19, 23][stage]
+        green, gold = (96, 176, 58), (218, 176, 68)
+        for i, x in enumerate((4, 9, 14, 19, 24, 28)):
+            h = height - (i * 3 % 5)
+            lean = (-1, 1, 0, -1, 1, 0)[i]
+            stem = gold if stage == 3 else shade(green, rng.randint(-14, 10))
+            y = TILE - 1 - h
+            img = stack(img, blade([(x, 32), (x, 24 if h > 8 else 29), (x + lean, y)], 2, stem))
+            if stage in (1, 2):
+                img = stack(img, blade([(x, 26), (x + 3 - i % 2 * 6, 21)], 2, green))
+            if stage >= 2:  # an ear of grain, green until ripe
+                ear = (240, 200, 88) if stage == 3 else (168, 200, 88)
+                e = sculpt(stroke([(x + lean, y + 5), (x + lean, y - 2)], 4.4, 3), soft(ear), 2.5)
+                e = dots(e, soft(ear)[1], *[(x + lean + k % 2, y - 1 + k * 2) for k in range(4)])
+                img = stack(img, e)
+                if stage == 3:  # its beard
+                    img = stack(img, flat(rect(x + lean, max(0, y - 6), x + lean, y - 4), (236, 206, 120)))
         return img
     return draw_tile
 
 
 def carrot(stage):
-    """Carrots: feathery green tops, with orange roots showing once ripe."""
+    """Carrots: feathery green tops, with orange shoulders showing once ripe."""
     def draw_tile(rng):
         img = new_tile()
-        d = ImageDraw.Draw(img)
-        height = [6, 11, 16, 18][stage]
-        for x in (6, 16, 26):
-            x += rng.randint(-1, 1)
-            for lean in (-3, 0, 3):
-                stalk(d, x, height - abs(lean), shade((70, 160, 60), rng.randint(-14, 10)), lean)
-            if stage == 3:  # the shoulder of the root, at the soil
-                d.ellipse([x - 3, TILE - 6, x + 3, TILE + 2], fill=(236, 122, 36, 255),
-                          outline=(176, 80, 20, 255))
+        height = [6, 11, 16, 19][stage]
+        for i, x in enumerate((6, 16, 26)):
+            base = 26 if stage == 3 else 32
+            top = TILE - height
+            if stage == 3:
+                img = stack(img, sculpt(poly((x - 4, 27), (x - 2, 25), (x + 2, 25), (x + 4, 27), (x + 3, 34), (x - 3, 34)),
+                                        soft((244, 128, 36)), 3))
+            for lean in (-4, 4, 0):
+                green = shade((78, 168, 62), rng.randint(-12, 12))
+                tip = (x + lean, top + abs(lean) // 2 + i % 2)
+                img = stack(img, blade([(x, base), (x + lean * 0.3, (base + tip[1]) / 2), tip], 2, green))
+                if stage:
+                    for f in (0.45, 0.75):  # feathering
+                        fx, fy = x + lean * f, base + (tip[1] - base) * f
+                        img = stack(img, flat(stroke([(fx - 2, fy - 1), (fx, fy + 0.5), (fx + 2, fy - 1)], 1), soft(green)[4]))
         return img
     return draw_tile
 
@@ -520,127 +553,158 @@ def strawberry(stage):
     """Strawberries: a low leafy bush, then white flowers, then red berries."""
     def draw_tile(rng):
         img = new_tile()
-        d = ImageDraw.Draw(img)
-        height = [5, 9, 13, 14][stage]
-        leaf = (56, 140, 52)
-        for x in range(4, TILE - 2, 6):
-            x += rng.randint(-1, 1)
-            h = height - rng.randint(0, 3)
-            d.ellipse([x - 3, TILE - 1 - h, x + 3, TILE - 1 - h + 5],
-                      fill=shade(leaf, rng.randint(-12, 12)) + (255,))
-            d.line([(x, TILE - 1), (x, TILE - 1 - h + 3)], fill=shade(leaf, -30) + (255,))
+        reach = [5, 8, 11, 12][stage]
+        for i, x in enumerate((5, 26, 11, 21, 16)):
+            for side in (-1, 1, 0):
+                y = 31 - reach + abs(side) * 3 + i % 3
+                green = shade((66, 152, 58), rng.randint(-16, 12))
+                img = stack(img, blade([(x, 32), (x + side * 3, y)], 1.4, shade(green, -20)),
+                            sculpt(oval(x + side * 3.4, y, 3 if stage else 2.2, 2.4 if stage else 1.8), soft(green), 2.4, shine=False))
         if stage == 2:
-            for x in (8, 19, 27):
-                d.ellipse([x - 2, TILE - 13, x + 2, TILE - 9], fill=(250, 250, 240, 255))
-                d.point((x, TILE - 11), fill=(250, 210, 60, 255))
+            for x, y in ((7, 19), (18, 17), (26, 21)):
+                img = stack(img, bloom(x, y, 3.4, (250, 250, 244), (250, 204, 60), 5))
         if stage == 3:
-            for x, y in ((7, 8), (17, 6), (26, 9), (12, 3)):
-                d.polygon([(x - 3, TILE - y - 3), (x + 3, TILE - y - 3), (x, TILE - y + 3)],
-                          fill=(220, 34, 50, 255))
-                d.point((x, TILE - y - 1), fill=(255, 220, 120, 255))
+            for x, y in ((6, 24), (15, 27), (25, 23), (20, 21)):
+                berry = sculpt(poly((x - 3, y - 2), (x, y - 3), (x + 3, y - 2), (x + 2.5, y + 1), (x, y + 4), (x - 2.5, y + 1)),
+                               soft((230, 40, 54)), 3)
+                berry = dots(berry, (255, 224, 130), (x - 1, y), (x + 1, y + 1))
+                img = stack(img, berry, flat(rect(x - 1, y - 3, x + 1, y - 3), (120, 196, 84)))
         return img
     return draw_tile
 
 
 def tall_grass(rng):
-    """Blades of grass leaning this way and that."""
+    """Blades of grass leaning this way and that, the tall ones behind."""
     img = new_tile()
-    d = ImageDraw.Draw(img)
-    for x in range(2, TILE - 1, 3):
-        x += rng.randint(-1, 1)
-        h = rng.randint(10, 24)
-        d.line([(x, TILE - 1), (x + rng.randint(-3, 3), TILE - 1 - h)],
-               fill=shade((84, 156, 56), rng.randint(-20, 14)) + (255,), width=2)
+    for back in (True, False):
+        for x in range(3 if back else 1, TILE - 1, 5):
+            h = rng.randint(17, 25) if back else rng.randint(9, 16)
+            lean = rng.choice((-5, -3, 3, 5))
+            green = shade((74, 142, 52) if back else (104, 180, 66), rng.randint(-10, 10))
+            img = stack(img, blade([(x, 32), (x + lean * 0.2, 32 - h * 0.6), (x + lean, 32 - h)], 2.8, green, 0.9))
     return img
 
 
+def bloom(cx, cy, r, petal, centre, petals, ragged=False):
+    """An open flower: a ring of petals round a centre."""
+    t = soft(petal)
+    size = r * (0.62 if petals <= 5 else 0.44)
+    img = blank()
+    if petals <= 5 and r > 4:  # broad petals: one shape, creased where they meet
+        spokes = [math.radians(-90 + 72 * i) for i in range(5)]
+        img = sculpt(join(*[oval(cx + r * 0.56 * math.cos(a), cy + r * 0.56 * math.sin(a), r * 0.52) for a in spokes]),
+                     t[:3] + [t[3], mixed(t[3], t[4], 0.6), t[4]], 2.4)
+        for a in spokes:
+            b = a + math.radians(36)
+            img = inside(img, flat(stroke([(cx, cy), (cx + r * 0.8 * math.cos(b), cy + r * 0.8 * math.sin(b))], 1), t[1]))
+            img = inside(img, flat(stroke([(cx + r * 0.5 * math.cos(a), cy + r * 0.5 * math.sin(a)),
+                                           (cx + r * 0.7 * math.cos(a), cy + r * 0.7 * math.sin(a))], 1), t[4]))
+        petals = 0
+    for i in range(petals):
+        a = math.radians(-90 + 360 / petals * i)
+        x, y = cx + (r - size) * math.cos(a), cy + (r - size) * math.sin(a)
+        img = stack(img, sculpt(oval(x, y, size), t, size + 0.5))
+        if ragged:
+            img = stack(img, flat(rect(round(cx + r * math.cos(a)), round(cy + r * math.sin(a)),
+                                       round(cx + r * math.cos(a)), round(cy + r * math.sin(a))), t[4]))
+    x, y = round(cx), round(cy)
+    img = stack(img, flat(rect(x - 1, y - 1, x + (1 if r > 4 else 0), y + (1 if r > 4 else 0)), centre))
+    return dots(img, shade(centre, 40), (x - 1, y - 1))
+
+
 def flower(petal, centre, kind="round"):
-    """A stem with leaves and a bloom on top: round, a tulip cup, a spike or a big hibiscus."""
+    """Three stems with leaves and a bloom on each: round, a daisy, a ragged
+    cornflower, a tulip cup, a spike, or two big hibiscus."""
     def draw_tile(rng):
         img = new_tile()
-        d = ImageDraw.Draw(img)
-        stem = (60, 140, 50)
-        for x, h in ((9, 17), (21, 21), (15, 13)):
-            x += rng.randint(-1, 1)
-            top = (x, TILE - 1 - h)
-            d.line([(x, TILE - 1), top], fill=stem + (255,), width=2)
-            d.ellipse([x - 4, TILE - 8, x, TILE - 5], fill=shade(stem, 10) + (255,))
-            cx, cy = top
+        stem = (74, 156, 58)
+        heads = ((9, 13), (23, 9), (16, 19)) if kind != "big" else ((11, 9), (21, 19))
+        for i, (x, y) in enumerate(heads):
+            foot = 16 + (x - 16) * 0.55
+            img = stack(img, blade([(foot, 32), ((foot + x) / 2, 25), (x, y)], 2.4, stem, 1.6))
+            side = -1 if x < 16 else 1
+            img = stack(img, frond(foot, 30, side * (7 if i < 2 else -6), -7 + i, stem, 3.6))
+        for i, (x, y) in enumerate(heads):
             if kind == "tulip":
-                d.polygon([(cx - 3, cy - 5), (cx + 3, cy - 5), (cx + 3, cy), (cx - 3, cy)],
-                          fill=petal + (255,))
-                d.polygon([(cx - 3, cy - 5), (cx - 1, cy - 7), (cx, cy - 5), (cx + 1, cy - 7),
-                           (cx + 3, cy - 5)], fill=petal + (255,))
+                cup = sculpt(poly((x - 4, y - 5), (x - 2, y - 3), (x, y - 6), (x + 2, y - 3), (x + 4, y - 5),
+                                  (x + 4, y + 1), (x + 2, y + 4), (x - 2, y + 4), (x - 4, y + 1)), soft(petal), 4)
+                img = stack(img, inside(cup, flat(rect(x, y - 3, x, y + 2), soft(petal)[2])))
             elif kind == "spike":
-                for k in range(5):
-                    d.ellipse([cx - 2, cy - 2 - k * 2, cx + 2, cy + 1 - k * 2],
-                              fill=shade(petal, rng.randint(-20, 10)) + (255,))
+                for k in range(6):
+                    w = 1.6 + min(k, 3) * 0.4
+                    img = stack(img, sculpt(oval(x + (k % 2 - 0.5), y - 6 + k * 2.2, w), soft(shade(petal, 12 - k * 5)), 2))
+            elif kind == "big":
+                b = bloom(x, y, 9, petal, shade(petal, -70), 5)
+                img = stack(img, b, flat(stroke([(x, y), (x + 3, y - 4)], 1.6), centre))
+            elif kind == "daisy":
+                img = stack(img, bloom(x, y, 5.2, petal, centre, 8))
             else:
-                r = 5 if kind == "big" else 3
-                for ox, oy in ((-r, 0), (r, 0), (0, -r), (0, r)):
-                    d.ellipse([cx + ox - r + 1, cy + oy - r + 1, cx + ox + r - 1, cy + oy + r - 1],
-                              fill=petal + (255,))
-                d.ellipse([cx - 1, cy - 1, cx + 1, cy + 1], fill=centre + (255,))
+                img = stack(img, bloom(x, y, 5.6 if kind == "round" else 5, petal, centre, 6 if kind == "ragged" else 5, kind == "ragged"))
         return img
     return draw_tile
 
 
 def fern(rng):
-    """Arching fronds with little leaflets."""
+    """Arching fronds, each a rib with leaflets either side that shorten to its tip."""
     img = new_tile()
-    d = ImageDraw.Draw(img)
-    green = (52, 128, 60)
-    for lean in (-10, -4, 4, 10):
-        top = (16 + lean, 8 + abs(lean) // 2)
-        d.line([(16, TILE - 1), top], fill=green + (255,), width=1)
-        for t in range(1, 6):
-            px_ = 16 + lean * t // 6
-            py_ = TILE - 1 - (TILE - 1 - top[1]) * t // 6
-            d.line([(px_ - 2, py_ + 1), (px_ + 2, py_ - 1)],
-                   fill=shade(green, rng.randint(-10, 20)) + (255,))
+    for tip, bend in (((3, 13), (8, 12)), ((29, 14), (24, 12)), ((8, 5), (12, 13)), ((24, 6), (20, 14)), ((16, 9), (15, 20))):
+        green = shade((58, 142, 66), rng.randint(-14, 14))
+        t = soft(green)
+        rib = curve([(16, 32), bend, tip], 8)
+        for i in range(3, len(rib) - 1, 2):
+            x, y = rib[i]
+            w = 1 + 3.4 * (1 - i / len(rib))
+            img = stack(img, flat(stroke([(x - w, y - 1), (x, y + 0.6)], 1.2), t[4]),
+                        flat(stroke([(x + w, y - 1), (x, y + 0.6)], 1.2), t[2]))
+        img = stack(img, flat(stroke(rib, 1.3, 0.9), t[1]))
     return img
 
 
 def mushroom(cap, spots):
     def draw_tile(rng):
         img = new_tile()
-        d = ImageDraw.Draw(img)
-        for x, w, h in ((11, 6, 12), (22, 4, 8)):
-            d.rectangle([x - 1, TILE - h, x + 1, TILE - 1], fill=(236, 226, 206, 255))
-            d.pieslice([x - w, TILE - h - w, x + w, TILE - h + w], 180, 360, fill=cap + (255,))
+        for x, y, w in ((22, 21, 5.4), (11, 15, 8.4)):
+            stem = sculpt(poly((x - w * 0.24, y), (x + w * 0.24, y), (x + w * 0.34, 33), (x - w * 0.34, 33)),
+                          soft((238, 226, 204)), 2.5)
+            dome = poly(*curve([(x - w, y + 1), (x - w * 0.8, y - w * 0.6), (x, y - w), (x + w * 0.8, y - w * 0.6), (x + w, y + 1)]),
+                        (x + w * 0.6, y + 2.4), (x - w * 0.6, y + 2.4))
+            img = stack(img, stem, sculpt(dome, soft(cap), 5))
             if spots:
-                d.point((x - 2, TILE - h - 2), fill=(250, 250, 250, 255))
-                d.point((x + 2, TILE - h - 3), fill=(250, 250, 250, 255))
+                for dx, dy in ((-0.45, -0.3), (0.1, -0.62), (0.5, -0.2)):
+                    sx, sy = round(x + dx * w), round(y + dy * w)
+                    big = int(w > 6)
+                    img = inside(img, flat(rect(sx, sy, sx + big, sy + big), (255, 248, 238)))
         return img
     return draw_tile
 
 
 def dead_bush(rng):
-    """Dry, bare twigs."""
+    """Dry, bare twigs, forking as they go up."""
     img = new_tile()
-    d = ImageDraw.Draw(img)
-    brown = (140, 100, 60)
-    for lean in (-9, -4, 2, 8):
-        top = (16 + lean, 10 + rng.randint(0, 6))
-        d.line([(16, TILE - 1), top], fill=shade(brown, rng.randint(-15, 10)) + (255,))
-        mid = ((16 + top[0]) // 2, (TILE - 1 + top[1]) // 2)
-        d.line([mid, (mid[0] + (3 if lean > 0 else -3), mid[1] - 4)], fill=brown + (255,))
+    for tip, fork in (((4, 14), (3, 21)), ((28, 13), (29, 21)), ((11, 6), (6, 9)), ((21, 7), (26, 8)), ((16, 11), (18, 5))):
+        brown = shade((156, 112, 66), rng.randint(-14, 12))
+        mid = (16 + (tip[0] - 16) * 0.55, 32 + (tip[1] - 32) * 0.55)
+        img = stack(img, blade([(16, 32), mid, tip], 2.6, brown, 1), blade([mid, fork], 1.7, brown))
     return img
 
 
 def berry_bush(ripe):
+    """A round bush built up leaf by leaf, dark at the back; berries when ripe."""
     def draw_tile(rng):
-        img = new_tile()
-        d = ImageDraw.Draw(img)
-        leaf = (50, 120, 48)
-        for _ in range(40):
-            x, y = rng.randint(4, 27), rng.randint(10, 29)
-            d.ellipse([x - 3, y - 2, x + 3, y + 2], fill=shade(leaf, rng.randint(-18, 16)) + (255,))
+        rng = random.Random("berry_bush")  # the same bush, picked or not
+        img = sculpt(poly(*curve([(4, 31), (2, 22), (6, 13), (15, 9), (25, 12), (30, 21), (28, 31), (4, 31)])),
+                     soft((40, 98, 48)), 6, shine=False)
+        spots = [(x + rng.randint(-1, 1), y + rng.randint(-1, 1)) for y in range(12, 31, 4)
+                 for x in range(4 + (y // 4 % 2) * 3, 30, 6)]
+        for x, y in spots:
+            if (x - 16) ** 2 / 190 + (y - 21) ** 2 / 130 > 1:
+                continue
+            green = shade((62, 140, 56), (21 - y) * 2 + rng.randint(-8, 8))
+            img = stack(img, sculpt(oval(x, y, 3.3, 2.5), soft(green), 2.6, shine=False))
         if ripe:
-            for _ in range(9):
-                x, y = rng.randint(6, 25), rng.randint(12, 27)
-                d.ellipse([x - 2, y - 2, x + 1, y + 1], fill=(196, 30, 60, 255))
-                d.point((x - 1, y - 1), fill=(255, 150, 160, 255))
+            for x, y in ((9, 16), (18, 13), (24, 19), (14, 22), (6, 24), (21, 26), (12, 28)):
+                img = stack(img, sculpt(oval(x, y, 2.5), soft((222, 36, 82)), 2.6))
+                img = dots(img, (255, 206, 218), (x - 1, y - 1))
         return img
     return draw_tile
 
@@ -648,61 +712,95 @@ def berry_bush(ripe):
 def shells(rng):
     """A few seashells lying on the sand, at the bottom of the tile."""
     img = new_tile()
-    d = ImageDraw.Draw(img)
-    for x, c in ((8, (246, 230, 214)), (19, (240, 180, 170)), (26, (236, 236, 226))):
-        d.pieslice([x - 4, TILE - 8, x + 4, TILE], 180, 360, fill=c + (255,),
-                   outline=shade(c, -60) + (255,))
-        for k in (-2, 0, 2):
-            d.line([(x, TILE - 1), (x + k, TILE - 7)], fill=shade(c, -50) + (255,))
+    for x, w, c in ((7, 5, (248, 226, 204)), (26, 4, (236, 232, 222)), (17, 5.4, (244, 170, 156))):
+        t = soft(c)
+        s = sculpt(poly((x - 1.5, 32), (x - w, 27), (x - w * 0.6, 32 - w * 1.6), (x, 31 - w * 1.7),
+                        (x + w * 0.6, 32 - w * 1.6), (x + w, 27), (x + 1.5, 32)), t, 3)
+        for k in (-0.55, 0, 0.55):
+            s = inside(s, flat(stroke([(x, 31), (x + k * w, 33 - w * 1.6)], 1), t[1]))
+        img = stack(img, s)
     return img
 
 
 def cactus_side(rng):
+    """Rounded ribs, lit from the left, with a tuft of spines down each."""
     img = new_tile()
     px = pixels(img)
-    green = (62, 138, 58)
+    green = (74, 152, 66)
+    rib = (-46, -6, 14, 26, 14, 2, -10, -26)
     for y in range(TILE):
         for x in range(TILE):
-            c = shade(green, rng.randint(-8, 8) + (-24 if x % 8 == 0 else 0))
-            if x % 8 == 4 and y % 6 == 2:
-                c = (236, 230, 190)  # a spine
-            px[x, y] = c + (255,)
+            px[x, y] = shade(green, rib[x % 8] + rng.randint(-4, 4)) + (255,)
+    for col in range(4):
+        for y in range(3 + col % 2 * 4, TILE, 8):
+            x = col * 8 + 4
+            px[x, y] = (255, 250, 220, 255)
+            for dx, dy in ((-1, -1), (1, -1), (0, 1)):
+                px[x + dx, (y + dy) % TILE] = (224, 214, 164, 255)
+            px[x, (y + 2) % TILE] = shade(green, -34) + (255,)
     return img
 
 
 def cactus_top(rng):
+    """The ribs run in to the middle, where the spines crowd together."""
     img = new_tile()
     px = pixels(img)
+    green = (84, 162, 72)
     for y in range(TILE):
         for x in range(TILE):
-            ring = max(abs(x - 15.5), abs(y - 15.5)) > 13
-            px[x, y] = shade((76, 150, 66), rng.randint(-8, 8) - (20 if ring else 0)) + (255,)
-    return img
+            dx, dy = x - 15.5, y - 15.5
+            far = max(abs(dx), abs(dy))
+            wave = math.cos(math.atan2(dy, dx) * 8)
+            d = 18 if wave > 0.3 else 0 if wave > -0.5 else -26
+            if far > 14:
+                d = -40
+            elif far < 4:
+                d = 30
+            px[x, y] = shade(green, d + rng.randint(-4, 4)) + (255,)
+    return dots(img, (255, 250, 220), (15, 13), (18, 15), (13, 16), (16, 18), (15, 5), (26, 15), (5, 16), (16, 26),
+                (8, 8), (23, 8), (8, 23), (23, 23))
 
 
 def coral(base, rng):
-    """Knobbly, bumpy coral."""
+    """Packed polyps, each a raised ring round a dark mouth. It tiles: the
+    pattern runs off one edge and on at the other."""
+    points = []
+    while len(points) < 15:
+        p = (rng.uniform(0, TILE), rng.uniform(0, TILE))
+        if all(wrapped(p, q) > 6.2 for q in points):
+            points.append(p)
+    t = soft(base)
     img = new_tile()
     px = pixels(img)
     for y in range(TILE):
         for x in range(TILE):
-            px[x, y] = shade(base, rng.randint(-14, 8)) + (255,)
-    d = ImageDraw.Draw(img)
-    for _ in range(14):
-        x, y = rng.randint(0, 31), rng.randint(0, 31)
-        d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=shade(base, 30) + (255,),
-                  outline=shade(base, -40) + (255,))
+            near = sorted((wrapped((x, y), p), p) for p in points)
+            d, (cx, cy) = near[0]
+            ox, oy = (x - cx + 16) % 32 - 16, (y - cy + 16) % 32 - 16
+            if d < 1:
+                c = t[2]
+            elif near[1][0] - d < 1.1:
+                c = t[1]
+            elif d < 3.4:
+                c = t[5] if ox + oy < -2 else t[4] if ox + oy < 1 else t[3]
+            else:
+                c = t[3] if ox + oy < 0 else t[2]
+            px[x, y] = shade(c, rng.randint(-4, 4)) + (255,)
     return img
+
+
+def wrapped(p, q):
+    """The distance between two points of a tile that repeats."""
+    return math.hypot(*((a - b + 16) % 32 - 16 for a, b in zip(p, q)))
 
 
 def torch(rng):
     """A stick with a flame on top, in the middle of a clear tile."""
-    img = new_tile()
-    d = ImageDraw.Draw(img)
-    d.rectangle([15, 12, 16, 31], fill=(120, 84, 48, 255))
-    d.ellipse([13, 5, 18, 13], fill=(250, 170, 40, 255))
-    d.ellipse([14, 8, 17, 12], fill=(255, 236, 140, 255))
-    return img
+    img = stack(sculpt(rect(14, 13, 17, 31), (156, 106, 58), 2), sculpt(rect(13, 12, 18, 16), (74, 58, 54), 2))
+    fire = [(214, 78, 20), (240, 112, 24), (250, 148, 32), (255, 184, 50), (255, 214, 90), (255, 240, 160)]
+    img = stack(img, sculpt(poly(*curve([(12, 10), (13, 6), (16, 1), (17, 5), (19.5, 8), (18.5, 12), (15.5, 14), (12, 10)])), fire, 3))
+    return stack(img, flat(poly((14, 10), (15.5, 6), (17, 9), (16.5, 12), (14.5, 12)), (255, 244, 176)),
+                 flat(rect(15, 10, 16, 11), (255, 255, 236)))
 
 
 def ladder(rng):
@@ -764,58 +862,71 @@ def tnt_side(rng):
     return img
 
 
-def tnt_top(rng):
-    """The sticks' ends seen from above, with the fuse sticking up in the middle."""
-    img = new_tile()
-    px = pixels(img)
-    for y in range(TILE):
-        for x in range(TILE):
-            ring = (x % 8 in (0, 7)) or (y % 8 in (0, 7))
-            px[x, y] = shade(TNT_RED, rng.randint(-10, 6) - (40 if ring else 0)) + (255,)
-    d = ImageDraw.Draw(img)
-    d.ellipse([12, 12, 19, 19], fill=(60, 52, 48, 255))
-    d.rectangle([15, 13, 16, 18], fill=(150, 140, 130, 255))
-    d.point((15, 13), fill=(250, 200, 80, 255))
+def tnt_ends(rng, dim):
+    """The round ends of the sticks, four by four."""
+    img = flat(rect(0, 0, 31, 31), shade(TNT_RED, -96))
+    for y in range(4, TILE, 8):
+        for x in range(4, TILE, 8):
+            img = stack(img, sculpt(poly((x - 2, y - 4), (x + 1, y - 4), (x + 3, y - 2), (x + 3, y + 1), (x + 1, y + 3),
+                                         (x - 2, y + 3), (x - 4, y + 1), (x - 4, y - 2)), shade(TNT_RED, dim), 2),
+                        flat(rect(x - 1, y - 1, x, y), shade(TNT_PAPER, dim - 24)))
     return img
+
+
+def tnt_top(rng):
+    """The sticks' ends seen from above, with the fuse curling out of the middle."""
+    img = stack(tnt_ends(rng, 0), sculpt(oval(15.5, 15.5, 5.5), (74, 64, 62), 3),
+                sculpt(stroke(curve([(15, 16), (18, 12), (22, 13), (23, 9)]), 2.6), (224, 212, 184), 2))
+    return stack(img, flat(rect(23, 8, 24, 9), (255, 196, 70)))
 
 
 def tnt_bottom(rng):
     """The sticks' ends from below: no fuse."""
-    img = new_tile()
-    px = pixels(img)
-    for y in range(TILE):
-        for x in range(TILE):
-            ring = (x % 8 in (0, 7)) or (y % 8 in (0, 7))
-            px[x, y] = shade(TNT_RED, rng.randint(-10, 6) - (40 if ring else 0) - 12) + (255,)
-    return img
+    return tnt_ends(rng, -14)
 
 
 def cake_top(rng):
+    """White icing with a piped edge and five strawberries."""
+    icing = (250, 245, 240)
     img = new_tile()
     px = pixels(img)
     for y in range(TILE):
         for x in range(TILE):
-            px[x, y] = shade((248, 244, 240), rng.randint(-6, 4)) + (255,)
-    d = ImageDraw.Draw(img)
-    for x, y in ((8, 8), (22, 10), (12, 22), (24, 24), (16, 15)):
-        d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=(216, 34, 52, 255))
+            px[x, y] = shade(icing, rng.randint(-5, 2)) + (255,)
+    for i in range(2, TILE, 4):  # the piping
+        for x, y in ((i, 1.5), (i, 29.5), (1.5, i), (29.5, i)):
+            img = stack(img, sculpt(oval(x, y, 2.4), [(214, 168, 176), (232, 196, 202), (246, 214, 220), (252, 230, 234),
+                                                      (255, 242, 244), (255, 255, 255)], 2.4))
+    for x, y in ((9, 10), (22, 9), (10, 22), (23, 22), (16, 16)):
+        img = stack(img, flat(oval(x + 1, y + 1, 3), (226, 212, 210)), sculpt(oval(x, y, 3.2), soft((226, 38, 54)), 3.2))
+        img = dots(img, (255, 214, 130), (x + 1, y), (x - 1, y + 1))
     return img
 
 
-def cake_side(cut):
-    """Icing on top, sponge with a jam layer below; cut shows the inside."""
+def cake_side(cut_open):
+    """Icing dripping down over the sponge; cut shows the layers inside. The
+    cake is low, so its side squeezes the whole tile: detail here is tall."""
     def draw_tile(rng):
         img = new_tile()
         px = pixels(img)
+        sponge = (244, 208, 138) if cut_open else (222, 168, 98)
+        drip = (12, 14, 15, 14, 11, 9, 9, 10)
         for y in range(TILE):
             for x in range(TILE):
-                if y < 8:
-                    c = (248, 244, 240)
-                elif 18 <= y < 21:
-                    c = (210, 40, 60)
+                edge = 7 if cut_open else drip[x % 8] + (3 if x // 8 % 2 else 0)
+                if y < edge:
+                    c = shade((250, 245, 240), -20 if y >= edge - 2 and not cut_open else 0)
+                elif y < edge + 2:
+                    c = shade(sponge, -44)
+                elif cut_open and 16 <= y < 19:
+                    c = (252, 246, 236)
+                elif 19 <= y < 23:
+                    c = (222, 46, 70) if y < 21 else (180, 30, 58)
                 else:
-                    c = (236, 200, 140) if cut else (226, 184, 120)
-                px[x, y] = shade(c, rng.randint(-6, 4)) + (255,)
+                    c = shade(sponge, rng.choice((-22, 0, 0, 0, 0, 12)))
+                    if y > 28:
+                        c = shade(c, -26)
+                px[x, y] = shade(c, rng.randint(-4, 3)) + (255,)
         return img
     return draw_tile
 
@@ -826,7 +937,6 @@ def lava(rng):
     Wraps at every edge (noise on a torus), since the shader slides it across
     whole faces and greedy-meshed runs of lava.
     """
-    import math
 
     img = new_tile()
     px = pixels(img)
@@ -1050,20 +1160,14 @@ def bamboo(rng):
 
 def lily_pad(rng):
     """A round leaf seen from above, a wedge cut out to its middle, veined."""
-    import math
-    img = new_tile()
-    d = ImageDraw.Draw(img)
-    green, dark = (64, 136, 52), (40, 96, 34)
-    d.ellipse([3, 3, 28, 28], fill=green + (255,), outline=dark + (255,))
-    for a in range(30, 360, 45):                                     # veins
-        r = math.radians(a)
-        d.line([(16, 16), (16 + 11 * math.cos(r), 16 + 11 * math.sin(r))],
-               fill=shade(green, 22) + (255,))
-    for _ in range(6):                                               # mottling
-        x, y = rng.randint(7, 24), rng.randint(9, 24)
-        d.point((x, y), fill=shade(green, rng.randint(-24, -10)) + (255,))
-    d.polygon([(16, 16), (13, 0), (27, 3)], fill=(0, 0, 0, 0))       # the notch
-    return img
+    green = (74, 150, 58)
+    t = soft(green)
+    img = sculpt(cut(oval(15.5, 15.5, 13.5), poly((16, 17), (13, -2), (25, -2))), t, 2.5, shine=False)
+    for a in range(-20, 210, 38):
+        x, y = math.cos(math.radians(a)), math.sin(math.radians(a))
+        img = inside(img, flat(stroke([(16, 17), (16 + 11 * x, 17 + 10 * y)], 1), t[4]))
+        img = inside(img, flat(stroke([(17 + 3 * x, 18 + 3 * y), (17 + 9 * x, 18 + 9 * y)], 1), t[2]))
+    return dots(img, t[5], (8, 9), (9, 8), (7, 11))
 
 
 def recoloured(col, row, hue, sat=1.0, val=1.0):
@@ -1086,6 +1190,114 @@ def recoloured(col, row, hue, sat=1.0, val=1.0):
                 out.putpixel((x, y), (r, g, b, a))
         return out
     return draw
+
+
+def tile_at(col, row):
+    """A copy of a tile already in the atlas: the hand-painted ones, to build on."""
+    atlas = Image.open(ATLAS).convert("RGBA")
+    return atlas.crop((col * TILE, row * TILE, (col + 1) * TILE, (row + 1) * TILE))
+
+
+def retoned(col, row, tones):
+    """A hand-painted tile in other colours: its darkest pixel takes the first
+    of `tones`, its lightest the last."""
+    img = tile_at(col, row)
+    px = pixels(img)
+    grey = {(x, y): sum(px[x, y][:3]) / 3 for x in range(TILE) for y in range(TILE)}
+    lo, hi = min(grey.values()), max(grey.values())
+    for at, v in grey.items():
+        f = (v - lo) / (hi - lo) * (len(tones) - 1)
+        i = min(int(f), len(tones) - 2)
+        px[at] = mixed(tones[i], tones[i + 1], f - i) + (255,)
+    return img
+
+
+def pine_log(rng):
+    """The oak's bark, darker and redder."""
+    return retoned(13, 0, [(40, 26, 24), (74, 50, 36), (104, 72, 48), (134, 98, 66)])
+
+
+def cherry_log(rng):
+    """The oak's bark in plum, banded with a cherry's pale dashes."""
+    img = retoned(13, 0, [(46, 30, 38), (76, 52, 58), (102, 74, 78), (134, 104, 104)])
+    for x, y, w in ((2, 4, 5), (18, 7, 6), (9, 13, 4), (25, 16, 5), (4, 21, 6), (17, 25, 5), (11, 30, 3)):
+        img = stack(img, flat(rect(x, y, x + w, y), (176, 142, 136)), flat(rect(x, y + 1, x + w, y + 1), (54, 36, 44)))
+    return img
+
+
+def log_top(bark, wood):
+    """The oak's rings with another bark round them and other wood inside."""
+    def draw(rng):
+        rings = retoned(14, 0, [shade(wood, -64), shade(wood, -34), wood, shade(wood, 22)])
+        rim = pixels(retoned(13, 0, bark))
+        px = pixels(rings)
+        for y in range(TILE):
+            for x in range(TILE):
+                if min(x, y, 31 - x, 31 - y) < 2:
+                    px[x, y] = rim[x, y]
+        return rings
+    return draw
+
+
+def palm_log(rng):
+    """Pale fibres up the trunk, ringed where old fronds came away."""
+    img = new_tile()
+    px = pixels(img)
+    base = (198, 164, 104)
+    fibre = [rng.choice((-22, -8, 0, 8, 18)) for _ in range(TILE)]
+    for y in range(TILE):
+        ring = (y + 0) % 16
+        for x in range(TILE):
+            d = fibre[(x + (y // 16) * 11) % TILE] + rng.randint(-4, 4)
+            sag = (ring + (1 if x % 11 in (4, 5, 6) else 0)) % 16
+            d = {0: -66, 1: 30, 2: 18, 14: -14, 15: -34}.get(sag, d)
+            px[x, y] = shade(base, d + rng.randint(-4, 4)) + (255,)
+    return img
+
+
+def ore(colour, kind):
+    """Lumps, nuggets or cut stones set into the hand-painted stone."""
+    def draw(rng):
+        img = tile_at(3, 0)
+        t = ramp(colour)
+        flip_x, flip_y, turn = (rng.random() < 0.5 for _ in range(3))
+        for x, y, r in ((7, 6, 3.6), (22, 5, 2.8), (15, 14, 4.2), (27, 16, 3), (5, 20, 3), (20, 25, 3.8), (10, 27, 2.6)):
+            x, y = (y, x) if turn else (x, y)
+            x, y = 31 - x if flip_x else x, 31 - y if flip_y else y
+            if kind == "gem":
+                shape = poly((x - r * 0.6, y - r), (x + r * 0.6, y - r), (x + r, y - r * 0.2), (x + r * 0.2, y + r),
+                             (x - r * 0.2, y + r), (x - r, y - r * 0.2))
+            elif kind == "coal":
+                shape = poly((x - r, y - 1), (x - 1, y - r), (x + r, y - r * 0.6), (x + r, y + r * 0.6), (x, y + r), (x - r, y + r * 0.7))
+            else:
+                shape = join(oval(x - r * 0.3, y, r * 0.8, r * 0.75), oval(x + r * 0.5, y + r * 0.3, r * 0.6))
+            img = stack(img, sculpt(shape, t, 2.4 if kind == "gem" else r))
+            if kind == "copper":  # going green in places
+                img = stack(img, flat(rect(x, y + 1, x + 1, y + 2), (72, 178, 146)))
+                img = dots(img, (124, 214, 182), (x, y + 1))
+            if kind == "gem" and r > 2.9:
+                img = dots(img, t[1], (x + 1, y + 1), (x + 1, y), (x, y + 2))
+                img = dots(img, (255, 255, 255), (x - 1, y - 1))
+        return img
+    return draw
+
+
+# Tiles in the hand-painted rows (0 and 1) that are drawn here all the same,
+# from the painted stone and oak: (name, cell, how).
+PAINTED_ROWS = [
+    ("pine_log",               (15, 0), pine_log),
+    ("pine_log_top",           (0, 1),  log_top([(40, 26, 24), (74, 50, 36), (104, 72, 48)], (166, 120, 74))),
+    ("palm_log",               (2, 1),  palm_log),
+    ("coal_ore",               (5, 1),  ore((54, 54, 66), "coal")),
+    ("gold_ore",               (6, 1),  ore((246, 200, 56), "nugget")),
+    ("diamond_ore",            (7, 1),  ore((92, 216, 232), "gem")),
+    ("iron_ore",               (8, 1),  ore((222, 176, 146), "nugget")),
+    ("emerald_ore",            (9, 1),  ore((46, 196, 98), "gem")),
+    ("ruby_ore",               (10, 1), ore((226, 42, 68), "gem")),
+    ("copper_ore",             (11, 1), ore((220, 122, 66), "copper")),
+    ("cherry_blossom_log",     (13, 1), cherry_log),
+    ("cherry_blossom_log_top", (14, 1), log_top([(46, 30, 38), (76, 52, 58), (102, 74, 78)], (190, 134, 116))),
+]
 
 
 TILES = [
@@ -1145,9 +1357,9 @@ TILES = [
     ("tall_grass",          tall_grass),
     ("poppy",               flower((214, 40, 40), (40, 30, 20))),
     ("buttercup",           flower((250, 214, 40), (230, 150, 30))),
-    ("cornflower",          flower((70, 110, 230), (30, 40, 120))),
+    ("cornflower",          flower((74, 118, 238), (40, 44, 130), "ragged")),
     ("pink_tulip",          flower((244, 140, 190), (0, 0, 0), "tulip")),
-    ("daisy",               flower((250, 250, 246), (246, 200, 40))),
+    ("daisy",               flower((250, 250, 246), (246, 200, 40), "daisy")),
     ("lavender",            flower((150, 100, 210), (0, 0, 0), "spike")),
     ("hibiscus",            flower((244, 120, 36), (250, 220, 80), "big")),
     ("fern",                fern),
@@ -1193,6 +1405,11 @@ def cell(index):
     return index % 16, ROW + index // 16
 
 
+def all_tiles():
+    """(name, cell, how) for every tile drawn here."""
+    return PAINTED_ROWS + [(name, cell(i), draw) for i, (name, draw) in enumerate(TILES)]
+
+
 def is_empty(atlas, col, row):
     box = atlas.crop((col * TILE, row * TILE, (col + 1) * TILE, (row + 1) * TILE))
     return box.getchannel("A").getbbox() is None
@@ -1209,11 +1426,11 @@ def main():
     atlas = Image.open(ATLAS).convert("RGBA")
     if args.png_dir:
         args.png_dir.mkdir(parents=True, exist_ok=True)
-    for i, (name, draw) in enumerate(TILES):
+    seeds = {name: f"{name}:{i}" for i, (name, _) in enumerate(TILES)}
+    for name, (col, row), draw in all_tiles():
         if args.only and name not in args.only:
             continue
-        col, row = cell(i)
-        tile = draw(random.Random(f"{name}:{i}"))
+        tile = draw(random.Random(seeds.get(name, name)))
         if args.png_dir:
             tile.save(args.png_dir / f"{name}.png")
         if not (args.force or args.only) and not is_empty(atlas, col, row):

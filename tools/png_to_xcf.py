@@ -8,7 +8,8 @@ Runs inside GIMP 3's Python, not on its own:
 Every PNG_DIR/<name>.png becomes OUT_DIR/<name>.xcf.
 
 With a third argument, ATLAS_XCF, each tile is also added to that layered
-atlas as its own layer, at the cell gen_building_tiles.py gives it.
+atlas as its own layer, at the cell gen_building_tiles.py gives it, in place
+of any layer of that name. Tiles with no PNG in PNG_DIR are left alone.
 """
 
 import sys
@@ -27,16 +28,16 @@ for png in sorted(png_dir.glob("*.png")):
 
 if len(sys.argv) > 3:
     sys.path.insert(0, "tools")  # run from the repo root, as shown above
-    from gen_building_tiles import TILE, TILES, cell
+    from gen_building_tiles import TILE, all_tiles
 
     atlas_file = Gio.File.new_for_path(sys.argv[3])
     atlas = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, atlas_file)
-    names = {layer.get_name() for layer in atlas.get_layers()}
-    for i, (name, _) in enumerate(TILES):
-        col, row = cell(i)
-        if name in names:
-            print(f"skip {name}: the atlas already has that layer")
+    layers = {layer.get_name(): layer for layer in atlas.get_layers()}
+    for name, (col, row), _ in all_tiles():
+        if not (png_dir / f"{name}.png").exists():
             continue
+        if name in layers:
+            atlas.remove_layer(layers[name])
         png = Gio.File.new_for_path(str(png_dir / f"{name}.png"))
         layer = Gimp.file_load_layer(Gimp.RunMode.NONINTERACTIVE, atlas, png)
         layer.set_name(name)

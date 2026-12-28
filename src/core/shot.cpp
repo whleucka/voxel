@@ -225,6 +225,11 @@ std::vector<GalleryEntry> galleryEntries(const std::string &set) {
         }
       }
     }
+  } else if (set == "held") {
+    for (uint32_t i = 1; i <= static_cast<uint32_t>(kLastMaterialItem); ++i) {
+      const ItemId id = static_cast<ItemId>(i);
+      if (isValidItem(id)) out.push_back({std::string(itemDef(id).name), {}, id});
+    }
   } else if (set == "hands") {
     for (const char *name : {"", "iron sword", "stone pickaxe", "iron axe", "wooden shovel",
                              "iron hoe", "bow", "fishing rod", "watering can", "arrow", "bread",
@@ -271,7 +276,7 @@ std::optional<ShotPlan> parseShotArgs(std::span<const std::string> args, std::st
       plan.view = *v;
     } else if (a == "--gallery") {
       if (galleryEntries(*v).empty()) return bad(
-          "--gallery is animals, enemies, people, hands, hair, hair-helmet, accessories, "
+          "--gallery is animals, enemies, people, hands, held, hair, hair-helmet, accessories, "
           "outfits or outfits-armor");
       plan.gallery = *v;
     } else if (a == "--title") {

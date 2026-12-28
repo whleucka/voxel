@@ -124,9 +124,11 @@ glm::mat4 handheldDisplay() {
 }
 
 glm::mat4 bowDisplay() {
-  glm::mat4 m = move(-0.06f, 0.065f, 0.0f) * rotate(48.0f, {0, 1, 0});
+  // Turned part of the way to the aim, so its curve still shows. Half as
+  // thick as other items, or its string would look like a plank.
+  glm::mat4 m = move(-0.06f, 0.085f, 0.0f) * rotate(34.0f, {0, 1, 0});
   m *= rotate(-8.0f, {1, 0, 0});
-  m = glm::scale(m, glm::vec3(0.46f));
+  m = glm::scale(m, glm::vec3(0.46f, 0.46f, 0.23f));
   return m * move(-0.5f, -0.5f, 0.0f);
 }
 

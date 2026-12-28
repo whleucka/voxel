@@ -407,6 +407,7 @@ void Engine::shotBeforeFrame() {
   if (!s.plan.gallery.empty()) { // no world: just the sheet, then done
     const auto entries = galleryEntries(s.plan.gallery);
     const int wide = s.plan.gallery == "enemies"            ? 3
+                     : s.plan.gallery == "held"               ? 18
                      : s.plan.gallery.starts_with("hair") ? std::size(kHairStyleNames) - 1
                      : s.plan.gallery == "accessories" || s.plan.gallery.starts_with("outfits")
                          ? entries.size() / 4

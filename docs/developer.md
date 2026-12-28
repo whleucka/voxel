@@ -51,7 +51,7 @@ gets to load.
 ./bin/app --shot title.png --title main --size 1280x720 --wait 8
 ```
 
-`--gallery animals|enemies|people|hands|hair|hair-helmet|accessories|outfits` draws a whole set
+`--gallery animals|enemies|people|hands|held|hair|hair-helmet|accessories|outfits` draws a whole set
 side by side on a plain backdrop (no world), for checking models: `--spin` turns them all, and
 `--swing` poses the hands. A wide `--size` suits `hands`.
 
@@ -89,6 +89,27 @@ overalls over shorts and over a skirt. The rows are as for `hair`.
 ```bash
 ./bin/app --shot outfits.png --gallery outfits --spin 35 --size 3300x2000
 ```
+
+`held` shows every item and block as you see it in your own hand, in id order,
+for checking a change to the art.
+
+```bash
+./bin/app --shot held.png --gallery held --size 3960x2145
+```
+
+## Drawing tiles and items
+
+- `tools/gen_item_placeholders.py` draws the whole of `res/item_atlas.png`.
+- `tools/gen_building_tiles.py --only NAME` draws block tiles into
+  `res/block_atlas.png`. Rows 0 and 1 are hand-painted; the ores and the pine,
+  palm and cherry logs there are drawn on top of the painted stone and oak.
+- `tools/pixel_art.py` is what both share: give it a shape and a colour and it
+  shades it, always lit from the upper left, with the same outline.
+- Add `--png-dir DIR` and run `tools/png_to_xcf.py` to bring the GIMP sources in
+  `assets/` up to date.
+
+A picture is also the item in your hand, so a tool runs from the lower left (its
+grip) to the upper right.
 
 ## Adding an enchantment
 

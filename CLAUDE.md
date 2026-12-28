@@ -44,7 +44,7 @@ Headers are in `inc/<area>/`, sources in `src/<area>/`.
 ./bin/app --shot animals.png --gallery animals --spin 35 --size 1500x1200
 ```
 
-Galleries: `animals`, `enemies`, `people`, `hands`. More flags in `docs/developer.md`.
+Galleries: `animals`, `enemies`, `people`, `hands`, `held` (every item). More flags in `docs/developer.md`.
 
 ## Releases
 
