@@ -1,3 +1,4 @@
+#include "entity/arm_pose.hpp"
 #include "doctest/doctest.h"
 #include <cmath>
 #include "entity/entity_interp.hpp"
@@ -448,6 +449,31 @@ TEST_CASE("an axe's edge faces down and forward in the fist, not back at its hol
   CHECK(at(plain, 0.45f, 0.85f).y > at(plain, 0.65f, 0.65f).y + 0.1f);
   // Turned over, not mirrored.
   CHECK(glm::determinant(glm::mat3(turned)) > 0.0f);
+}
+
+TEST_CASE("a bow is held by its middle and a watering can by its loop") {
+  const ResolvedLook r = resolveLook({}, "Bea");
+  const ModelBox hand = playerModel(r)[8];
+  struct Held {
+    HandGrip grip;
+    float raise;
+    glm::vec2 at; // the point on the picture that's in the fist
+  };
+  for (const Held &h : {Held{HandGrip::Bow, kArmAim, {0.70f, 0.52f}},
+                        Held{HandGrip::Hanging, kArmReady, {0.36f, 0.88f}}}) {
+    const glm::mat4 m = heldItemInHand(r, h.grip);
+    const glm::vec3 fist(m * glm::vec4(h.at, 0.0f, 1.0f));
+    for (int i = 0; i < 3; ++i) {
+      CHECK(fist[i] >= hand.offset[i]);
+      CHECK(fist[i] <= hand.offset[i] + hand.size[i]);
+    }
+    // With the arm raised to use it, the picture stands upright, its right side forward.
+    const glm::mat4 posed = glm::rotate(glm::mat4(1.0f), h.raise, {1, 0, 0}) * m;
+    const glm::vec3 right = glm::normalize(glm::vec3(posed[0])), up = glm::normalize(glm::vec3(posed[1]));
+    CHECK(right.z == doctest::Approx(-1.0f));
+    CHECK(up.y == doctest::Approx(1.0f));
+    CHECK(glm::determinant(glm::mat3(m)) > 0.0f);
+  }
 }
 
 TEST_CASE("the shoulder and neck are where the arm and head turn") {

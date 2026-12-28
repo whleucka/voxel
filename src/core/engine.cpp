@@ -1097,6 +1097,7 @@ void Engine::render() {
     me.held_enchant = in_hand.enchant;
     me.swings = viewmodel.swingCount();
     me.draw = bow_since ? drawByte(bowDraw()) : uint8_t(0);
+    if (shot && shot->plan.draw > 0.0f) me.draw = drawByte(shot->plan.draw);
     me.crouch = player->isCrouching() || (shot && shot->plan.crouch);
     const glm::vec3 velocity = player->getVelocity();
     me.moving = glm::length(glm::vec2(velocity.x, velocity.z)) > 0.5f;

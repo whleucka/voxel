@@ -921,6 +921,18 @@ glm::mat4 heldItemInHand(const ResolvedLook &look, HandGrip grip) {
     m = glm::scale(m, glm::vec3(0.32f));
     return glm::translate(m, {-0.5f, -0.35f, 0.0f});
   }
+  if (grip == HandGrip::Bow || grip == HandGrip::Hanging) {
+    // Level once the arm is raised: a can as it's carried, a bow as it's aimed
+    // (carried lower it tips forward, clear of the forearm). The picture's right
+    // is forward (-Z), and `at` is the point on it in the fist.
+    const bool can = grip == HandGrip::Hanging;
+    const glm::vec2 at = can ? glm::vec2(0.36f, 0.88f) : glm::vec2(0.70f, 0.52f);
+    glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.84f, 0.0f});
+    m = glm::rotate(m, can ? -kArmReady : -kArmAim, {1, 0, 0});
+    m = glm::rotate(m, glm::radians(90.0f), {0, 1, 0});
+    m = glm::scale(m, glm::vec3(can ? 0.55f : 0.90f));
+    return glm::translate(m, {-at.x, -at.y, 0.0f});
+  }
   // A clenched fist, thumb on top, holds the handle: the blade comes straight
   // out of the hand's front face (-Z in the arm's own space, so it points
   // forward and up with the arm held ready), a touch raised. The guard sits on

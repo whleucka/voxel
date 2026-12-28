@@ -9,6 +9,7 @@
 
 constexpr float kSwingSeconds = 0.3f; // one swing, 6 ticks at 20 per second
 constexpr float kArmReady = 0.70f;    // radians: the arm held forward with something in the hand
+constexpr float kArmAim = 1.45f;      // and out straight, drawing a bow (looking level)
 
 // How far the right arm is raised forward about the shoulder (0 hangs down,
 // pi/2 points straight ahead, pi straight up). `walk` is the arm's own walking

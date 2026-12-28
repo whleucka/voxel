@@ -359,7 +359,7 @@ void EntityRenderer::drawBoxes(const std::vector<ModelBox> &model, glm::vec3 pos
     head_local = glm::translate(up, figure->neck) *
                  glm::rotate(up, figure->head_tilt, glm::vec3(1, 0, 0)) *
                  glm::translate(up, -figure->neck);
-    const float raise = figure->aiming ? 1.45f + figure->head_tilt
+    const float raise = figure->aiming ? kArmAim + figure->head_tilt
                                        : rightArmRaise(swing, figure->holding, figure->swing_progress);
     arm_local = glm::translate(up, figure->shoulder) * glm::rotate(up, raise, glm::vec3(1, 0, 0)) *
                 glm::translate(up, -figure->shoulder);
@@ -574,6 +574,18 @@ void EntityRenderer::drawGallery(const std::vector<GalleryEntry> &entries, int c
   glEnable(GL_CULL_FACE);
 }
 
+// How the figure's fist holds a flat item.
+static HandGrip handGrip(ItemId id) {
+  if (id == ItemId::WATERING_CAN) return HandGrip::Hanging;
+  switch (heldPose(id)) {
+  case HeldPose::Bow: return HandGrip::Bow;
+  case HeldPose::Morsel: return HandGrip::Small;
+  default: break;
+  }
+  const ToolKind tool = isValidItem(id) ? toolOf(id).kind : ToolKind::None;
+  return tool == ToolKind::Axe || tool == ToolKind::Hoe ? HandGrip::EdgeDown : HandGrip::Handle;
+}
+
 void EntityRenderer::draw(const std::vector<EntityView> &entities,
                           const std::vector<PlayerView> &players, const World &world,
                           const glm::mat4 &view, const glm::mat4 &projection,
@@ -742,11 +754,7 @@ void EntityRenderer::draw(const std::vector<EntityView> &entities,
     pose.block_in_hand = heldBlockInHand(look);
     pose.shoulder = rightShoulder(look);
     pose.neck = neck();
-    const ToolKind tool = toolOf(p.held).kind;
-    pose.item_in_hand = heldItemInHand(
-        look, heldPose(p.held) == HeldPose::Morsel                 ? HandGrip::Small
-              : tool == ToolKind::Axe || tool == ToolKind::Hoe ? HandGrip::EdgeDown
-                                                                   : HandGrip::Handle);
+    pose.item_in_hand = heldItemInHand(look, handGrip(p.held));
     drawModel(playerModel(look, p.armor), p.position, playerModelYaw(p.yaw), p.moving, world, now,
               p.sleeping, 0, 0.0f, false, 1.0f, &pose);
   }
