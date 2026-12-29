@@ -26,8 +26,9 @@ enum class HeldPose { Empty, Tool, Morsel, Upright, Bow, Block };
 HeldPose heldPose(ItemId id);
 
 // How the arm moves to use it: a sword slashes across, a digging tool chops
-// down, and everything else (a bare hand, a block) jabs forward.
-enum class SwingStyle { Slash, Chop, Jab };
+// down, a bare hand punches in toward the middle, and everything else (a block,
+// food) jabs forward.
+enum class SwingStyle { Slash, Chop, Jab, Punch };
 SwingStyle swingStyle(ItemId id);
 
 constexpr float kEquipPerSecond = 6.0f; // raising or lowering takes about 1/6 s

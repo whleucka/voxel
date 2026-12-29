@@ -889,20 +889,24 @@ std::vector<ModelBox> firstPersonArm(const ResolvedLook &look, const ArmorLook &
   glm::vec3 glove = look.skin, sleeve = look.shirt;
   const bool gloved = worn(ArmorPiece::Gloves, glove);
   const bool plated = worn(ArmorPiece::Chestplate, sleeve);
-  // One square arm, as blocky as the figure's: the hand, then the sleeve.
-  box({-0.068f, -0.068f, -0.09f}, {0.068f, 0.068f, 0.15f}, glove);
-  if (gloved) box({-0.072f, -0.072f, 0.11f}, {0.072f, 0.072f, 0.149f}, glove * 0.62f);
-  if (!plated && shortSleeved(look.top)) { // bare to above the elbow
-    box({-0.066f, -0.066f, 0.15f}, {0.066f, 0.066f, 0.40f}, look.skin);
-    box({-0.077f, -0.077f, 0.40f}, {0.077f, 0.077f, 0.44f}, trimOn(sleeve, sleeve * 0.72f));
-    box({-0.074f, -0.074f, 0.44f}, {0.074f, 0.074f, 0.75f}, sleeve);
-    return m;
+  // One plain square arm, as blocky as the figure's: a flat-ended hand with no
+  // fingers, then the sleeve.
+  constexpr float kHalf = 0.105f, kSleeve = 0.109f, kCuff = 0.113f; // half as wide
+  auto length = [&](float half, float from, float to, glm::vec3 c) {
+    box({-half, -half, from}, {half, half, to}, c);
+  };
+  const bool bare_arm = !plated && shortSleeved(look.top); // to above the elbow
+  const float wrist = bare_arm ? 0.42f : 0.26f;
+  length(kHalf, -0.14f, wrist, glove);
+  if (gloved) {
+    length(kSleeve, 0.12f, 0.18f, glove * 0.62f);
+    if (bare_arm) length(kHalf + 0.001f, 0.18f, wrist, look.skin);
   }
-  box({-0.076f, -0.076f, 0.15f}, {0.076f, 0.076f, 0.19f}, sleeve * (plated ? 0.62f : 0.72f));
-  box({-0.074f, -0.074f, 0.19f}, {0.074f, 0.074f, 0.75f}, sleeve);
+  length(kCuff, wrist, wrist + 0.04f,
+         bare_arm ? trimOn(sleeve, sleeve * 0.72f) : sleeve * (plated ? 0.62f : 0.72f));
+  length(kSleeve, wrist + 0.04f, 0.95f, sleeve);
   if (!plated && look.top == TopStyle::Stripes)
-    for (float z : {0.25f, 0.38f, 0.51f})
-      box({-0.0755f, -0.0755f, z}, {0.0755f, 0.0755f, z + 0.065f}, stripeOn(sleeve));
+    for (float z : {0.36f, 0.49f, 0.62f}) length(kSleeve + 0.0015f, z, z + 0.065f, stripeOn(sleeve));
   return m;
 }
 

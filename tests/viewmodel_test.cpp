@@ -225,12 +225,12 @@ TEST_CASE("each kind of item has its own way of being held and swung") {
   CHECK(heldPose(itemForBlock(BlockType::DIRT)) == HeldPose::Block);
   CHECK(swingStyle(kSword) == SwingStyle::Slash);
   CHECK(swingStyle(kPick) == SwingStyle::Chop);
-  CHECK(swingStyle(ItemId::NONE) == SwingStyle::Jab);
+  CHECK(swingStyle(ItemId::NONE) == SwingStyle::Punch);
   CHECK(swingStyle(ItemId::BREAD) == SwingStyle::Jab);
 }
 
 TEST_CASE("every swing starts and ends at rest, and stays in view") {
-  for (SwingStyle style : {SwingStyle::Slash, SwingStyle::Chop, SwingStyle::Jab}) {
+  for (SwingStyle style : {SwingStyle::Slash, SwingStyle::Chop, SwingStyle::Jab, SwingStyle::Punch}) {
     CAPTURE(static_cast<int>(style));
     const glm::mat4 rest = armTransform(0.0f, 1.0f, style);
     const glm::mat4 end = armTransform(1.0f, 1.0f, style);

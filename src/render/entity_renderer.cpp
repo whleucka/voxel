@@ -557,7 +557,7 @@ void EntityRenderer::drawGallery(const std::vector<GalleryEntry> &entries, int c
     shader->setFloat("uBurn", 0.0f);
     glBindVertexArray(vao);
     if (e.model.empty()) {
-      drawHand(e.held, armTransform(swing, 1.0f), glm::mat4(1.0f), resolveLook({}, "Alder"), {}, 0.0f,
+      drawHand(e.held, armTransform(swing, 1.0f, swingStyle(e.held)), glm::mat4(1.0f), resolveLook({}, "Alder"), {}, 0.0f,
                Enchant::None, 0.0);
     } else {
       // Turned about the model's own middle, so a long one stays in its cell.

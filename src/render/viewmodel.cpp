@@ -44,7 +44,7 @@ HeldPose heldPose(ItemId id) {
 }
 
 SwingStyle swingStyle(ItemId id) {
-  if (!isValidItem(id)) return SwingStyle::Jab;
+  if (!isValidItem(id)) return SwingStyle::Punch;
   if (toolOf(id).kind == ToolKind::Sword) return SwingStyle::Slash;
   return heldPose(id) == HeldPose::Tool ? SwingStyle::Chop : SwingStyle::Jab;
 }
@@ -69,6 +69,12 @@ glm::mat4 armTransform(float swing, float equip, SwingStyle style) {
     m *= rest;
     return m * rotate(there * -25.0f, {1, 0, 0}) * rotate(there * 20.0f, {0, 1, 0});
   }
+  if (style == SwingStyle::Punch) {
+    // The arm keeps its slant, so it's the hand you see and not the sleeve.
+    glm::mat4 m = move(-0.27f * there, 0.10f * there, -0.16f * across);
+    m *= rest;
+    return m * rotate(there * 10.0f, {1, 0, 0}) * rotate(there * -8.0f, {0, 1, 0});
+  }
   // A slash: the swing carries the hand in towards the middle and away, then back.
   glm::mat4 m = move(-0.4f * there, 0.2f * std::sin(root * 2.0f * kPi), -0.2f * across);
   m *= rest;
@@ -82,8 +88,9 @@ glm::mat4 forearmDisplay() {
   const glm::vec3 back = glm::normalize(glm::vec3(0.50f, -0.46f, 0.74f));
   const glm::vec3 side = glm::normalize(glm::cross(glm::vec3(0, 1, 0), back));
   const glm::vec3 up = glm::cross(back, side);
-  return glm::mat4(glm::vec4(side, 0.0f), glm::vec4(up, 0.0f), glm::vec4(back, 0.0f),
-                   glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+  const glm::mat4 arm(glm::vec4(side, 0.0f), glm::vec4(up, 0.0f), glm::vec4(back, 0.0f),
+                      glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+  return arm * rotate(32.0f, {0, 0, 1}); // rolled, so the back of the hand faces you
 }
 
 glm::mat4 handheldDisplayFor(ItemId id) {

@@ -1005,7 +1005,7 @@ TEST_CASE("short sleeves bare the arms, and shorts and skirts the legs") {
     float arm_top = 0.0f;
     for (const ModelBox &b : firstPersonArm(look))
       if (b.color == look.skin) arm_top = std::max(arm_top, b.offset.z + b.size.z);
-    CHECK(arm_top == doctest::Approx(short_sleeves ? 0.40f : 0.15f));
+    CHECK(arm_top == doctest::Approx(short_sleeves ? 0.42f : 0.26f));
   }
 }
 
