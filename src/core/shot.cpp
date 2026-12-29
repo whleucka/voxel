@@ -232,7 +232,7 @@ std::vector<GalleryEntry> galleryEntries(const std::string &set) {
     }
   } else if (set == "hands") {
     for (const char *name : {"", "iron sword", "stone pickaxe", "iron axe", "wooden shovel",
-                             "iron hoe", "bow", "fishing rod", "watering can", "arrow", "bread",
+                             "iron hoe", "bow", "fishing rod", "watering can", "bucket", "water bucket", "arrow", "bread",
                              "apple", "carrot", "coal", "sticks", "torch", "dirt", "stone",
                              "oak log", "crafting table"}) {
       if (!*name) out.push_back({"empty", {}, ItemId::NONE});

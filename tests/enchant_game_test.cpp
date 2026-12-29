@@ -849,9 +849,12 @@ TEST_CASE_FIXTURE(MagicGame, "enchant: the table is crafted, placed, saved as id
   game.load(dir.path.string());
   const ItemId item = itemForBlock(BlockType::ENCHANTING_TABLE);
   game.world().setBlockAt({3, ground + 1, 7}, BlockType::CRAFTING_TABLE);
-  for (const Ingredient &in : recipes().back().needs)
+  const auto recipe = std::find_if(recipes().begin(), recipes().end(),
+                                   [&](const Recipe &r) { return r.makes.id == item; });
+  REQUIRE(recipe != recipes().end());
+  for (const Ingredient &in : recipe->needs)
     run(GiveItem{in.any_of.front(), in.count});
-  CHECK(reason(run(Craft{static_cast<uint16_t>(recipes().size() - 1), false})) == "");
+  CHECK(reason(run(Craft{static_cast<uint16_t>(recipe - recipes().begin()), false})) == "");
   REQUIRE(count(item) == 1);
 
   int slot = -1;

@@ -128,7 +128,8 @@ struct UseBed { glm::ivec3 pos{0}; };
 struct LeaveBed {};
 // Right-click on the block at `pos` with a farming tool in hand: a hoe tills
 // it, seeds plant on it, and the watering can fills from water or splashes
-// the soil round it.
+// the soil round it. An empty bucket scoops up the still water at `pos`; a full
+// one pours its water into that cell.
 struct UseItemOn { glm::ivec3 pos{0}; };
 // Say something to everyone. The Game cleans and rate-limits it.
 struct Chat { std::string text; };
@@ -407,8 +408,9 @@ enum class Cue : uint8_t { DoorOpen, DoorClose, GateOpen, GateClose, BlockBreak,
                            ArrowStick, // an arrow stuck in a block
                            Enchanted,  // the owner enchanted something
                            Chill,      // Frost taking hold of a creature
-                           Zap };      // Storm's lightning jumping to a monster
-inline constexpr Cue kLastCue = Cue::Zap;
+                           Zap,        // Storm's lightning jumping to a monster
+                           Splash };   // a bucket filled or poured out
+inline constexpr Cue kLastCue = Cue::Splash;
 struct SoundCue {
   Cue cue = Cue::DoorOpen;
   glm::vec3 position{0.0f};

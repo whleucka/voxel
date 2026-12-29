@@ -2324,6 +2324,25 @@ void Engine::mouseButtonCallback(GLFWwindow *window, int button, int action, int
         engine->viewmodel.swing();
       }
     }
+    // A bucket scoops up still water, and pours it out against what's aimed at.
+    else if (held.id == ItemId::BUCKET) {
+      RaycastResult wet = engine->world().raycast(cam.position, cam.front, kPlayerReach, true);
+      if (wet.hit && isFlowingWater(wet.block_type))
+        engine->hud.notice("That water is running. Scoop where it's still!", glfwGetTime());
+      else if (wet.hit && wet.block_type == BlockType::WATER) {
+        engine->connection().send(UseItemOn{wet.block_pos});
+        engine->viewmodel.swing();
+      }
+    }
+    else if (held.id == ItemId::WATER_BUCKET) {
+      // Poured through water, but on top of lava, which it hardens.
+      RaycastResult wet = engine->world().raycast(cam.position, cam.front, kPlayerReach, true);
+      const RaycastResult &aim = wet.hit && isLava(wet.block_type) ? wet : ray;
+      if (aim.hit) {
+        engine->connection().send(UseItemOn{placementFor(aim).pos});
+        engine->viewmodel.swing();
+      }
+    }
     else if (ray.hit && (toolOf(held.id).kind == ToolKind::Hoe || cropForSeed(held.id) ||
                          held.id == ItemId::COMPOST)) {
       engine->connection().send(UseItemOn{ray.block_pos});

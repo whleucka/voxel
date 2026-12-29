@@ -346,8 +346,9 @@ TEST_CASE("audio: every effect recording ships and decodes") {
     files.insert(paths[e].begin(), paths[e].end());
   }
   // 25 footsteps (dirt shares grass's), 6 door, 35 mining, 8 chest, 4 TNT,
-  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat, 9 enchanting
-  CHECK(files.size() == 150u);
+  // 40 from the sound pass, 8 lava, 2 levelling, 13 combat, 9 enchanting,
+  // 3 splashes
+  CHECK(files.size() == 153u);
   // Each surface sounds like itself: no two step sets share recordings,
   // except dirt, which is grass's pitched down.
   for (std::size_t a = 0; a < kStepSetCount; ++a)
@@ -725,6 +726,17 @@ TEST_CASE("Frost's chill sounds where the creature is, just after the hit") {
   }
   CHECK(variants.size() == 3u);
   CHECK_FALSE(cues.sound({Cue::Chill, here + glm::vec3(17, 0, 0)}, here)); // out of earshot
+}
+
+TEST_CASE("a bucket splashes where the water is") {
+  CueSounds cues(16);
+  const glm::vec3 here{0, 64, 0}, at{3, 64, 0};
+  auto e = cues.sound({Cue::Splash, at}, here);
+  REQUIRE(e);
+  CHECK(e->effect == Effect::Splash);
+  CHECK(e->positional);
+  CHECK(e->position == at);
+  CHECK_FALSE(cues.sound({Cue::Splash, here + glm::vec3(17, 0, 0)}, here)); // out of earshot
 }
 
 TEST_CASE("Storm's zap sounds where the lightning lands, and two aren't one loud crack") {

@@ -112,11 +112,13 @@ enum class ItemId : uint16_t {
   FEATHER, BOW, ARROW,
   // Skeletons drop bones.
   BONE,
+  // An empty one scoops up still water; a full one pours it out.
+  BUCKET, WATER_BUCKET,
   // Append only: the numeric value is persisted in inventory saves.
 };
 
 constexpr ItemId kFirstMaterialItem = ItemId::COAL;
-constexpr ItemId kLastMaterialItem = ItemId::BONE;
+constexpr ItemId kLastMaterialItem = ItemId::WATER_BUCKET;
 
 struct ItemIcon {
   enum class Atlas : uint8_t { Block, Item };
@@ -157,6 +159,7 @@ inline bool isShiny(ItemId id) {
   }
 }
 
+inline bool isBucket(ItemId id) { return id == ItemId::BUCKET || id == ItemId::WATER_BUCKET; }
 inline bool isBedItem(ItemId id) { return id >= ItemId::WHITE_BED && id <= ItemId::PINK_BED; }
 inline BedColour bedItemColour(ItemId id) {
   return static_cast<BedColour>(static_cast<uint16_t>(id) -

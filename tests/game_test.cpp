@@ -4332,6 +4332,53 @@ TEST_CASE_FIXTURE(FarmGame, "the watering can wets a 3x3 patch, empties, and fil
   CHECK(held() == ItemStack{ItemId::WATERING_CAN, 1, 0});
 }
 
+TEST_CASE_FIXTURE(FarmGame, "a bucket scoops up still water and pours it out somewhere else") {
+  const glm::ivec3 pond = soil + glm::ivec3(1, 0, 0), dry = soil + glm::ivec3(-3, 1, 0);
+  game.world().setBlockAt(pond, BlockType::WATER);
+  holding(ItemId::BUCKET);
+  CHECK(cues(run(UseItemOn{pond})) == std::vector<SoundCue>{{Cue::Splash, glm::vec3(pond) + 0.5f}});
+  CHECK(at(pond) == BlockType::AIR);
+  CHECK(held() == ItemStack{ItemId::WATER_BUCKET, 1});
+
+  CHECK(reason(run(UseItemOn{soil})) == "bucket: no room for water");
+  CHECK(held().id == ItemId::WATER_BUCKET); // still full
+  run(UseItemOn{dry});
+  CHECK(at(dry) == BlockType::WATER);
+  CHECK(held() == ItemStack{ItemId::BUCKET, 1});
+  for (int i = 0; i < 40; ++i) game.tick();
+  CHECK(isFlowingWater(at(dry + glm::ivec3(1, 0, 0)))); // it runs out over the ground
+  CHECK(reason(run(UseItemOn{dry + glm::ivec3(1, 0, 0)})) == "bucket: only still water fills it");
+
+  // Scooped up again, what ran out dries up.
+  run(UseItemOn{dry});
+  for (int i = 0; i < 200; ++i) game.tick();
+  CHECK(at(dry) == BlockType::AIR);
+  CHECK(at(dry + glm::ivec3(1, 0, 0)) == BlockType::AIR);
+}
+
+TEST_CASE_FIXTURE(FarmGame, "two buckets of water make a pool that never runs out") {
+  for (int dx : {0, 1, 2}) game.world().setBlockAt(soil + glm::ivec3(dx, 0, 0), BlockType::WATER);
+  const glm::ivec3 middle = soil + glm::ivec3(1, 0, 0);
+  holding(ItemId::BUCKET, 3);
+  run(UseItemOn{middle});
+  CHECK(at(middle) == BlockType::WATER); // filled from both sides
+  CHECK(held() == ItemStack{ItemId::BUCKET, 2});
+  CHECK(have(ItemId::WATER_BUCKET) == 1);
+}
+
+TEST_CASE_FIXTURE(FarmGame, "a poured bucket replaces tall grass, hardens lava, and lasts in creative") {
+  const glm::ivec3 grass = soil + glm::ivec3(0, 1, 0), lava = soil + glm::ivec3(1, 0, 0);
+  game.world().setBlockAt(grass, BlockType::TALL_GRASS);
+  game.world().setBlockAt(lava, BlockType::LAVA);
+  game.setMode(GameMode::Creative);
+  holding(ItemId::WATER_BUCKET);
+  run(UseItemOn{grass});
+  CHECK(at(grass) == BlockType::WATER);
+  CHECK(held() == ItemStack{ItemId::WATER_BUCKET, 1});
+  for (int i = 0; i < 60; ++i) game.tick();
+  CHECK(at(lava) == BlockType::OBSIDIAN);
+}
+
 TEST_CASE_FIXTURE(FarmGame, "a ripe crop gives its harvest, an unripe one its seed back") {
   sow(ItemId::STRAWBERRY_SEEDS, soil);
   wield(ItemId::NONE);

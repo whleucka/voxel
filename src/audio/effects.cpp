@@ -95,6 +95,11 @@ std::optional<SoundEvent> CueSounds::sound(const SoundCue &cue, glm::vec3 listen
     e.volume = 0.7f;
     return e;
   }
+  if (cue.cue == Cue::Splash) {
+    SoundEvent e = pick(Effect::Splash);
+    e.pitch = wobble();
+    return e;
+  }
   if (cue.cue == Cue::BoatPlace) {
     SoundEvent e = pick(Effect::HitWood);
     e.pitch = kPlacePitch * wobble();

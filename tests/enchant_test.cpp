@@ -13,6 +13,7 @@
 #include "test_util.hpp"
 #include "ui/enchant_panel.hpp"
 #include "world/world_save.hpp"
+#include <algorithm>
 #include <fstream>
 #include <random>
 #include <set>
@@ -166,9 +167,11 @@ TEST_CASE("enchant: every ingredient can be got, and none can itself be enchante
 TEST_CASE("enchant: the Enchanting Table is the last block id and has a table recipe") {
   CHECK(static_cast<int>(BlockType::ENCHANTING_TABLE) == 255);
   CHECK(kLastBlockType == BlockType::ENCHANTING_TABLE);
-  const Recipe &r = recipes().back(); // recipes are only ever appended
-  CHECK(r.makes.id == itemForBlock(BlockType::ENCHANTING_TABLE));
-  CHECK(r.needs_table);
+  const auto r = std::find_if(recipes().begin(), recipes().end(), [](const Recipe &recipe) {
+    return recipe.makes.id == itemForBlock(BlockType::ENCHANTING_TABLE);
+  });
+  REQUIRE(r != recipes().end());
+  CHECK(r->needs_table);
 }
 
 // ─── Stacks ────────────────────────────────────────────────────────────

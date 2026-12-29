@@ -577,6 +577,7 @@ void EntityRenderer::drawGallery(const std::vector<GalleryEntry> &entries, int c
 // How the figure's fist holds a flat item.
 static HandGrip handGrip(ItemId id) {
   if (id == ItemId::WATERING_CAN) return HandGrip::Hanging;
+  if (isBucket(id)) return HandGrip::Bucket;
   switch (heldPose(id)) {
   case HeldPose::Bow: return HandGrip::Bow;
   case HeldPose::Morsel: return HandGrip::Small;

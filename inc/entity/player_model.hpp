@@ -35,6 +35,7 @@ enum class HandGrip {
             // upper left, and has to lead when the arm chops down
   Bow,      // by its middle, square to the arm: upright when it's out to aim
   Hanging,  // a watering can: by the loop on top, level, spout forward
+  Bucket,   // the same, by the middle of its handle
   Small,    // food and the like, in the fingers
 };
 glm::mat4 heldItemInHand(const ResolvedLook &look, HandGrip grip = HandGrip::Handle);

@@ -28,7 +28,7 @@ players' steps come from where they are, up to 16 blocks away. Doors creak
 open and thud shut, and fence gates sound lighter; everyone within 16 blocks
 hears them. Mining chips away with a sound for stone, wood, glass or soft
 blocks, and everyone nearby hears a block break or go down, along with
-tilling, planting and launching a boat. Lit TNT fizzes, and its boom
+tilling, planting, launching a boat and the splash of a bucket. Lit TNT fizzes, and its boom
 carries 48 blocks. Hits on creatures punch (or slash, with a sword), the last
 one thumps, and so does an enemy's hit on you. Throwing something, eating, a
 tool snapping and a furnace's door are heard nearby too, and so is the icy

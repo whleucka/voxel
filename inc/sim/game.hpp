@@ -482,6 +482,8 @@ private:
   bool touchesLava(glm::vec3 feet, float half_width, float height) const;
   void plant(Client &client, PlayerState &ps, glm::ivec3 pos);
   void water(Client &client, PlayerState &ps, glm::ivec3 pos);
+  void fillBucket(Client &client, PlayerState &ps, glm::ivec3 pos);
+  void pourBucket(Client &client, PlayerState &ps, glm::ivec3 pos);
   // The block at a farm cell, loaded or not: an unloaded one is its edit,
   // since farms are only ever made by players (nothing if it's unedited).
   std::optional<BlockType> farmBlockAt(glm::ivec3 pos) const;

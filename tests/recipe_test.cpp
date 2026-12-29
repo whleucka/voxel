@@ -289,3 +289,15 @@ TEST_CASE("TNT: five coal or charcoal and four sand, at a table") {
   short_sand.set(1, {block(BlockType::SAND), 3});
   CHECK(timesAffordable(tnt, short_sand) == 0);
 }
+
+TEST_CASE("a bucket: three iron ingots at a table") {
+  const Recipe &bucket = recipeMaking(ItemId::BUCKET);
+  CHECK(bucket.makes.count == 1);
+  CHECK(bucket.needs_table);
+  Inventory inv;
+  inv.set(0, {ItemId::IRON_INGOT, 3});
+  auto after = craftOnce(bucket, inv);
+  REQUIRE(after);
+  CHECK(count(*after, ItemId::BUCKET) == 1);
+  CHECK(count(*after, ItemId::IRON_INGOT) == 0);
+}

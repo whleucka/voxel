@@ -2059,6 +2059,8 @@ void Game::apply(Client &client, const UseItemOn &cmd) {
   if (toolOf(held).kind == ToolKind::Hoe) return till(client, *ps, cmd.pos);
   if (cropForSeed(held)) return plant(client, *ps, cmd.pos);
   if (held == ItemId::WATERING_CAN) return water(client, *ps, cmd.pos);
+  if (held == ItemId::BUCKET) return fillBucket(client, *ps, cmd.pos);
+  if (held == ItemId::WATER_BUCKET) return pourBucket(client, *ps, cmd.pos);
   reject(client, "use: nothing to use");
 }
 
@@ -2129,6 +2131,39 @@ void Game::water(Client &client, PlayerState &ps, glm::ivec3 pos) {
   if (rules().timed_mining) {
     ++can.wear;
     ps.inventory.set(ps.selected_slot, can);
+    sendInventory(client, ps);
+  }
+}
+
+void Game::fillBucket(Client &client, PlayerState &ps, glm::ivec3 pos) {
+  if (world_.getBlockAt(glm::vec3(pos) + 0.5f) != BlockType::WATER)
+    return reject(client, "bucket: only still water fills it");
+  // In a lake or the sea the water round it closes straight over the gap.
+  clearBlock(pos);
+  popUnsupported(pos); // a lily pad on it
+  broadcast(SoundCue{Cue::Splash, glm::vec3(pos) + 0.5f});
+  const ItemStack full{ItemId::WATER_BUCKET, 1};
+  ps.inventory.take(ps.selected_slot, 1);
+  if (ps.inventory.slot(ps.selected_slot).empty())
+    ps.inventory.set(ps.selected_slot, full); // the last of a stack: it stays in hand
+  else
+    giveOrDrop(ps, full, pos);
+  sendInventory(client, ps);
+}
+
+void Game::pourBucket(Client &client, PlayerState &ps, glm::ivec3 pos) {
+  const BlockType there = world_.getBlockAt(glm::vec3(pos) + 0.5f);
+  if (there == BlockType::WATER) return reject(client, "bucket: it's water already");
+  if (there != BlockType::AIR && !isFlowingWater(there) && !isReplaceable(there))
+    return reject(client, "bucket: no room for water");
+  world_.setBlockAt(pos, BlockType::WATER);
+  broadcast(BlockChanged{pos, BlockType::WATER});
+  broadcast(SoundCue{Cue::Splash, glm::vec3(pos) + 0.5f});
+  wakeWaterAround(pos); // it runs out from here
+  wakeLavaAround(pos);  // and hardens lava it touches
+  // Creative: it never runs dry.
+  if (rules().consume_blocks) {
+    ps.inventory.set(ps.selected_slot, {ItemId::BUCKET, 1});
     sendInventory(client, ps);
   }
 }

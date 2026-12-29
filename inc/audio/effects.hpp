@@ -30,8 +30,9 @@ enum class Effect : uint8_t {
   // Combat dice: armor blocking a blow, a critical, a swing that misses.
   ArmorBlock, CritHit, Whoosh,
   Enchanted, Chill, Zap, // tools/gen_enchant_sounds.py
+  Splash, // tools/gen_water_sounds.py
 };
-inline constexpr std::size_t kEffectCount = 45;
+inline constexpr std::size_t kEffectCount = 46;
 
 // How many recordings each effect has. Dirt shares grass's, a little lower
 // (see effectPaths and FootstepDirector).
@@ -43,7 +44,8 @@ inline constexpr std::array<int, kEffectCount> kEffectVariants = {5, 5, 5, 5, 5,
                                                                   5,  3,
                                                                   1,  1,
                                                                   5,  5,  3,
-                                                                  3,  3,  3};
+                                                                  3,  3,  3,
+                                                                  3};
 
 inline Effect stepEffect(StepSet s) { return static_cast<Effect>(s); }
 

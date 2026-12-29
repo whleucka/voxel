@@ -110,6 +110,13 @@ table): right-click water to fill it, then right-click farmland or a crop to
 wet the 3×3 patch round it. A full can holds 10 splashes, and watered soil
 stays wet for a day (20 minutes).
 
+A **Bucket** (3 iron ingots at a table) carries water anywhere, such as to a
+field far from a lake. Right-click **still** water to fill it, then
+right-click where you want the water. It runs out up to four blocks, and dries
+up again if you scoop up the block you poured. Still water between two others
+fills back in, so a small pool with water at both ends never runs out. Poured
+over lava, it makes obsidian.
+
 On wet soil a crop goes from sprout to ripe in about a day, and keeps growing
 while you're away, as long as the world is open. Break a **ripe** crop to
 harvest it: **wheat** gives 1 Wheat and 1–2 seeds (3 Wheat make **Bread** at a

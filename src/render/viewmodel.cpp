@@ -99,7 +99,7 @@ glm::mat4 handheldDisplayFor(ItemId id) {
   case HeldPose::Morsel: { // held up in the fingers, facing you
     glm::mat4 m = move(-0.02f, 0.06f, -0.03f) * rotate(-28.0f, {0, 1, 0});
     m *= rotate(-14.0f, {1, 0, 0});
-    m = glm::scale(m, glm::vec3(id == ItemId::WATERING_CAN ? 0.42f : 0.36f));
+    m = glm::scale(m, glm::vec3(id == ItemId::WATERING_CAN || isBucket(id) ? 0.42f : 0.36f));
     return m * move(-0.5f, -0.40f, 0.0f);
   }
   case HeldPose::Upright: { // stood up out of the fist

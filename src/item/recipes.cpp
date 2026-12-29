@@ -173,6 +173,8 @@ const std::vector<Recipe> &recipes() {
                            {{{block(BlockType::OBSIDIAN)}, 4},
                             {{ItemId::RUBY, ItemId::EMERALD, ItemId::DIAMOND}, 2},
                             {{block(BlockType::GLOW_CRYSTAL)}, 4}}));
+    // A bucket, to carry water in.
+    list.push_back(atTable({ItemId::BUCKET, 1}, {{{ItemId::IRON_INGOT}, 3}}));
     return list;
   }();
   return all;

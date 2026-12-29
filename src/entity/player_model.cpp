@@ -925,12 +925,14 @@ glm::mat4 heldItemInHand(const ResolvedLook &look, HandGrip grip) {
     m = glm::scale(m, glm::vec3(0.32f));
     return glm::translate(m, {-0.5f, -0.35f, 0.0f});
   }
-  if (grip == HandGrip::Bow || grip == HandGrip::Hanging) {
+  if (grip == HandGrip::Bow || grip == HandGrip::Hanging || grip == HandGrip::Bucket) {
     // Level once the arm is raised: a can as it's carried, a bow as it's aimed
     // (carried lower it tips forward, clear of the forearm). The picture's right
     // is forward (-Z), and `at` is the point on it in the fist.
-    const bool can = grip == HandGrip::Hanging;
-    const glm::vec2 at = can ? glm::vec2(0.36f, 0.88f) : glm::vec2(0.70f, 0.52f);
+    const bool can = grip != HandGrip::Bow;
+    const glm::vec2 at = grip == HandGrip::Bucket ? glm::vec2(0.50f, 0.90f)
+                         : can                    ? glm::vec2(0.36f, 0.88f)
+                                                  : glm::vec2(0.70f, 0.52f);
     glm::mat4 m = glm::translate(glm::mat4(1.0f), {b.body_x + b.arm_w * 0.5f, 0.84f, 0.0f});
     m = glm::rotate(m, can ? -kArmReady : -kArmAim, {1, 0, 0});
     m = glm::rotate(m, glm::radians(90.0f), {0, 1, 0});

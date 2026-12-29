@@ -658,6 +658,24 @@ def bone():
     return dots(img, ramp(BONE)[1], (15, 17), (16, 16), (18, 15))
 
 
+def bucket(full):
+    def draw():
+        t = ramp(IRON)
+        bail = both(cut(oval(15.5, 14, 11.5, 11.5), oval(15.5, 14, 9, 9)), rect(0, 0, 31, 14))
+        img = stack(sculpt(bail, t, 2),
+                    sculpt(poly((4, 13), (27, 13), (24, 28), (20, 30), (11, 30), (7, 28)), t, 5))
+        img = inside(img, flat(stroke([(6, 21), (15.5, 23), (25, 21)], 1), t[1]))   # a hoop round it
+        img = inside(img, flat(stroke([(6, 22), (15.5, 24), (25, 22)], 1), t[4]))
+        img = stack(img, sculpt(oval(15.5, 13.5, 13, 4.4), t, 2))                   # the rim
+        if not full:
+            img = inside(img, flat(oval(15.5, 13.5, 10.6, 2.6), t[0]))
+            return inside(img, flat(oval(15.5, 14.8, 8.6, 1.4), t[1]))
+        img = inside(img, flat(oval(15.5, 13.5, 10.6, 2.8), (52, 118, 214)))
+        img = inside(img, flat(oval(15.5, 14.2, 8.4, 1.7), (84, 160, 240)))
+        return dots(img, (214, 240, 255), (10, 13), (11, 13), (12, 13), (19, 14), (20, 14))
+    return draw
+
+
 # Every item, in ItemId order.
 ITEMS = ([lump((62, 62, 74), (150, 150, 170)), DIAMOND_CUT, EMERALD_CUT, RUBY_CUT,
           raw_ore((222, 176, 146)), raw_ore(GOLD), raw_ore(COPPER),
@@ -666,7 +684,7 @@ ITEMS = ([lump((62, 62, 74), (150, 150, 170)), DIAMOND_CUT, EMERALD_CUT, RUBY_CU
          TOOLS + [fishing_rod] + [fish(k, cooked) for k in range(3) for cooked in (False, True)] +
          [soggy_boot, treasure_key, wooden_door] + [bed(c) for c in BED_COLOURS] + FARMING +
          [boat, compost, mushroom_stew, berry_cookie, egg, fried_egg, milk, pancakes, meat(False), meat(True)] +
-         ARMOR + [feather, bow, arrow, bone])
+         ARMOR + [feather, bow, arrow, bone, bucket(False), bucket(True)])
 
 
 def main():

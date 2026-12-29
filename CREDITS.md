@@ -55,6 +55,9 @@ Made for this game by `tools/gen_xp_sounds.py` (no recordings used).
 **Enchanting, Frost's chill and Storm's zap** (`assets/sound-effects/enchant/`)  
 Made for this game by `tools/gen_enchant_sounds.py` (no recordings used).
 
+**Water splashes** (`assets/sound-effects/water/`)  
+Made for this game by `tools/gen_water_sounds.py` (no recordings used).
+
 **Mining, placing, footsteps, chests shutting, hits, crits, armor blocking, pickups, crafting and tools snapping** (`assets/sound-effects/impact/`)  
 From the Impact Sounds pack by Kenney (www.kenney.nl)  
 Licensed under Creative Commons Zero (CC0 1.0)  

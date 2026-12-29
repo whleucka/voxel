@@ -460,7 +460,8 @@ TEST_CASE("a bow is held by its middle and a watering can by its loop") {
     glm::vec2 at; // the point on the picture that's in the fist
   };
   for (const Held &h : {Held{HandGrip::Bow, kArmAim, {0.70f, 0.52f}},
-                        Held{HandGrip::Hanging, kArmReady, {0.36f, 0.88f}}}) {
+                        Held{HandGrip::Hanging, kArmReady, {0.36f, 0.88f}},
+                        Held{HandGrip::Bucket, kArmReady, {0.50f, 0.90f}}}) {
     const glm::mat4 m = heldItemInHand(r, h.grip);
     const glm::vec3 fist(m * glm::vec4(h.at, 0.0f, 1.0f));
     for (int i = 0; i < 3; ++i) {
