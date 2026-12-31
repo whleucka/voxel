@@ -70,8 +70,8 @@ build with `make`. Then save this as
 Description=Grumblegrove server
 
 [Service]
-WorkingDirectory=%h/voxel
-ExecStart=%h/voxel/bin/app --server --world "our home"
+WorkingDirectory=%h/grumblegrove
+ExecStart=%h/grumblegrove/bin/app --server --world "our home"
 Restart=on-failure
 RestartSec=5
 

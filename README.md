@@ -49,8 +49,8 @@ sudo pacman -S glm glfw
 
 1.  **Clone the repository:**
     ```bash
-    git clone https://github.com/whleucka/voxel.git
-    cd voxel
+    git clone https://github.com/whleucka/grumblegrove.git
+    cd grumblegrove
     ```
 
 2.  **Compile the project:**
