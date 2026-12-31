@@ -205,6 +205,15 @@ public:
   // A guest's saved state, if they've played here before.
   const WorldSave::GuestRecord *guestRecord(const std::string &name) const;
 
+  // The character of whoever hosted this world, which no guest can play.
+  bool hasHostCharacter() const { return saved_player.has_value(); }
+  // Makes it the guest `name`'s instead, with its pets, and saves; the host's
+  // files are kept as *.moved. For a world moving to a dedicated server. Call
+  // after load(), before any Join. False (nothing changed) without a host
+  // character, for a bad name or one with a character here already; also if
+  // the save failed.
+  bool giveHostCharacterTo(const std::string &name);
+
   // What a player with no saved inventory starts with.
   static Inventory starterKit();
 

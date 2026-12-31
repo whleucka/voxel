@@ -39,6 +39,10 @@ public:
   ~World();
 
   void init();
+  // Nobody will draw this world (a dedicated server): chunks load without
+  // meshes, which would otherwise queue for the GPU for ever. Call before any
+  // chunk loads, instead of init() and update().
+  void simulateOnly() { drawn_ = false; }
   void update(float delta_time);
   // viewer_pos drives shadow/cloud placement and fog; it is the local
   // player's feet position.
@@ -139,6 +143,8 @@ private:
   std::vector<glm::ivec2> spiral_offsets;
   void updateLoadedChunks();
   void unloadChunk(int x, int z);
+
+  bool drawn_ = true; // false: see simulateOnly()
 
   ThreadPool gen_pool{6};
   ThreadPool mesh_pool{6};

@@ -350,29 +350,34 @@ bool saveLevel(const std::string &dir, const LevelData &level) {
 }
 
 // ─── save ────────────────────────────────────────────────────────────────────
+bool savePlayer(const std::string &dir, const PlayerData &player) {
+  return writeAtomic(dir + "/player.dat", [&](std::ostream &o) {
+    writeHeader(o, kPlayerMagic);
+    writePlayer(o, player);
+    writeBed(o, player);
+    writePins(o, player);
+  });
+}
+
+bool saveEdits(const std::string &dir, const WorldEdits &edits) {
+  return writeAtomic(dir + "/edits.dat", [&](std::ostream &o) {
+    writeHeader(o, kEditMagic);
+    wr(o, static_cast<uint32_t>(edits.size()));
+    for (const auto &[key, ce] : edits) {
+      wr(o, static_cast<int32_t>(key.x));
+      wr(o, static_cast<int32_t>(key.z));
+      wr(o, static_cast<uint32_t>(ce.size()));
+      for (const auto &[idx, block] : ce) {
+        wr(o, idx);
+        wr(o, block);
+      }
+    }
+  });
+}
+
 bool save(const std::string &dir, const LevelData &level,
           const PlayerData &player, const WorldEdits &edits) {
-  return saveLevel(dir, level) &&
-         writeAtomic(dir + "/player.dat",
-                     [&](std::ostream &o) {
-                       writeHeader(o, kPlayerMagic);
-                       writePlayer(o, player);
-                       writeBed(o, player);
-                       writePins(o, player);
-                     }) &&
-         writeAtomic(dir + "/edits.dat", [&](std::ostream &o) {
-           writeHeader(o, kEditMagic);
-           wr(o, static_cast<uint32_t>(edits.size()));
-           for (const auto &[key, ce] : edits) {
-             wr(o, static_cast<int32_t>(key.x));
-             wr(o, static_cast<int32_t>(key.z));
-             wr(o, static_cast<uint32_t>(ce.size()));
-             for (const auto &[idx, block] : ce) {
-               wr(o, idx);
-               wr(o, block);
-             }
-           }
-         });
+  return saveLevel(dir, level) && savePlayer(dir, player) && saveEdits(dir, edits);
 }
 
 // ─── inventory.dat ──────────────────────────────────────────────────────────

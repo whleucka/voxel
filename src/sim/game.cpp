@@ -206,11 +206,14 @@ bool Game::save() {
   level.mode         = mode_;
 
   // The save format holds one player: the host, who joined first. A saved
-  // player that never rejoined is written back unchanged.
+  // player that never rejoined is written back unchanged. A dedicated server
+  // has no host: its guests all have records of their own.
   WorldSave::PlayerData pd = saved_player.value_or(WorldSave::PlayerData{});
   const PlayerState *host = nullptr;
-  for (const auto &[id, ps] : players)
-    if (!host || id < host->id) host = &ps;
+  for (const Client &c : clients) {
+    if (!c.player || c.role != Role::Host) continue;
+    if (!host || *c.player < host->id) host = &players.at(*c.player);
+  }
   if (host) {
     pd.position      = standingPosition(*host); // a rider stands beside their boat
     pd.yaw           = host->yaw;
@@ -283,7 +286,9 @@ bool Game::save() {
   }
   std::vector<WorldSave::VillageRecord> villages;
   for (const auto &[key, v] : villages_) villages.push_back(v.record);
-  if (!WorldSave::save(save_dir, level, pd, edits) ||
+  if (!WorldSave::saveLevel(save_dir, level) ||
+      ((host || saved_player) && !WorldSave::savePlayer(save_dir, pd)) ||
+      !WorldSave::saveEdits(save_dir, edits) ||
       !WorldSave::saveVillages(save_dir, villages) ||
       !WorldSave::saveFurnaces(save_dir, furnaces) ||
       !WorldSave::saveChests(save_dir, chests) ||
@@ -334,6 +339,45 @@ void Game::removeClient(ClientLink &link) {
   players.erase(*gone);
   broadcast(PlayerLeft{*gone});
   postChat(0, "", name + " left the game");
+}
+
+bool Game::giveHostCharacterTo(const std::string &name) {
+  if (!saved_player || !validName(name) || guestRecord(name)) return false;
+  WorldSave::GuestRecord rec;
+  rec.player = *saved_player;
+  rec.inventory = saved_inventory ? *saved_inventory : savedSlots(starterKit());
+  rec.discovered = saved_discovered.value_or(std::vector<ItemId>{});
+  rec.journal = saved_journal.value_or(JournalProgress{});
+  rec.progress = saved_progress.value_or(WorldSave::Progress{});
+  guest_records[name] = std::move(rec);
+  saved_player.reset();
+  saved_inventory.reset();
+  saved_discovered.reset();
+  saved_journal.reset();
+  saved_progress.reset();
+  for (const auto &[id, e] : entities_.all())
+    if (e.pet && e.pet->host) {
+      PetOwner &owner = *entities_.find(id)->pet;
+      owner.host = false;
+      owner.name = name;
+    }
+  using Rider = WorldSave::BoatRecord::Rider;
+  for (auto &[id, seats] : saved_seats)
+    for (auto &seat : seats)
+      if (seat.rider == Rider::Host) seat = {Rider::Guest, name};
+
+  // The new record is on disk before the old files are moved out of the way.
+  if (save_dir.empty()) return true;
+  if (!save()) return false;
+  for (const char *file : {"player.dat", "inventory.dat", "discovered.dat", "journal.dat",
+                           "progress.dat"}) {
+    const std::filesystem::path from = std::filesystem::path(save_dir) / file;
+    std::error_code ec;
+    if (std::filesystem::exists(from, ec))
+      std::filesystem::rename(from, from.string() + ".moved", ec);
+    if (ec) std::cerr << "[save] couldn't move " << from << ": " << ec.message() << "\n";
+  }
+  return true;
 }
 
 const WorldSave::GuestRecord *Game::guestRecord(const std::string &name) const {

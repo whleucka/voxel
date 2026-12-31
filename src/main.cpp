@@ -1,6 +1,7 @@
 #include "core/config.hpp"
 #include "core/constants.hpp"
 #include "core/engine.hpp"
+#include "core/server.hpp"
 #include "core/settings.hpp"
 #include "core/shot.hpp"
 #include <iostream>
@@ -14,6 +15,15 @@ int main(int argc, char **argv) {
 
   std::string error;
   const std::vector<std::string> args(argv + 1, argv + argc);
+
+  // A dedicated server: no window, no sound, no player of its own.
+  std::optional<Server::Options> server = parseServerArgs(args, error);
+  if (!error.empty()) {
+    std::cerr << "[server] " << error << "\n";
+    return 2;
+  }
+  if (server) return runServer(*server);
+
   std::optional<ShotPlan> shot = parseShotArgs(args, error);
   if (!error.empty()) {
     std::cerr << "[shot] " << error << "\n";

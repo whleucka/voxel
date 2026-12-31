@@ -14,7 +14,7 @@ A family voxel survival game in C++20 and OpenGL (GLFW, GLM, Dear ImGui, miniaud
 Headers are in `inc/<area>/`, sources in `src/<area>/`.
 
 - `sim/`: the game simulation (`game.cpp`, `game_villages.cpp`, `protocol.hpp`)
-- `core/`: engine loop, session, settings, config, screenshot mode (`shot.cpp`)
+- `core/`: engine loop, session, settings, config, screenshot mode (`shot.cpp`), dedicated server (`server.cpp`)
 - `render/`: renderer, entity renderer, first-person view (`viewmodel.cpp`), camera
 - `entity/`: creature types and box models (`entity_type.cpp`), brains, spawner, player model
 - `block/`, `item/`, `inventory/`: blocks, items, recipes, mining, farming

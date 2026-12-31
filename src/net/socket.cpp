@@ -24,6 +24,19 @@ void setNoDelay(int fd) {
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
 }
 
+// Notices a computer that vanished (asleep, unplugged, out of Wi-Fi) within
+// about half a minute rather than the system's many, so its player leaves the
+// game and can come back under the same name.
+void setDropDeadLinks(int fd) {
+  int on = 1, idle_s = 10, interval_s = 5, probes = 4;
+  setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle_s, sizeof idle_s);
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval_s, sizeof interval_s);
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof probes);
+  unsigned int unanswered_ms = 30000;
+  setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &unanswered_ms, sizeof unanswered_ms);
+}
+
 bool resolve(const std::string &host, uint16_t port, sockaddr_in &out) {
   addrinfo hints{};
   hints.ai_family = AF_INET;
@@ -74,6 +87,7 @@ Socket acceptTcp(const Socket &listener) {
   Socket s(fd);
   if (!setNonBlocking(fd)) return Socket{};
   setNoDelay(fd);
+  setDropDeadLinks(fd);
   return s;
 }
 

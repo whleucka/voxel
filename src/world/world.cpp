@@ -193,6 +193,7 @@ void World::addChunk(int x, int z) {
     // Light from loaded neighbours shines in (and this chunk's out) before it
     // is meshed; neighbours that brighten are remeshed.
     std::vector<ChunkKey> brighter = spreadBorderLight(key);
+    if (!drawn_) return;
 
     mesh_pool.enqueue([this, chunk]() {
       chunk->buildMeshData(this, renderer->getTextureManager());
@@ -266,7 +267,10 @@ void World::updateLoadedChunks() {
   robin_hood::unordered_set<ChunkKey, ChunkKeyHash> keep;
   keep.reserve(interest_chunks.size() * (2 * r + 1) * (2 * r + 1));
 
-  // The per-frame chunk budget is shared by all interest points.
+  // The per-frame chunk budget is shared by all interest points. With no
+  // frames to keep smooth there's no budget, so a player who joins and stands
+  // still gets all their surroundings.
+  const int budget = drawn_ ? kMaxChunksPerFrame : std::numeric_limits<int>::max();
   int chunksAdded = 0;
 
   for (const glm::ivec2 &center : interest_chunks) {
@@ -279,7 +283,7 @@ void World::updateLoadedChunks() {
 
       keep.insert({cx, cz});
 
-      if (!hasChunk(cx, cz) && chunksAdded < kMaxChunksPerFrame) {
+      if (!hasChunk(cx, cz) && chunksAdded < budget) {
         addChunk(cx, cz);
         ++chunksAdded;
       }
@@ -308,6 +312,7 @@ void World::unloadChunk(int x, int z) {
 }
 
 void World::rebuildChunk(int cx, int cz) {
+  if (!drawn_) return;
   auto chunk = getChunk(cx, cz);
   if (!chunk) return;
   mesh_pool.enqueue([this, chunk]() {

@@ -11,6 +11,6 @@ How the game works, one page a topic. The [README](../README.md) has the install
 - [Building](building.md): chests, doors, stairs, fences, beds, boats and TNT
 - [Creatures](creatures.md): who lives where, pets and fishing
 - [The journal](journal.md)
-- [Playing together](multiplayer.md): hosting and joining on your home network
+- [Playing together](multiplayer.md): hosting and joining on your home network, and a server that's always on
 - [Music and sound](sound.md)
 - [For developers](developer.md): tests, screenshots and the engine
